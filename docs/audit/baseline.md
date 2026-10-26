@@ -1997,3 +1997,28 @@ about it:
 2. A local gate is only a CI proof when the filesystem state matches a clean checkout. Any test that
    reads a generated directory should have that directory produced by the test config itself; the
    alternative is a suite that passes for the person who last ran a build.
+
+## Fix-forward deployed and verified live — 2026-10-26
+
+Run `40337085653` on `71aeca8`: **Build and verify the artifact success, Deploy Worker + Pages
+success** — read from the run's `conclusion`/`jobs` fields, not a shell exit code. Probes taken
+against the live deployment after it landed:
+
+| Probe | Result |
+| :-- | :-- |
+| `/features/protect-pdf` hero + metas | "Lock a PDF behind a password so it cannot be opened without one." — the permissions/AES claims are gone |
+| `separate permissions` / `Granular permissions` / `Standard AES encryption` across `/`, `/tools`, `/features/protect-pdf`, `/features/unlock-pdf` | **0 occurrences** on all four pages |
+| `/app/ocr/tesseract-worker.min.js` | 200 `application/javascript` 111,307 B |
+| `/app/ocr/core/tesseract-core-simd-lstm.wasm.js` | 200 `application/javascript` 3,899,472 B |
+| `/app/ocr/langdata/eng.traineddata.gz` | 200 `application/gzip` 2,952,873 B — each byte-for-byte the size in `shared/ocr/app-assets.lock.json` |
+| `/app/ocr/langdata/not-real.gz` | 404 `text/html`, not the SPA document — the bundle is real files behind the app mount |
+| live asset fingerprints | `tool.js?v=c93318e537`, `features.data.js?v=b938766eab` — the current bytes, so cached clients re-fetch the post-10-19 engine |
+| `/app/merge-pdf`, `/` | 200 (2,107 B app shell; 15,383 B marketing) |
+| Worker `prism-worker.prismfilehero.workers.dev/api/health` | 200 `{"status":"ok"}` |
+| `/api/usage` no token / garbage token | 401 / 401 |
+| `POST /api/paypal/webhook` unsigned | 401 `{"error":"invalid signature"}` |
+
+My first Worker probe hit `prism-worker.pages.dev` and returned 404. That hostname does not exist — the
+app's production origin is `prism-worker.prismfilehero.workers.dev` (`services/apiConfig.ts:18`). A 404
+from a wrong URL is not evidence about the deployment, and it was recorded as a red flag until the
+correct origin was probed.
