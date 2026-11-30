@@ -9,18 +9,19 @@
  * in this file deliberately, in the same commit.
  *
  * Not counted: tests (they load fixtures directly on purpose), `site/assets/*.js` (separate build, no
- * shared module system — tracked as its own follow-up), and the two allowed homes: intake itself and
- * shared/pdf/loadGuard.ts.
+ * shared module system — tracked as its own follow-up), and the canonical load expressions inside
+ * `services/pdf/intake.ts`.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const BASELINE = 37;
+const BASELINE = 0;
 const PATTERNS = [/getDocument\(/g, /PDFDocument\.load\(/g];
+const PRODUCTION_DIRS = ['services', 'src', 'worker', 'workers', 'processing', 'pipeline', 'tools', 'shared']
+  .filter((dir) => existsSync(path.join(ROOT, dir)));
 const ALLOWED = new Set([
   'services/pdf/intake.ts',
-  'shared/pdf/loadGuard.ts',
 ]);
 
 function walk(dir, out = []) {
@@ -37,7 +38,7 @@ function walk(dir, out = []) {
 }
 
 const hits = [];
-for (const dir of ['services', 'src']) {
+for (const dir of PRODUCTION_DIRS) {
   for (const file of walk(path.join(ROOT, dir))) {
     const rel = path.relative(ROOT, file).split(path.sep).join('/');
     if (ALLOWED.has(rel)) continue;

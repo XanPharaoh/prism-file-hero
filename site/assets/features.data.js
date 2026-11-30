@@ -60,9 +60,9 @@
       runs: ["desktop", "offline"], demo: null, related: ["watermark", "header-and-footer"] },
 
     // Convert
-    { slug: "pdf-to-excel", name: "PDF to Excel", family: "Convert", tag: "Table extraction to XLSX, scans or digital.",
-      lede: "Turn tables in a PDF into a real spreadsheet, with numbers as numbers. Works on digital PDFs and on scans via OCR.",
-      how: ["Detects table grids and column boundaries.", "Preserves headers, merges and number formats into .xlsx."],
+    { slug: "pdf-to-excel", name: "Bank Statement Extraction", family: "Convert", tag: "Reconciled statement extraction to XLSX and CSV.",
+      lede: "Turn bank statements into a real spreadsheet, with transactions as numbers. Works on digital PDFs and on scans via OCR.",
+      how: ["Detects statement columns and transaction rows.", "Preserves headers, balances and number formats into .xlsx."],
       runs: ["desktop", "web-ai"], demo: null, related: ["pdf-to-word", "pdf-to-plain-text"] },
     { slug: "pdf-to-markdown", name: "PDF to Markdown", family: "Convert", tag: "AI reconstruction with formatting kept.",
       lede: "Clean Markdown out of a PDF: headings, lists, tables and links reconstructed, not just dumped as text.",

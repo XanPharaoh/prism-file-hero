@@ -29,14 +29,14 @@ export default function PricingPreview({ onUpgrade, onSelectFree }: PricingPrevi
               </p>
             </div>
             <div className="pt-1">
-              <span className="text-3xl font-extrabold text-slate-900 dark:text-white">R 0</span>
+              <span className="text-3xl font-extrabold text-slate-900 dark:text-white">$ 0</span>
               <span className="text-xs text-slate-400 ml-1.5">forever</span>
             </div>
             <ul className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 pt-3 border-t border-slate-100/80 dark:border-hairline">
               <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-600" /> 1 free task with zero sign-up</li>
               <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-600" /> 3 free tasks per day (signed in)</li>
               <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-600" /> All standard PDF tools included</li>
-              <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-600" /> 100% in-browser processing</li>
+              <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-600" /> Local tools in-browser; cloud AI is opt-in</li>
             </ul>
           </div>
           <button
@@ -61,7 +61,7 @@ export default function PricingPreview({ onUpgrade, onSelectFree }: PricingPrevi
               </p>
             </div>
             <div className="pt-1">
-              <span className="text-3xl font-extrabold text-slate-900 dark:text-white">R 239</span>
+              <span className="text-3xl font-extrabold text-slate-900 dark:text-white">$ 7.99</span>
               <span className="text-xs text-slate-400 ml-1.5">/ month</span>
             </div>
             <ul className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 pt-3 border-t border-slate-100/80 dark:border-hairline">

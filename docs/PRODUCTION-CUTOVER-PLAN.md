@@ -35,6 +35,8 @@ Every item was verified by querying the running local stack or reading the file,
 | R21 | `worker/src/migrations/002_document_history.sql` is a duplicate schema copy to delete | It is the **only** definition of `document_history`, which `services/historyService.ts` writes to and `App.tsx:610` mounts `HistoryDashboard` for — and the table exists in no environment (not production, not local dev, not local staging). Its `user_id uuid references auth.users` and four `auth.uid()` policies are also pre-Clerk: the ledger moved to text Clerk subjects in `20260806140000`, and a Clerk session gives `auth.uid()` nothing | Moved to `supabase/legacy/document_history.pre-clerk.sql` (never applied by `db push`) with the gap documented, instead of being deleted or silently promoted into the ledger. Making history work is a decision between Worker-backed history routes and a Clerk→Supabase JWT exchange; it is reported as a finding, not fixed by copying SQL. The three genuinely-superseded root `migrations/*.sql` and `worker/src/schema.sql` are deleted. |
 | R22 | Phase 6.4 seeds live plans with `insert into public.billing_price_plans (provider, price_id, plan, billing_interval, currency, unit_amount_cents, active)` | `information_schema.columns` reports exactly three columns on that table: `price_id`, `plan`, `label` | Phase 6.4 step 2 has to become `insert into public.billing_price_plans (price_id, plan, label) values ('<LIVE_PRO_MONTHLY>','pro','Pro monthly'), ('<LIVE_PRO_ANNUAL>','pro','Pro annual') on conflict (price_id) do update set plan = excluded.plan, label = excluded.label`. As written it fails on the first unknown column. Money is not stored here at all — PayPal is the price authority, so a `unit_amount_cents` in this table would have been the database lying about a live product. **Not executed; recorded for Phase 6.** |
 
+| R23 | Production remains on a Pages custom domain | Cloudflare documents that Pages hostnames cannot enforce minimum TLS version or cipher suites; ARTEX reproduced TLS 1.2/`AES128-SHA` on the apex | Production now uses the `prism-web` Worker Static Assets custom domains for `prismfilehero.com` and `www.prismfilehero.com`, with zone-level TLS 1.3 enforced. The Pages project remains only as a deployment archive/rollback surface. |
+
 ## 1. Baseline vs. target
 
 | Surface | Measured baseline (`main` @ `bcb8607`) | Target |
@@ -78,9 +80,9 @@ Gates: `npm run check:backend && npm run check:privilege && npm run check:quota 
 ## 4. Phase 3 — CI/CD cutover
 
 `.github/workflows/deploy.yml` builds `./deploy` with `npm run release:build`, verifies it under
-Playwright with `npm run check:release`, typechecks app + worker, runs the test suite, deploys
-`prism-worker`, then deploys `./deploy` to Pages. Written and committed in Phase 3; **not pushed**
-(see R15).
+Playwright with `npm run check:release`, typechecks app + API Worker, runs the test suite, dry-runs
+the `prism-web` Static Assets Worker, then deploys `prism-worker` and `prism-web`. Written and
+committed in Phase 3; **not pushed** (see R15).
 
 ## 5. Phase 4 — Repository hygiene
 

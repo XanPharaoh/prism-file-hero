@@ -59,7 +59,7 @@ const psqlReady = async (target, sql, tries = 20) => {
     try { return psql(target, sql); }
     catch (e) {
       const m = String(e.message);
-      if (!/shutting down|starting up|Connection refused|does not exist|not running/i.test(m)) throw e;
+      if (!/shutting down|starting up|Connection refused|does not exist|not running|No such file or directory|socket/i.test(m)) throw e;
       await sleep(1500);
     }
   }

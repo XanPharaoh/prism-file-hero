@@ -39,15 +39,20 @@ describe('UpgradeModal', () => {
     expect(screen.getByText(/Subscribe to Business/i)).toBeInTheDocument();
   });
 
-  it('switches between ZAR and USD currency displays', () => {
+  it('prices in USD only, and states what an annual plan actually charges', () => {
     render(<UpgradeModal onClose={vi.fn()} />);
 
-    // Default currency is ZAR
-    expect(screen.getByText(/R299/i)).toBeInTheDocument();
+    // Default cycle is monthly. PayPal bills these plans in USD, so no rand may render.
+    expect(screen.getByText(/\$10\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/\$20\.00/)).toBeInTheDocument();
+    expect(screen.queryByText(/R\s?\d/)).toBeNull();
 
-    // Click USD
-    fireEvent.click(screen.getByRole('button', { name: /USD \(\$\)/i }));
-    expect(screen.getByText(/\$19/i)).toBeInTheDocument();
+    // "$7.99 per month, billed annually" is one yearly charge of 12 x the rate.
+    fireEvent.click(screen.getByRole('button', { name: /Annual/i }));
+    expect(screen.getByText(/\$7\.99/)).toBeInTheDocument();
+    expect(screen.getByText(/\$18\.99/)).toBeInTheDocument();
+    expect(screen.getByText(/billed \$95\.88 once a year/)).toBeInTheDocument();
+    expect(screen.getByText(/billed \$227\.88 once a year/)).toBeInTheDocument();
   });
 
   it('prompts authentication when an unauthenticated user attempts to subscribe', () => {

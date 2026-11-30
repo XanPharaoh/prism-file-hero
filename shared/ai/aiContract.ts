@@ -150,6 +150,29 @@ export function parseRedactPayload(raw: unknown): AiRedactResult {
   return { kind: 'redact', regions: regions as AiRedactRegion[] };
 }
 
+/** Map model-local image indexes to the document's global 1-based page numbers. */
+export function remapRedactRegions(regions: AiRedactRegion[], pageNumbers: number[]): AiRedactRegion[] {
+  const allowed = new Set(pageNumbers);
+  return regions.map((region) => {
+    if (!Number.isInteger(region.page)) {
+      throw new AiContractError('Redaction region had a non-integer page.', 'MALFORMED');
+    }
+    let page = region.page;
+    if (!allowed.has(page) && page >= 1 && page <= pageNumbers.length) {
+      page = pageNumbers[page - 1];
+    }
+    if (!allowed.has(page)) {
+      throw new AiContractError(`Redaction region referenced unknown page ${region.page}.`, 'MALFORMED');
+    }
+    for (const key of ['x', 'y', 'width', 'height'] as const) {
+      if (!Number.isFinite(region[key]) || region[key] < 0 || region[key] > 100) {
+        throw new AiContractError(`Redaction region had invalid ${key}.`, 'MALFORMED');
+      }
+    }
+    return { ...region, page };
+  });
+}
+
 /** A blank transcript IS a failure to read the page (unlike an empty table), so
  *  empty text throws rather than silently returning "". */
 export function parseTextPayload(raw: unknown): AiTextResult {

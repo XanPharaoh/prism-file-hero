@@ -6,7 +6,7 @@
  */
 
 import Tesseract from 'tesseract.js';
-import * as pdfjs from 'pdfjs-dist';
+import { openForRead, withReadDocument } from './pdf/intake';
 import type { SearchablePage, SearchableWord } from './pdfService';
 import type { DocumentType, ExtractionResult } from './extractionPipeline';
 import type { SpatialTextItem } from './spatialTableExtractor';
@@ -238,13 +238,14 @@ export async function ocrPdfToTextItems(file: File, maxPages = 10): Promise<Text
   // pdf.js detaches ArrayBuffers after consuming them, so keep a Uint8Array
   // copy that we can re-slice for each getDocument call.
   const bytesSafe = new Uint8Array(bytes);
-  // @ts-ignore
-  const pdf = await pdfjs.getDocument({ data: bytesSafe.slice().buffer }).promise;
+  const opened = await openForRead(bytesSafe, { operation: 'OCR' });
+  const pdf = opened.pdf;
   const pageCount = Math.min(pdf.numPages, maxPages);
-  
+
   const items: TextItem[] = [];
   let renderErrorPages = 0;
 
+  try {
   for (let p = 1; p <= pageCount; p++) {
     const page = await pdf.getPage(p);
     let viewport = page.getViewport({ scale: 2.0 });
@@ -269,27 +270,29 @@ export async function ocrPdfToTextItems(file: File, maxPages = 10): Promise<Text
       if (hadRenderError || isCanvasBlank(canvas)) {
         console.warn(`[OCR] Page ${p}: ${hadRenderError ? 'Render failed' : 'Blank canvas (flate stream error)'}. Retrying with alt params...`);
         canvas.width = 0; canvas.height = 0;
-        // @ts-ignore
-        const altPdf = await pdfjs.getDocument({
-          data: bytesSafe.slice().buffer,
-          disableFontFace: true,
-          useSystemFonts: false,
-        }).promise;
-        const altPage = await altPdf.getPage(p);
-        viewport = altPage.getViewport({ scale: 1.0 });
-        canvas = document.createElement('canvas');
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-        ctx = canvas.getContext('2d')!;
+        const altOpened = await openForRead(bytesSafe, {
+          operation: 'OCR retry',
+          pdfjsOptions: { disableFontFace: true, useSystemFonts: false },
+        });
         try {
-          await altPage.render({ canvasContext: ctx, viewport }).promise;
-          rendered = true;
-          hadRenderError = false;
-          console.log(`[OCR] Page ${p}: Alt render succeeded (scale 1.0, disableFontFace)`);
-        } catch (altError) {
-          console.warn(`[OCR] Page ${p} alt render also failed:`, altError);
-          rendered = false;
-          hadRenderError = true;
+          const altPage = await altOpened.pdf.getPage(p);
+          viewport = altPage.getViewport({ scale: 1.0 });
+          canvas = document.createElement('canvas');
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          ctx = canvas.getContext('2d')!;
+          try {
+            await altPage.render({ canvasContext: ctx, viewport }).promise;
+            rendered = true;
+            hadRenderError = false;
+            console.log(`[OCR] Page ${p}: Alt render succeeded (scale 1.0, disableFontFace)`);
+          } catch (altError) {
+            console.warn(`[OCR] Page ${p} alt render also failed:`, altError);
+            rendered = false;
+            hadRenderError = true;
+          }
+        } finally {
+          await altOpened.release();
         }
       }
     }
@@ -359,6 +362,9 @@ export async function ocrPdfToTextItems(file: File, maxPages = 10): Promise<Text
   }
 
   return items;
+  } finally {
+    await opened.release();
+  }
 }
 
 /**
@@ -368,7 +374,7 @@ export async function ocrPdfToTextItems(file: File, maxPages = 10): Promise<Text
 export async function extractWithOCR(
   file: File,
   docType: DocumentType,
-  options: { password?: string; enhanceForOcr?: boolean }
+  options: { password?: string; enhanceForOcr?: boolean; allowAIFallback?: boolean }
 ): Promise<ExtractionResult> {
   try {
     // 1. Convert PDF to Images
@@ -586,7 +592,9 @@ export async function extractWithOCR(
     }
 
     // 6. Semantic Cell Parsing (LLM as Cleaner)
-    const structuredRows = await parseMatrixWithLLM(dataMatrix, headers, docType);
+    const structuredRows = await parseMatrixWithLLM(dataMatrix, headers, docType, {
+      allowCloudAI: options.allowAIFallback === true,
+    });
 
     return {
       rows: structuredRows,
@@ -617,8 +625,8 @@ export async function buildSearchablePdf(
   opts: { password?: string; onProgress?: (pct: number) => void; maxPages?: number } = {}
 ): Promise<Blob> {
   const { createSearchablePdf } = await import('./pdfService');
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const doc = await pdfjs.getDocument({ data: bytes.slice(0), password: opts.password }).promise;
+  return withReadDocument(await file.arrayBuffer(), { operation: 'OCR to searchable PDF', password: opts.password }, async (opened) => {
+    const doc = opened.pdf;
   // oem 1 (LSTM_ONLY) is also tesseract.js's default; naming it keeps the promise that the worker
   // asks for the `-lstm` core variants, which is all `public/ocr/core` ships.
   const worker: any = await Tesseract.createWorker('eng', 1, ocrOpts);
@@ -659,8 +667,8 @@ export async function buildSearchablePdf(
     }
   } finally {
     try { await worker.terminate(); } catch { /* ignore */ }
-    try { await doc.destroy(); } catch { /* ignore */ }
   }
   if (pages.length === 0) throw new Error('OCR produced no pages; refusing to emit an empty document.');
   return createSearchablePdf(pages);
+  });
 }

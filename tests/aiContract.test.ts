@@ -4,6 +4,7 @@ import {
   assertCoverageComplete,
   parseTablePayload,
   parseRedactPayload,
+  remapRedactRegions,
   parseTextPayload,
   extractJson,
   pairCompareManifest,
@@ -41,6 +42,16 @@ describe('structured parsers reject empty/malformed', () => {
     expect(parseRedactPayload({ regions: [{ page: 1, text: 'x', category: 'Email', x: 0, y: 0, width: 1, height: 1 }] }).regions).toHaveLength(1);
     expect(parseRedactPayload({ regions: [] }).regions).toHaveLength(0); // no PII found is valid
     expect(() => parseRedactPayload({ nope: 1 })).toThrowError(/regions\[\]/i);
+  });
+  it('redact: batch-local pages are remapped to global document pages', () => {
+    const region = { page: 2, text: 'x', category: 'Email', x: 1, y: 2, width: 3, height: 4 };
+    expect(remapRedactRegions([region], [5, 6])[0].page).toBe(6);
+    expect(remapRedactRegions([{ ...region, page: 5 }], [5, 6])[0].page).toBe(5);
+  });
+  it('redact: unknown pages and invalid coordinates fail closed', () => {
+    const region = { page: 3, text: 'x', category: 'Email', x: 1, y: 2, width: 3, height: 4 };
+    expect(() => remapRedactRegions([region], [5, 6])).toThrowError(/unknown page/i);
+    expect(() => remapRedactRegions([{ ...region, page: 1, x: 101 }], [5, 6])).toThrowError(/invalid x/i);
   });
   it('text: empty and non-string rejected', () => {
     expect(parseTextPayload('hello').text).toBe('hello');

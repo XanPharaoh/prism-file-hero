@@ -208,7 +208,7 @@ export async function extractWithVisionAI(
 
     if (!response.ok) {
       const errData = await response.json().catch(() => ({}));
-      console.error('[VisionAI] Worker returned error:', errData);
+      console.error('[VisionAI] Worker returned status:', response.status);
 
       if (response.status === 502) {
         throw new Error(

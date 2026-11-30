@@ -14,7 +14,11 @@ describe('Tool Registry', () => {
     );
   });
 
-  it('meters PDF to Excel as an AI tool because its recovery path calls the AI worker', () => {
+  it('meters bank statement extraction as an AI tool because its recovery path calls the AI worker', () => {
+    expect(getToolById('pdf-to-excel')).toMatchObject({
+      id: 'pdf-to-excel',
+      name: 'Bank Statement Extraction',
+    });
     expect(isAiTool('pdf-to-excel')).toBe(true);
     expect(TOOL_COSTS['pdf-to-excel']).toMatchObject({
       category: 'ai',

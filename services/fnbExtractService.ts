@@ -1,4 +1,5 @@
-import { pdfjsLib } from './pdfjsClient';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { withReadDocument } from './pdf/intake';
 import { moneyToNumber } from '../shared/finance/locale';
 
 /**
@@ -281,8 +282,13 @@ export async function extractFNBStatement(
 ): Promise<{ transactions: FNBTransaction[]; metadata: FNBMetadata; openingBalance: string | null; closingBalance: string | null }> {
   // PDF.js may transfer its input to a worker, so retain no shared File buffer.
   const bytes = new Uint8Array(new Uint8Array(await file.arrayBuffer()));
-  const pdf = await pdfjsLib.getDocument({ data: bytes, password }).promise;
+  return withReadDocument(bytes, { password }, ({ pdf }) => extractFNBStatementFromPdf(pdf, maxPages));
+}
 
+async function extractFNBStatementFromPdf(
+  pdf: PDFDocumentProxy,
+  maxPages: number
+): Promise<{ transactions: FNBTransaction[]; metadata: FNBMetadata; openingBalance: string | null; closingBalance: string | null }> {
   const transactions: FNBTransaction[] = [];
   let parseErrors = 0;
   const totalPages = Math.min(pdf.numPages, FNB_MAX_PAGES, Math.max(1, maxPages));

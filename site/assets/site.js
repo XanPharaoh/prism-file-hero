@@ -22,7 +22,7 @@
     { n: "Multi-Page Layout (N-Up)", d: "Fit 2, 4 or 9 pages onto one sheet.", c: "Organize" },
     { n: "Add Stamp Badge", d: "Rubber APPROVED, CONFIDENTIAL, RECEIVED.", c: "Organize" },
     // Convert (7)
-    { n: "PDF to Excel", d: "Table extraction to XLSX, scans or digital.", c: "Convert" },
+    { n: "Bank Statement Extraction", d: "Reconciled statement extraction to XLSX and CSV.", c: "Convert" },
     { n: "PDF to Markdown", d: "AI reconstruction with formatting kept.", c: "Convert" },
     { n: "PDF to Word (DOCX)", d: "Editable Microsoft Word output.", c: "Convert" },
     { n: "PDF to Plain Text", d: "Pure readable text, instantly.", c: "Convert" },
@@ -64,7 +64,7 @@
 
   var TICKER = [
     "Merge", "Split", "Compress", "Repair", "Redact PII", "OCR", "Watermark",
-    "PDF to Excel", "PDF to Word", "Flatten", "Sanitize", "Compare versions",
+    "Bank Statement Extraction", "PDF to Word", "Flatten", "Sanitize", "Compare versions",
     "Ask your PDF", "Summarise", "Auto-rotate", "N-up layout", "Unlock", "Encrypt",
     "Bank statements", "VAT workbooks", "Reconcile balances", "Portfolio units",
     "Scan on your phone", "Offline desktop"
@@ -78,6 +78,22 @@
   }
 
   /* ---------------- nav ---------------- */
+  function navAuthHtml(signedIn) {
+    return '<a href="' + BASE + 'account.html" class="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-white/10" style="border-color:var(--nav-line);color:var(--nav-ink);">' + (signedIn ? "Account" : "Sign in") + "</a>";
+  }
+  function syncNavAuth(clerk) {
+    var slot = document.getElementById("nav-auth");
+    if (slot) slot.innerHTML = navAuthHtml(!!(clerk && clerk.isSignedIn));
+  }
+  function mountNavAuth() {
+    if (!(window.PRFAuth && window.PRFAuth.enabled)) return;
+    function start() {
+      window.PRFAuth.onChange(syncNavAuth);
+      window.PRFAuth.ensure().then(syncNavAuth).catch(function () { /* keep the signed-out link */ });
+    }
+    if (document.readyState === "complete") start();
+    else window.addEventListener("load", start, { once: true });
+  }
   function mountNav() {
     var root = document.getElementById("nav-root");
     if (!root) return;
@@ -95,15 +111,15 @@
       '<a href="#main" class="skip-link">Skip to content</a>' +
       '<header class="fixed top-4 inset-x-0 z-50 px-4 pointer-events-none">' +
         '<nav class="pointer-events-auto mx-auto max-w-5xl flex items-center justify-between gap-4 rounded-full border px-5 py-2.5 backdrop-blur-md shadow-lg shadow-black/20" ' +
-          'style="border-color:rgba(242,244,248,.16);background:rgba(11,15,22,.85);color:#f2f4f8;">' +
+          'style="border-color:var(--nav-line);background:var(--nav-bg);color:var(--nav-ink);">' +
           '<a href="' + BASE + 'index.html" class="font-display font-semibold tracking-tight text-sm">Prism File Hero</a>' +
-          '<div class="hidden lg:flex items-center gap-7 text-xs tracking-wide" style="color:#9aa4b2;">' + linkHtml + "</div>" +
+          '<div class="hidden lg:flex items-center gap-7 text-xs tracking-wide" style="color:var(--nav-muted);">' + linkHtml + "</div>" +
           '<div class="flex items-center gap-2">' +
-            '<a href="' + BASE + 'account.html" class="hidden sm:inline-block rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-white/10" style="border-color:rgba(242,244,248,.3);color:#f2f4f8;">Sign in</a>' +
-            '<a href="' + BASE + 'download.html" class="rounded-full bg-white px-4 py-1.5 text-xs font-semibold hover:bg-slate-200 transition-colors" style="color:#0b0f16;">Download</a>' +
+            '<span id="nav-auth" class="hidden sm:inline-block">' + navAuthHtml(false) + "</span>" +
           "</div>" +
         "</nav>" +
       "</header>";
+    mountNavAuth();
   }
 
   /* ---------------- footer ---------------- */
@@ -116,20 +132,22 @@
           '<div class="flex flex-col md:flex-row md:items-start justify-between gap-10">' +
             "<div>" +
               '<p class="font-display font-semibold tracking-tight text-lg">Prism File Hero</p>' +
-              '<p class="mt-2 text-sm max-w-xs" style="color:#9aa4b2;">Local-first document suite, plus a South African financial engine that has to balance before it exports.</p>' +
+              '<p class="mt-2 text-sm max-w-xs" style="color:var(--slab-muted);">Local-first document suite, plus a South African financial engine that has to balance before it exports.</p>' +
             "</div>" +
-            '<div class="grid grid-cols-2 gap-x-16 gap-y-2 text-sm" style="color:#9aa4b2;">' +
+            '<div class="grid grid-cols-2 gap-x-16 gap-y-2 text-sm" style="color:var(--slab-muted);">' +
               '<a href="' + BASE + 'tools.html" class="hover:text-white transition-colors">Tools</a>' +
               '<a href="' + BASE + 'financial.html" class="hover:text-white transition-colors">Financial Engine</a>' +
               '<a href="' + BASE + 'pricing.html" class="hover:text-white transition-colors">Pricing</a>' +
               '<a href="' + BASE + 'pricing.html#faq" class="hover:text-white transition-colors">FAQ</a>' +
-              '<a href="' + BASE + 'download.html" class="hover:text-white transition-colors">Download</a>' +
-              '<a href="' + BASE + 'download.html" class="hover:text-white transition-colors">Windows &middot; Linux &middot; Android</a>' +
+              '<a href="' + BASE + 'support.html" class="hover:text-white transition-colors">Support</a>' +
             "</div>" +
           "</div>" +
-          '<div class="mt-12 border-t pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm" style="border-color:rgba(242,244,248,.14);color:#9aa4b2;">' +
+          '<div class="mt-12 border-t pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm" style="border-color:var(--slab-line);color:var(--slab-muted);">' +
             "<p>&copy; " + new Date().getFullYear() + " Prism File Hero.</p>" +
-            "<p>Local-first &middot; POPIA-aligned.</p>" +
+            '<nav aria-label="Legal" class="flex flex-wrap items-center gap-x-4 gap-y-2">' +
+              '<a href="' + BASE + 'legal.html#terms" class="underline-offset-4 hover:text-white hover:underline transition-colors">Terms of Service</a>' +
+              '<a href="' + BASE + 'legal.html#privacy" class="underline-offset-4 hover:text-white hover:underline transition-colors">Privacy Policy</a>' +
+            "</nav>" +
           "</div>" +
         "</div>" +
       "</footer>";
@@ -146,7 +164,7 @@
   }
 
   /* ---------------- tool grid: five category chapters, gapless 6-col rows ---------------- */
-  var FEATURED = { Organize: "Merge PDF", Convert: "PDF to Excel", Optimize: "Compress PDF", Security: "Redact PDF", "AI Labs": "PDF Q&A Assistant" };
+  var FEATURED = { Organize: "Merge PDF", Convert: "Bank Statement Extraction", Optimize: "Compress PDF", Security: "Redact PDF", "AI Labs": "PDF Q&A Assistant" };
 
   function mountTools() {
     var root = document.getElementById("tool-groups");
@@ -231,30 +249,6 @@
     });
   }
 
-  /* ---------------- home tool grid (ilovepdf-style front door) ---------------- */
-  var FAM_ICON = {
-    Organize: "M4 6h16M4 12h16M4 18h10", Convert: "M7 8l4-4 4 4M7 16l4 4 4-4",
-    Optimize: "M4 14l5-5 4 4 7-7", Security: "M12 3l7 3v6c0 4-3 6-7 9-4-3-7-5-7-9V6z",
-    "AI Labs": "M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M17 7l-2 2M9 15l-2 2"
-  };
-  function mountHomeTools() {
-    var root = document.getElementById("home-tools");
-    if (!root || !window.PRISM) return;
-    var fams = [];
-    PRISM.TOOLS.forEach(function (t) { if (fams.indexOf(t.family) < 0) fams.push(t.family); });
-    root.innerHTML = fams.map(function (fam) {
-      var items = PRISM.TOOLS.filter(function (t) { return t.family === fam; });
-      var cards = items.map(function (t) {
-        return '<a href="' + BASE + 'features/' + t.slug + '.html" class="htool group flex items-start gap-3 rounded-xl border border-line bg-surface p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-[color:var(--accent)]">' +
-          '<span class="htool-ico grid place-items-center h-9 w-9 shrink-0 rounded-lg" style="background:var(--sunken);color:var(--accent)">' +
-            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="' + (FAM_ICON[fam] || FAM_ICON.Organize) + '"/></svg></span>' +
-          '<span class="min-w-0"><span class="block font-display font-semibold text-[15px] tracking-tight text-ink">' + t.name + '</span>' +
-          '<span class="block mt-0.5 text-xs leading-snug text-muted">' + t.tag + '</span></span></a>';
-      }).join("");
-      return '<div class="mt-10 first:mt-0"><div class="mb-3 flex items-baseline justify-between"><h3 class="font-display font-bold tracking-tight text-ink text-lg">' + fam + '</h3><span class="font-mono text-[11px] text-muted num">' + items.length + '</span></div><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">' + cards + "</div></div>";
-    }).join("");
-  }
-
   /* ---------------- financial band ---------------- */
   function mountFinBand() {
     var band = document.getElementById("fin-band");
@@ -278,7 +272,7 @@
     var notes = Array.prototype.slice.call(document.querySelectorAll("[data-bill-note]"));
     function apply(mode) {
       prices.forEach(function (elx) {
-        elx.textContent = "R" + (mode === "monthly" ? elx.getAttribute("data-monthly") : elx.getAttribute("data-annual"));
+        elx.textContent = "$" + (mode === "monthly" ? elx.getAttribute("data-monthly") : elx.getAttribute("data-annual"));
       });
       notes.forEach(function (elx) {
         elx.textContent = mode === "monthly" ? "· billed monthly" : "· billed annually";
@@ -352,15 +346,15 @@
     function chip(file) {
       var row = document.createElement("div");
       row.className = "demo-chip flex items-center gap-3 rounded-lg px-3 py-2.5";
-      row.style.cssText = "background:rgba(255,255,255,.04);border:1px solid var(--slab-line);";
+      row.style.cssText = "background:var(--sunken);border:1px solid var(--slab-line);";
       var tag = document.createElement("span");
       tag.className = "shrink-0 rounded font-mono text-[9px] px-1.5 py-0.5";
       tag.style.cssText = "background:rgba(200,16,46,.18);color:#ff5266;";
       tag.textContent = "PDF";
       var nm = document.createElement("span");
-      nm.className = "text-xs truncate"; nm.style.color = "#c3cad4"; nm.textContent = file.name; nm.title = file.name;
+      nm.className = "text-xs truncate"; nm.style.color = "var(--slab-ink)"; nm.textContent = file.name; nm.title = file.name;
       var pg = document.createElement("span");
-      pg.className = "ml-auto shrink-0 font-mono text-[10px]"; pg.style.color = "#67717f"; pg.textContent = "…";
+      pg.className = "ml-auto shrink-0 font-mono text-[10px]"; pg.style.color = "var(--slab-muted)"; pg.textContent = "…";
       row.appendChild(tag); row.appendChild(nm); row.appendChild(pg);
       if (list) list.appendChild(row);
       var entry = { doc: null, pages: 0 };
@@ -390,8 +384,8 @@
       if (rStats) { rStats.hidden = !o.stats; if (o.stats) rStats.textContent = o.stats; }
       if (rBadge) {
         rBadge.textContent = o.badge || (o.bytes ? "Done · on this device" : "Read");
-        rBadge.style.background = o.ok === false ? "rgba(255,82,102,.14)" : "rgba(65,192,127,.14)";
-        rBadge.style.color = o.ok === false ? "#ff5266" : "#41c07f";
+        rBadge.style.background = o.ok === false ? "color-mix(in srgb,var(--accent) 10%,transparent)" : "color-mix(in srgb,var(--credit) 10%,transparent)";
+        rBadge.style.color = o.ok === false ? "var(--accent)" : "var(--credit)";
       }
       if (rDl) {
         if (lastUrl) { URL.revokeObjectURL(lastUrl); lastUrl = null; }
@@ -562,20 +556,24 @@
   }
 
   /* ---------------- Clerk headless auth bridge (lazy; powers AI session tokens) ---------------- */
+  // Clerk needs a real, secure origin to run its cookie/handshake flow. On a file:// preview (or any
+  // non-https origin) the live key can never establish a session, so loading it just spins and gets
+  // rate-limited ("too many requests"). There the bridge disables itself and the pages fall back.
   window.PRFAuth = (function () {
     function pk() { return (window.PRISM && window.PRISM.AUTH && window.PRISM.AUTH.clerkPublishableKey) || ""; }
+    function originAllowed() { try { return window.location.protocol === "https:"; } catch (e) { return false; } }
     var inst = null, loading = null, listeners = [];
     function clerkDomain() { var k = pk(); try { return atob(k.split("_")[2]).slice(0, -1); } catch (e) { return "clerk.prismfilehero.com"; } }
     function loadScript(src) { return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = src; s.async = true; s.crossOrigin = "anonymous"; s.onload = res; s.onerror = function () { rej(new Error("Clerk script failed: " + src)); }; document.head.appendChild(s); }); }
     function fire() { listeners.slice().forEach(function (l) { try { l(inst); } catch (e) {} }); }
     function ensure() {
       var key = pk();
-      if (!key) return Promise.resolve(null);
+      if (!key || !originAllowed()) return Promise.resolve(null);
       if (inst) return Promise.resolve(inst);
       if (loading) return loading;
       loading = new Promise(function (res, rej) {
         var s = document.createElement("script"); s.async = true; s.crossOrigin = "anonymous";
-        s.src = "https://cdn.jsdelivr.net/npm/@clerk/clerk-js@5/dist/clerk.browser.js";
+        s.src = BASE + "assets/vendor/clerk.browser.js";
         s.setAttribute("data-clerk-publishable-key", key);
         s.onload = function () { setTimeout(res, 250); }; s.onerror = function () { rej(new Error("Clerk script failed to load")); };
         document.head.appendChild(s);
@@ -593,7 +591,7 @@
     function onChange(l) { listeners.push(l); if (inst) { try { l(inst); } catch (e) {} } }
     function getToken() { return ensure().then(function (c) { return (c && c.isSignedIn && c.session) ? c.session.getToken() : null; }).catch(function () { return null; }); }
     return {
-      enabled: !!pk(), ensure: ensure, getToken: getToken, onChange: onChange, clerkDomain: clerkDomain,
+      enabled: !!pk() && originAllowed(), ensure: ensure, getToken: getToken, onChange: onChange, clerkDomain: clerkDomain,
       mountSignIn: function (el) { return ensure().then(function (c) { if (c) { c.isSignedIn ? c.mountUserButton(el) : c.mountSignIn(el); } }); },
       mountSignUp: function (el) { return ensure().then(function (c) { if (c) c.mountSignUp(el); }); },
       mountUserButton: function (el) { return ensure().then(function (c) { if (c) c.mountUserButton(el); }); },
@@ -607,16 +605,23 @@
     if (!root) return;
     var fb = document.getElementById("auth-fallback");
     if (!(window.PRFAuth && window.PRFAuth.enabled)) { if (fb) fb.hidden = false; return; }
-    var origin = location.origin;
-    function hosted(kind) { return "https://" + window.PRFAuth.clerkDomain() + "/" + kind + "?redirect_url=" + encodeURIComponent(origin + "/account"); }
-    function entry() { root.innerHTML = '<div class="auth-entry"><a class="auth-cta" href="' + hosted("sign-in") + '">Sign in</a><a class="auth-cta2" href="' + hosted("sign-up") + '">Create account</a><p class="auth-entry-note">You\u2019ll be taken to Prism\u2019s secure sign-in and returned here.</p></div>'; }
+    function entry() {
+      root.innerHTML = '<div id="clerk-sign-in"></div><p class="auth-entry-note">Secure sign-in powered by Clerk.</p>';
+      window.PRFAuth.mountSignIn(document.getElementById("clerk-sign-in")).catch(function () {
+        if (fb) fb.hidden = false;
+      });
+    }
     entry(); // render immediately; never a blank card
     window.PRFAuth.ensure().then(function (c) {
       if (c && c.isSignedIn) {
         var email = ""; try { email = (c.user && c.user.primaryEmailAddress && c.user.primaryEmailAddress.emailAddress) || ""; } catch (e) {}
-        root.innerHTML = '<p class="clerk-signed">Signed in' + (email ? " as " + email : "") + '.</p><div id="clerk-user-btn"></div><button type="button" id="clerk-signout" class="auth-cta2" style="margin-top:.8rem;">Sign out</button>';
-        var ub = document.getElementById("clerk-user-btn"); try { c.mountUserButton(ub); } catch (e) {}
-        var so = document.getElementById("clerk-signout"); if (so) so.addEventListener("click", function () { window.PRFAuth.signOut().then(function () { location.href = "/"; }); });
+        root.replaceChildren();
+        var signed = document.createElement("p"); signed.className = "clerk-signed"; signed.textContent = "Signed in" + (email ? " as " + email : "") + ".";
+        var ub = document.createElement("div"); ub.id = "clerk-user-btn";
+        var so = document.createElement("button"); so.type = "button"; so.id = "clerk-signout"; so.className = "auth-cta2"; so.style.marginTop = ".8rem"; so.textContent = "Sign out";
+        so.addEventListener("click", function () { window.PRFAuth.signOut().then(function () { location.href = "/"; }); });
+        root.appendChild(signed); root.appendChild(ub); root.appendChild(so);
+        try { c.mountUserButton(ub); } catch (e) {}
       }
     }).catch(function () { /* keep the entry buttons */ });
   }
@@ -625,7 +630,7 @@
   /* ---------------- boot ---------------- */
   function boot() {
     if (window.PRISM) window.PRISM.ALL.forEach(function (f) { FEATURE[f.name] = f.slug; });
-    mountNav(); mountFooter(); mountTicker(); mountTools(); mountHomeTools(); mountFinBand(); mountBilling(); mountDemo(); mountAuth(); motion();
+    mountNav(); mountFooter(); mountTicker(); mountTools(); mountFinBand(); mountBilling(); mountDemo(); mountAuth(); motion();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

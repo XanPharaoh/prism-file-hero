@@ -21,6 +21,7 @@ import { join } from 'node:path';
 
 const ROOT = process.cwd();
 const DEPLOY = join(ROOT, 'deploy');
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://clerk.prismfilehero.com https://*.clerk.accounts.dev; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://prism-worker.prismfilehero.workers.dev https://prism-worker-staging.prismfilehero.workers.dev https://*.supabase.co https://integrate.api.nvidia.com https://*.cloudflare.com https://app.posthog.com https://clerk.prismfilehero.com https://*.clerk.accounts.dev https://formspree.io; frame-src 'self' https://challenges.cloudflare.com https://clerk.prismfilehero.com https://*.clerk.accounts.dev; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://formspree.io";
 const doBuild = !process.argv.includes('--no-build');
 // Staging must never be indexed; the router has to carry the header itself because responses it
 // produces (the /app document) bypass _headers.
@@ -53,6 +54,21 @@ for (const entry of readdirSync(join(ROOT, 'dist'))) {
 writeFileSync(join(DEPLOY, '_worker.js'), [
   '// Prism File Hero release router: marketing at /, the React app at /app.',
   'const ROBOTS = ' + String(NOINDEX) + '; // set at build time by --noindex (staging)',
+  'const CORS_ORIGIN = ROBOTS ? "*" : "https://prismfilehero.com";',
+  'const SECURITY_HEADERS = {',
+  '  "access-control-allow-origin": CORS_ORIGIN,',
+  '  "content-security-policy": ' + JSON.stringify(CSP) + ',',
+  '  "x-content-type-options": "nosniff",',
+  '  "referrer-policy": "strict-origin-when-cross-origin",',
+  '  "x-frame-options": "DENY",',
+  '  "permissions-policy": "camera=(), microphone=(), geolocation=()",',
+  '  "strict-transport-security": "max-age=31536000; includeSubDomains; preload",',
+  '};',
+  'function withSecurity(response) {',
+  '  const headers = new Headers(response.headers);',
+  '  for (const [key, value] of Object.entries(SECURITY_HEADERS)) headers.set(key, value);',
+  '  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });',
+  '}',
   'export default {',
   '  async fetch(request, env) {',
   '    const url = new URL(request.url);',
@@ -64,7 +80,7 @@ writeFileSync(join(DEPLOY, '_worker.js'), [
   '      if (doc.ok) {',
   "        const h = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });",
   "        if (ROBOTS) h.set('x-robots-tag', 'noindex, nofollow, noarchive');",
-  '        return new Response(doc.body, { status: 200, headers: h });',
+  '        return withSecurity(new Response(doc.body, { status: 200, headers: h }));',
   '      }',
   '    }',
   '    // Everything else — assets, marketing pages, genuinely missing files — is the asset store,',
@@ -73,9 +89,9 @@ writeFileSync(join(DEPLOY, '_worker.js'), [
   "    if (ROBOTS && !res.headers.has('x-robots-tag')) {",
   '      const h = new Headers(res.headers);',
   "      h.set('x-robots-tag', 'noindex, nofollow, noarchive');",
-  '      return new Response(res.body, { status: res.status, headers: h });',
+  '      return withSecurity(new Response(res.body, { status: res.status, headers: h }));',
   '    }',
-  '    return res;',
+  '    return withSecurity(res);',
   '  },',
   '};',
   '',
@@ -108,18 +124,21 @@ if (NOINDEX) {
   console.log('staging: marketing bundle re-pointed at the staging Worker and the Clerk development instance');
 }
 
-// Staging must never be indexed: the marketing copy and the app would compete with the real
-// domain in search results. `--noindex` writes a Pages _headers rule for every path.
+// Browser hardening applies to production and staging. Staging adds noindex on top.
+writeFileSync(join(DEPLOY, '_headers'), [
+  '/*',
+  ...(NOINDEX ? ['  Access-Control-Allow-Origin: *'] : ['  Access-Control-Allow-Origin: https://prismfilehero.com']),
+  `  Content-Security-Policy: ${CSP}`,
+  '  X-Content-Type-Options: nosniff',
+  '  Referrer-Policy: strict-origin-when-cross-origin',
+  '  X-Frame-Options: DENY',
+  '  Permissions-Policy: camera=(), microphone=(), geolocation=()',
+  '  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload',
+  ...(process.argv.includes('--noindex') ? ['  X-Robots-Tag: noindex, nofollow, noarchive'] : []),
+  '',
+].join('\n'));
+writeFileSync(join(DEPLOY, '.assetsignore'), '_worker.js\n_headers\n_redirects\n.assetsignore\n');
 if (process.argv.includes('--noindex')) {
-  writeFileSync(join(DEPLOY, '_headers'), [
-    '/*',
-    '  X-Robots-Tag: noindex, nofollow, noarchive',
-    '  X-Content-Type-Options: nosniff',
-    '',
-    '/app/*',
-    '  X-Robots-Tag: noindex, nofollow, noarchive',
-    '',
-  ].join('\n'));
   writeFileSync(join(DEPLOY, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
   console.log('noindex: deploy/_headers + disallow-all robots.txt written');
 }

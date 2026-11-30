@@ -18,7 +18,7 @@ const REST = (process.env.SUPABASE_URL || 'http://127.0.0.1:54321') + '/rest/v1'
 const JWKS = process.env.JWKS_ORIGIN || 'http://127.0.0.1:8799';
 const TOK = JSON.parse(readFileSync('.localdev/tokens.json', 'utf8'));
 const SR = TOK.service_role;
-const MIGRATION = 'supabase/migrations/20261015000001_production_schema_hardening.sql';
+const MIGRATION = 'supabase/migrations/20261126000001_authoritative_payment_coverage.sql';
 
 let pass = 0, fail = 0;
 const ok = (n, c, e = '') => { c ? (pass++, console.log(`PASS ${n}`)) : (fail++, console.log(`FAIL ${n} ${e}`)); return c; };
@@ -101,6 +101,26 @@ function fileExists(p) { try { readFileSync(p, 'utf8'); return true; } catch { r
 // is the ledger's answer rather than a fixture we insert here. The token is the local stand-in.
 const PRO = process.env.PRO_SUB || 'user_3KdoIR0BqZIJaW9Yh0aOXxKF13c';
 const FREE = '11111111-0000-4000-8000-0000free01';
+const PRO_SUB = process.env.PRO_PAYPAL_SUB || 'I-QUOTA-PRO';
+const PRO_SALE = 'SALE-QUOTA-PRO';
+{
+  await rest('billing_events', `subscription_id=eq.${PRO_SUB}`, { method: 'DELETE' });
+  await rest('billing_payments', `subscription_id=eq.${PRO_SUB}`, { method: 'DELETE' });
+  await rest('billing_payment_refunds', `payment_id=eq.${PRO_SALE}`, { method: 'DELETE' });
+  await rest('billing_subscriptions', `subscription_id=eq.${PRO_SUB}`, { method: 'DELETE' });
+  await rest('user_plans', `user_id=eq.${PRO}`, { method: 'DELETE' });
+  await rpc('begin_paypal_subscription', { p_user_id: PRO, p_subscription_id: PRO_SUB, p_plan_id: 'P-SANDBOX-PRO-MONTHLY' });
+  await rpc('apply_paypal_event', {
+    p_event_id: 'quota-pro-capture', p_event_type: 'PAYMENT.SALE.COMPLETED',
+    p_resource: {
+      id: PRO_SALE, subscription_id: PRO_SUB, billing_agreement_id: PRO_SUB, transaction_state: 'completed',
+      amount: { currency: 'USD', total: '10.00' },
+      billing_period_start_date: new Date(Date.now() - 864e5).toISOString(),
+      billing_period_end_date: new Date(Date.now() + 30 * 864e5).toISOString(),
+      time_updated: new Date().toISOString(),
+    },
+  });
+}
 {
   const t = await bearer(PRO);
   for (const route of ['/api/usage/reserve', '/api/usage/settle']) {
@@ -205,8 +225,17 @@ const FREE = '11111111-0000-4000-8000-0000free01';
   const granted = JSON.parse(retried.text)[0] || {};
   ok('coverage is re-derived from the payment before the customer is refused',
     granted.allowed === true && granted.plan === 'pro', retried.text.slice(0, 200));
-  ok('and the re-derivation only happens in the refuse direction',
-    /if v_plan = 'free' then[\s\S]*perform public.refresh_user_coverage/.test(sql), 'no conditional refresh');
+  ok('quota authorization reads current payment coverage instead of the cached plan projection',
+    /pp\.period_end > now\(\)/.test(sql) && !/if v_plan = 'free' then[\s\S]*perform public\.refresh_user_coverage/.test(sql), 'authoritative coverage query');
+
+  await fetch(`${REST}/billing_payments?payment_id=eq.${sale}`, {
+    method: 'PATCH', headers: { apikey: SR, Authorization: `Bearer ${SR}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ period_end: PAST }),
+  });
+  const expired = await rpc('check_usage_limit', { p_user_id: LAG, p_tracking_key: LAG, p_ip_address: '10.9.9.11', p_tool_id: 'pdf-to-word', p_ai_pages: 2, p_operations: 0, p_page_count: 2 });
+  const denied = JSON.parse(expired.text)[0] || {};
+  ok('an expired paid period revokes paid authorization even while user_plans still says pro',
+    expired.status === 200 && denied.allowed === false && denied.plan === 'free', expired.text.slice(0, 200));
 
   await rest('user_plans', `user_id=eq.${LAG}`, { method: 'DELETE' });
   await rest('billing_subscriptions', `subscription_id=eq.${sub}`, { method: 'DELETE' });

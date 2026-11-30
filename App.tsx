@@ -25,7 +25,8 @@ import { checkExecutionAuthorization } from './services/edgeEnforcement';
 import { saveExtractionHistory } from './services/historyService';
 import { setClerkInstance, setClerkUserId } from './services/authService';
 import { getCachedFile, clearCachedFile } from './services/fileCache';
-import { checkLimit, reportUsage, getUsageSummary, getToolButtonLabel, type UsageSummary, type LimitCheckResult } from './services/usageTrackingService';
+import { checkLimit, reportUsage, getUsageSummary, getToolButtonLabel, getGuestTaskCount, incrementGuestTaskCount, type UsageSummary, type LimitCheckResult } from './services/usageTrackingService';
+import { resolveExecutionPolicy } from './services/executionPolicy';
 import { isFreeTool, getFeatureType } from './services/usageConfig';
 import UsageBadge from './src/components/UsageBadge';
 import ToolDashboard from './src/components/views/ToolDashboard';
@@ -37,7 +38,7 @@ import { isInternalDesktopDistribution } from './src/config/distribution';
 import BugReportForm from './src/components/BugReportForm';
 import PublicAdNotice from './src/components/PublicAdNotice';
 import InternalActivationGate from './src/components/InternalActivationGate';
-import { initializeMobilePlatform, registerHardwareBackButton } from './services/nativeBridge';
+import { initializeMobilePlatform, registerHardwareBackButton, isNativePlatform } from './services/nativeBridge';
 import { countPdfPages, intakeFiles } from './services/fileIntake';
 import { MobileBottomNav } from './src/components/mobile/MobileBottomNav';
 
@@ -238,22 +239,30 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
       return;
     }
 
-    // ── PRE-FLIGHT: Auth check ─────────────────────────────────
-    if (!internalDesktop && !isFreeTool(s.selectedTool) && !s.user) {
+    const policy = resolveExecutionPolicy({
+      toolId: s.selectedTool,
+      signedIn: Boolean(s.user),
+      guestTaskCount: getGuestTaskCount(),
+      internalDesktop,
+    });
+    if (!policy.allowed) {
       s.addToast({
         type: 'info',
-        message: 'Please sign in to use AI-powered document tools (includes free daily pages).',
+        message: s.selectedTool === 'pdf-to-excel'
+          ? 'Your free guest try is used. Sign in to continue with bank statement extraction.'
+          : 'Please sign in to use AI-powered document tools (includes free daily pages).',
       });
       s.setShowAuthModal(true);
       return;
     }
+    const guestRun = policy.localOnly;
 
     // ── PRE-FLIGHT: the client gate shapes the page budget; the server then authorises it ──
     try {
       const requestedPages = s.totalSelectedPages || 1;
       const featureType = getFeatureType(s.selectedTool);
 
-      const limitCheck = internalDesktop
+      const limitCheck = internalDesktop || guestRun
         ? { allowed: true } as LimitCheckResult
         : await checkLimit(s.selectedTool, requestedPages, null); // session is fetched inside checkLimit
 
@@ -290,10 +299,7 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
         return;
       }
 
-      if (!internalDesktop) {
-        // The server decides entitlement, plan and classification; the browser never books
-        // cloud credits. Pages are consumed by the AI worker at the provider call, so a run that
-        // stays in the browser (local or hybrid, e.g. Tesseract OCR) cannot be double-charged.
+      if (!internalDesktop && !policy.skipServerAuthorization) {
         const authorization = await checkExecutionAuthorization(s.selectedTool, pagesToProcess);
         if (!authorization.allowed) {
           analytics.trackPaywallHit(s.selectedTool, authorization.reason || 'Usage limit reached.');
@@ -335,11 +341,16 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
 
         const result = await tool.handler({
           files: filesToProcess,
-          options: { ...s.toolOptions, maxPages: pagesToProcess },
+          options: {
+            ...s.toolOptions,
+            maxPages: pagesToProcess,
+            ...(guestRun ? { allowAIFallback: false } : {}),
+          },
           onProgress: setProgress,
         });
         if (result.blob) {
           extractionSucceeded = true;
+          if (guestRun) incrementGuestTaskCount();
           analytics.trackExecutionCompleted(s.selectedTool, true);
           const extractionData = result.data && s.selectedTool === 'pdf-to-excel'
             ? result.data as { rows: Record<string, unknown>[]; metadata?: Record<string, unknown> }
@@ -650,7 +661,7 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
             </div>
           )}
         </main>
-        <MobileBottomNav />
+        {isNativePlatform() ? <MobileBottomNav /> : null}
       </div>
       <div role="region" aria-live="polite" aria-label="Notifications" className="fixed bottom-6 right-6 z-[200] flex flex-col gap-3 max-w-sm">
         {s.toasts.map(t => {

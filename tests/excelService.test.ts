@@ -69,5 +69,10 @@ describe('excelService', () => {
             expect(blob).toBeInstanceOf(Blob);
             expect(mockAddWorksheet).toHaveBeenCalledWith('Empty');
         });
+
+        it('neutralizes formula-prefixed document strings', async () => {
+            await getExcelBlob([{ Description: '=1+1', Reference: '+SUM(A1:A9)' }]);
+            expect(mockAddRow).toHaveBeenCalledWith({ Description: "'=1+1", Reference: "'+SUM(A1:A9)" });
+        });
     });
 });

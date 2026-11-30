@@ -107,8 +107,8 @@ export const TOOL_REGISTRY: ToolHandler[] = [
   {
     id: 'pdf-to-excel',
     category: 'Convert',
-    name: 'PDF to Excel',
-    description: 'Intelligent table extraction to XLSX from scans or digital files.',
+    name: 'Bank Statement Extraction',
+    description: 'Extract bank statements into reconciled XLSX and CSV spreadsheets.',
     icon: 'FileSpreadsheet',
     color: 'bg-green-600',
     requiresAuth: false,
@@ -458,13 +458,27 @@ export const TOOL_REGISTRY: ToolHandler[] = [
         // Fall through to AI detection
       }
 
-      if (piiRegions.length === 0 && customKeywords.length === 0) {
-        onProgress?.(20);
-        const images = await convertPdfToImages(files[0], undefined, 20, true);
-        onProgress?.(50);
-        const aiResult = await processWithAI('redact', images);
-        piiRegions = (aiResult.data ?? []) as Array<{ page: number; text: string; category: string; x: number; y: number; width: number; height: number }>;
+      // A digital-text match on one page does not prove the remaining pages are clean. Redaction
+      // always inspects every page with the AI detector, then merges those regions with local matches.
+      onProgress?.(20);
+      const images = await convertPdfToImages(files[0], undefined, 20, true);
+      if (images.length !== opened.pageCount) {
+        throw new Error('Redaction could not inspect every page. No redacted file was produced.');
       }
+      onProgress?.(50);
+      const aiResult = await processWithAI('redact', images);
+      if (aiResult.coverage && aiResult.coverage.status !== 'complete') {
+        throw new Error('AI redaction could not inspect every page. No redacted file was produced.');
+      }
+      const aiRegions = (aiResult.data ?? []) as Array<{ page: number; text: string; category: string; x: number; y: number; width: number; height: number }>;
+      const merged = [...piiRegions, ...aiRegions];
+      const seen = new Set<string>();
+      piiRegions = merged.filter((region) => {
+        const key = [region.page, region.category, region.text, region.x, region.y, region.width, region.height].join('|');
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
 
       if (piiRegions.length === 0) {
         throw new Error('No sensitive data or matching keywords detected in this document.');
@@ -475,8 +489,15 @@ export const TOOL_REGISTRY: ToolHandler[] = [
       // to read `getSize()` was removed: it duplicated the work and invited `ignoreEncryption: true`.
       const absoluteRegions: Array<{ page: number; text: string; x: number; y: number; width: number; height: number }> = [];
       for (const r of piiRegions) {
-        const pageIdx = Math.min(Math.max(r.page, 1), opened.pageCount);
-        const { width, height } = await opened.frame(pageIdx);
+        if (!Number.isInteger(r.page) || r.page < 1 || r.page > opened.pageCount) {
+          throw new Error(`Redaction returned an invalid page number: ${r.page}. No file was produced.`);
+        }
+        for (const value of [r.x, r.y, r.width, r.height]) {
+          if (!Number.isFinite(value) || value < 0 || value > 100) {
+            throw new Error('Redaction returned invalid coordinates. No file was produced.');
+          }
+        }
+        const { width, height } = await opened.frame(r.page);
         absoluteRegions.push({
           page: r.page,
           x: (r.x / 100) * width,

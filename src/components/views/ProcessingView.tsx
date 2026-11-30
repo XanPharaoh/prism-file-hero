@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Plus, FileUp, Download, CheckCircle, AlertCircle, Loader2, Trash2, Zap, Camera } from '../ui/Icon';
 import { ProcessStatus, type ToolID } from '../../types';
 import { getToolById } from '../../registry/toolRegistry';
@@ -11,6 +12,7 @@ import { getExcelBlob } from '../../../services/excelService';
 import { getCachedFile } from '../../../services/fileCache';
 import { alignmentToRows, type TableAlignmentResult } from '../../../services/spatialTableExtractor';
 import { scanDocuments, isNativePlatform } from '../../../services/nativeBridge';
+import { countPdfPages } from '../../../services/fileIntake';
 
 interface ProcessingViewProps {
   tool: ToolHandler;
@@ -36,6 +38,16 @@ export default function ProcessingView({
   const s = useAppStore();
   const requiresReview = Boolean(s.extractionMetadata.requiresReview) && !s.reviewConfirmed;
   const sourceFile = s.activeReviewFileId ? getCachedFile(s.activeReviewFileId) : null;
+  const [isCountingPages, setIsCountingPages] = useState(false);
+  const [unlockRunReady, setUnlockRunReady] = useState(false);
+
+  useEffect(() => {
+    if (!unlockRunReady) return;
+    setUnlockRunReady(false);
+    // Run after the page-total store update has rendered, so App's callback closes over
+    // the real count rather than the deferred intake value.
+    onRun();
+  }, [unlockRunReady, onRun]);
 
   function mapAlignedRows(result: TableAlignmentResult) {
     const metadata = s.extractionMetadata;
@@ -111,6 +123,46 @@ export default function ProcessingView({
     onUpdate(arr.join(', '));
   };
 
+  const handleRun = async () => {
+    if (s.isProcessing || isCountingPages || unlockRunReady) return;
+    if (tool.id !== 'unlock-pdf') {
+      onRun();
+      return;
+    }
+
+    setIsCountingPages(true);
+    try {
+      const files: File[] = [];
+      for (const item of s.batch) {
+        const file = getCachedFile(item.id);
+        if (!file) {
+          s.addToast({
+            type: 'error',
+            message: 'Selected file is no longer available in memory. Please re-upload the PDF and try again.',
+            duration: 7000,
+          });
+          return;
+        }
+        files.push(file);
+      }
+
+      let pages = 0;
+      for (const file of files) {
+        pages += await countPdfPages(file, s.toolOptions.unlockPassword || undefined);
+      }
+      // Replace, never add: readable PDFs were already counted at intake, while protected
+      // PDFs arrived with a deferred count. Quota checks must see the exact total either way.
+      s.setTotalSelectedPages(pages);
+      setUnlockRunReady(true);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'The PDF password could not be verified.';
+      s.addToast({ type: 'error', message, duration: 7000 });
+      s.batch.forEach((item) => s.updateItemStatus(item.id, ProcessStatus.ERROR, message));
+    } finally {
+      setIsCountingPages(false);
+    }
+  };
+
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-20">
       <div className="flex items-center justify-between">
@@ -153,18 +205,18 @@ export default function ProcessingView({
       {tool.id === 'unlock-pdf' && (
         <div className="space-y-3 w-full max-w-md mx-auto">
           <label htmlFor="unlock-password" className="block text-sm font-bold text-slate-700 dark:text-slate-200">
-            PDF Password (if known)
+            PDF Password
           </label>
           <input
             id="unlock-password"
             type="password"
-            placeholder="Enter the password or leave empty to strip permission restrictions"
+            placeholder="Required for password-protected files"
             value={s.toolOptions.unlockPassword}
             onChange={(e) => s.setToolOptions({ unlockPassword: e.target.value })}
             className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-surface dark:bg-slate-800 text-sm font-semibold focus:outline-none focus:ring-4 focus:ring-brand-500/10 focus:border-brand-200 dark:text-white"
           />
           <p className="text-[11px] text-slate-400">
-            Removes password requirements, print locks, and permission restrictions.
+            Enter the correct password for a protected PDF. Leave it empty only for an unrestricted PDF.
           </p>
         </div>
       )}
@@ -1067,7 +1119,9 @@ export default function ProcessingView({
                       {i.error.includes('compression') || i.error.includes('blank pages')
                         ? 'This PDF has unusual compression. We tried alternative methods but could not extract data. Try re-saving the PDF with Adobe Acrobat ("Save As") and upload again.'
                         : i.error.includes('password')
-                        ? 'This PDF is password-protected. Please upload an unprotected version.'
+                        ? tool.id === 'unlock-pdf'
+                          ? i.error
+                          : 'This PDF is password-protected. Please upload an unprotected version.'
                         : i.error.includes('Sign in required') || i.error.includes('sign in')
                         ? 'AI-powered extraction requires sign-in. Please sign in and try again.'
                         : i.error}
@@ -1076,9 +1130,15 @@ export default function ProcessingView({
                 )}
               </div>
             ))}
-            <button onClick={onRun} disabled={s.isProcessing} className="w-full prism-gradient text-white font-black py-5 rounded-[32px] shadow-2xl disabled:opacity-50">
+            <button
+              onClick={() => { void handleRun(); }}
+              disabled={s.isProcessing || isCountingPages || unlockRunReady}
+              className="w-full prism-gradient text-white font-black py-5 rounded-[32px] shadow-2xl disabled:opacity-50"
+            >
               {s.isProcessing ? (
                 <><Loader2 className="w-6 h-6 inline mr-2 animate-spin" />Processing...</>
+              ) : isCountingPages ? (
+                <><Loader2 className="w-6 h-6 inline mr-2 animate-spin" />Checking password...</>
               ) : (
                 <><Zap className="w-6 h-6 inline mr-2" />Start Operation</>
               )}

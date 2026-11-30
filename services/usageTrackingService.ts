@@ -12,7 +12,7 @@ import {
   type FeatureType,
   type Plan,
 } from './usageConfig';
-import { getAuthToken } from './authService';
+import { getAuthToken, getClerkUserId } from './authService';
 import { isInternalDesktopDistribution } from '../src/config/distribution';
 import { WORKER_BASE_URL } from './apiConfig';
 const LOCAL_CACHE_KEY = 'pfh_usage_cache_v2';
@@ -80,6 +80,7 @@ export interface LimitCheckResult {
 
 interface LocalCache {
   summary: UsageSummary;
+  userId: string | null;
   expiresAt: number;
 }
 
@@ -97,22 +98,22 @@ export interface UsageData {
   next_sast_midnight: string;
 }
 
-function readLocalCache(): LocalCache | null {
+function readLocalCache(userId: string | null): LocalCache | null {
   try {
     const raw = localStorage.getItem(LOCAL_CACHE_KEY);
     if (!raw) return null;
     const cache: LocalCache = JSON.parse(raw);
-    if (Date.now() > cache.expiresAt) return null;
+    if (Date.now() > cache.expiresAt || cache.userId !== userId) return null;
     return cache;
   } catch {
     return null;
   }
 }
 
-function writeLocalCache(summary: UsageSummary): void {
+function writeLocalCache(summary: UsageSummary, userId: string | null): void {
   localStorage.setItem(
     LOCAL_CACHE_KEY,
-    JSON.stringify({ summary, expiresAt: Date.now() + CACHE_TTL_MS }),
+    JSON.stringify({ summary, userId, expiresAt: Date.now() + CACHE_TTL_MS }),
   );
 }
 
@@ -309,7 +310,7 @@ export async function reportUsage(
     });
 
     if (response.ok) {
-      writeLocalCache(await response.json());
+      writeLocalCache(await response.json(), getClerkUserId());
     }
   } catch (err) {
     console.warn('[UsageTracker] Report network error:', err);
@@ -322,7 +323,7 @@ export async function getUsageSummary(_session: any): Promise<UsageSummary> {
   }
   const token = await resolveToken();
 
-  const cached = readLocalCache();
+  const cached = readLocalCache(getClerkUserId());
   if (cached) return normalizeSummary(cached.summary, !!token);
 
   const emptySummary = getEmptySummary(!!token);
@@ -335,7 +336,7 @@ export async function getUsageSummary(_session: any): Promise<UsageSummary> {
 
     if (response.ok) {
       const summary = normalizeSummary(await response.json(), !!token);
-      writeLocalCache(summary);
+      writeLocalCache(summary, getClerkUserId());
       return summary;
     }
   } catch (err) {
@@ -373,7 +374,7 @@ export async function fetchUsageFromServer(): Promise<UsageData | null> {
 }
 
 export function getRemainingPages(): number {
-  const summary = readLocalCache()?.summary;
+  const summary = readLocalCache(getClerkUserId())?.summary;
   if (!summary) return 0;
   return Math.max(0, summary.aiPagesLimit - summary.aiPagesUsed);
 }

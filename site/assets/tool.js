@@ -195,13 +195,13 @@
         return bytes(f[0]).then(function (b) { return js.getDocument({ data: b }).promise; }).then(function (doc) {
           var text = "", n = 1;
           function page() { if (n > doc.numPages) return Promise.resolve(); return doc.getPage(n++).then(function (p) { return p.getTextContent(); }).then(function (tc) { text += tc.items.map(function (i) { return i.str; }).join(" ") + "\n\n"; return page(); }); }
-          return page().then(function () { return [{ blob: new Blob([text.trim()], { type: "text/plain" }), name: "text.txt" }]; });
+          return page().then(function () { text = text.trim(); if (!text) throw new Error("No text found - scanned pages need OCR in the app"); return [{ blob: new Blob([text], { type: "text/plain" }), name: "text.txt" }]; });
         });
       }); } },
     "edit-metadata": { accept: ".pdf,application/pdf", multi: false, min: 1,
       run: function (f) { return pdfLib().then(function (L) {
         return bytes(f[0]).then(function (b) { return loadForRebuild(L, b, "This tool"); }).then(function (d) {
-          ["setTitle", "setAuthor", "setSubject", "setProducer", "setCreator"].forEach(function (m) { try { d[m](undefined); } catch (e) {} });
+          ["setTitle", "setAuthor", "setSubject", "setProducer", "setCreator"].forEach(function (m) { try { d[m](""); } catch (e) {} });
           try { d.setKeywords([]); } catch (e) {}
           return d.save().then(function (b2) { return [{ blob: new Blob([b2], { type: "application/pdf" }), name: "clean.pdf" }]; });
         });
@@ -227,6 +227,22 @@
   // Second wave: the remaining client-side-capable tools (Organize, Optimize, Convert).
   function toPdf(b, name) { return [{ blob: new Blob([b], { type: "application/pdf" }), name: name }]; }
   function loadPdf(f) { return pdfLib().then(function (L) { return bytes(f).then(function (b) { return loadForRebuild(L, b, "This tool").then(function (d) { return { L: L, d: d, b: b }; }); }); }); }
+  function repairMalformedHeader(b) {
+    var limit = Math.min(b.length, 1024), at = -1;
+    for (var i = 0; i + 6 <= limit; i++) {
+      if (b[i] === 37 && b[i + 1] === 80 && b[i + 2] === 68 && b[i + 3] === 68 && b[i + 4] === 70 && b[i + 5] === 45) { at = i; break; }
+    }
+    if (at < 0) return b;
+    var end = at + 6;
+    while (end < limit && b[end] !== 10 && b[end] !== 13) end++;
+    if (end === limit) return b;
+    // Keep the header line's byte length so existing xref offsets remain valid.
+    var fixed = b.slice(), versionLength = end - (at + 6);
+    fixed.set([37, 80, 68, 70, 45], at); // %PDF-
+    fixed.copyWithin(at + 5, at + 6, end);
+    for (var j = at + 5 + versionLength; j <= end; j++) fixed[j] = 10;
+    return fixed;
+  }
   Object.assign(TOOLS, {
     "add-page-numbers": { accept: ".pdf,application/pdf", multi: false, min: 1,
       run: function (f) { return loadPdf(f[0]).then(function (r) { var ps = r.d.getPages(); ps.forEach(function (p, i) { p.drawText(String(i + 1), { x: p.getSize().width / 2 - 8, y: 16, size: 11 }); }); return r.d.save().then(function (b) { return toPdf(b, "numbered.pdf"); }); }); } },
@@ -241,15 +257,15 @@
       run: function (f, o) { return loadPdf(f[0]).then(function (r) { var t = o.word || "APPROVED"; r.d.getPages().forEach(function (p) { var s = p.getSize(); p.drawText(t, { x: 40, y: s.height - 90, size: 30, color: r.L.rgb(0.78, 0.06, 0.18), rotate: r.L.degrees(-14) }); }); return r.d.save().then(function (b) { return toPdf(b, "stamped.pdf"); }); }); } },
     "delete-pages": { accept: ".pdf,application/pdf", multi: false, min: 1,
       opts: [{ key: "range", label: "Pages to delete", type: "text", def: "", hint: "e.g. 2, 4-5" }],
-      run: function (f, o) { return loadPdf(f[0]).then(function (r) { parseRange(o.range, r.d.getPageCount()).sort(function (a, b) { return b - a; }).forEach(function (i) { r.d.removePage(i); }); return r.d.save().then(function (b) { return toPdf(b, "trimmed.pdf"); }); }); } },
+      run: function (f, o) { return loadPdf(f[0]).then(function (r) { var n = r.d.getPageCount(), idx = parseRange(o.range, n); if (idx.length === n) throw new Error("Cannot delete every page - a PDF must keep at least one page"); idx.sort(function (a, b) { return b - a; }).forEach(function (i) { r.d.removePage(i); }); return r.d.save().then(function (b) { return toPdf(b, "trimmed.pdf"); }); }); } },
     "extract-pages": { accept: ".pdf,application/pdf", multi: false, min: 1,
       opts: [{ key: "range", label: "Pages to keep", type: "text", def: "1", hint: "e.g. 1-3, 5" }],
-      run: function (f, o) { return loadPdf(f[0]).then(function (r) { var idx = parseRange(o.range, r.d.getPageCount()); if (!idx.length) idx = [0]; return r.L.PDFDocument.create().then(function (out) { return out.copyPages(r.d, idx).then(function (ps) { ps.forEach(function (p) { out.addPage(p); }); return out.save(); }).then(function (b) { return toPdf(b, "extracted.pdf"); }); }); }); } },
+      run: function (f, o) { return loadPdf(f[0]).then(function (r) { var n = r.d.getPageCount(), idx = parseRange(o.range, n); if (!idx.length) throw new Error("No valid pages selected - enter page numbers from 1 to " + n); return r.L.PDFDocument.create().then(function (out) { return out.copyPages(r.d, idx).then(function (ps) { ps.forEach(function (p) { out.addPage(p); }); return out.save(); }).then(function (b) { return toPdf(b, "extracted.pdf"); }); }); }); } },
     "reorder-pages": { accept: ".pdf,application/pdf", multi: false, min: 1,
       opts: [{ key: "order", label: "New order", type: "text", def: "", hint: "e.g. 3,1,2 (must list every page once; blank = reverse)" }],
       run: function (f, o) { return loadPdf(f[0]).then(function (r) { var n = r.d.getPageCount(), idx = (o.order && o.order.trim()) ? parseOrder(o.order, n) : Array.from({ length: n }, function (_, i) { return n - 1 - i; }); return r.L.PDFDocument.create().then(function (out) { return out.copyPages(r.d, idx).then(function (ps) { ps.forEach(function (p) { out.addPage(p); }); return out.save(); }).then(function (b) { return toPdf(b, "reordered.pdf"); }); }); }); } },
     "repair-pdf": { accept: ".pdf,application/pdf", multi: false, min: 1,
-      run: function (f) { return loadPdf(f[0]).then(function (r) { return r.d.save({ useObjectStreams: false }).then(function (b) { return toPdf(b, "repaired.pdf"); }); }); } },
+      run: function (f) { return pdfLib().then(function (L) { return bytes(f[0]).then(function (b) { return loadForRebuild(L, repairMalformedHeader(b), "PDF repair"); }).then(function (d) { return d.save({ useObjectStreams: false }).then(function (b) { return toPdf(b, "repaired.pdf"); }); }); }); } },
     "multi-page-layout": { accept: ".pdf,application/pdf", multi: false, min: 1,
       opts: [{ key: "per", label: "Pages per sheet", type: "select", def: "2", choices: [["2", "2-up"], ["4", "4-up"], ["9", "9-up"]] }],
       run: function (f, o) { return pdfLib().then(function (L) { return bytes(f[0]).then(function (b) { return loadForRebuild(L, b, "This tool").then(function (src) { var n = src.getPageCount(); return L.PDFDocument.create().then(function (out) { return out.embedPdf(b, Array.from({ length: n }, function (_, i) { return i; })).then(function (emb) { var per = +o.per || 2, g = nUpGrid(per), W = 595.28, H = 841.89, m = 16, cw = (W - m * (g.cols + 1)) / g.cols, ch = (H - m * (g.rows + 1)) / g.rows; for (var s = 0; s < n; s += per) { var sheet = out.addPage([W, H]); for (var k = 0; k < per && (s + k) < n; k++) { var col = k % g.cols, rw = Math.floor(k / g.cols), e = emb[s + k], sc = Math.min(cw / e.width, ch / e.height), dw = e.width * sc, dh = e.height * sc, cx = m + col * (cw + m), cy = H - m - (rw + 1) * ch - rw * 0; sheet.drawPage(e, { x: cx + (cw - dw) / 2, y: cy + (ch - dh) / 2, width: dw, height: dh }); } } return out.save(); }).then(function (bb) { return toPdf(bb, "n-up.pdf"); }); }); }); }); }); } },
@@ -421,6 +437,20 @@
       c.width = obj.width; c.height = obj.height; c.getContext("2d").putImageData(id, 0, 0); c.toBlob(function (b) { res(b); }, "image/png");
     });
   }
+  function pageImageObject(page, name) {
+    var objs = typeof name === "string" && name.indexOf("g_") === 0 ? page.commonObjs : page.objs;
+    return new Promise(function (resolve, reject) {
+      // pdf.js creates a pending callback for unknown objects and may never resolve it.
+      var timer = setTimeout(function () {
+        try { resolve(objs.has(name) ? objs.get(name) : null); } catch (err) { reject(err); }
+      }, 5000);
+      function done(obj) { clearTimeout(timer); resolve(obj); }
+      try {
+        if (objs.has(name)) return done(objs.get(name));
+        objs.get(name, done);
+      } catch (err) { clearTimeout(timer); reject(err); }
+    });
+  }
   Object.assign(TOOLS, {
     "extract-images": { accept: ".pdf,application/pdf", multi: false, min: 1,
       run: function (f) { return Promise.all([pdfJs(), jszip()]).then(function (r) { var js = r[0], Z = r[1], OPS = js.OPS;
@@ -433,7 +463,7 @@
               var chain = Promise.resolve();
               for (var i = 0; i < ol.fnArray.length; i++) (function (fn, args) {
                 if (fn === OPS.paintImageXObject && args && args[0] != null) { var name = args[0];
-                  chain = chain.then(function () { return new Promise(function (res) { try { page.objs.get(name, function (v) { res(v); }); } catch (e) { res(page.objs.get(name)); } }); })
+                  chain = chain.then(function () { return pageImageObject(page, name); })
                     .then(function (obj) { if (!obj) return; return imageBlobFromObj(obj).then(function (bl) { if (bl) zip.file("image-" + String(++count).padStart(3, "0") + ".png", bl); }); });
                 }
               })(ol.fnArray[i], ol.argsArray[i]);
@@ -524,7 +554,8 @@
       if (!ok && amountKey) { var raw = row[amountKey], signed = /[-(]|\bdr\b|\bcr\b/i.test(String(raw)) || parseMoney(raw) < 0, abs = Math.abs(parseMoney(raw));
         if (signed) net = +(parseMoney(raw) - Math.abs(fee)).toFixed(2); else { var sp = running + abs - Math.abs(fee), sn = running - abs - Math.abs(fee); net = +(((Math.abs(sp - stated) <= Math.abs(sn - stated)) ? +1 : -1) * abs - Math.abs(fee)).toFixed(2); }
         if (net !== null && nearly(running + net, stated)) ok = true; }
-      if (!ok || net === null) { net = +(stated - running).toFixed(2); ok = true;
+      if (!ok || net === null) { net = +(stated - running).toFixed(2); ok = false;
+        rec._math_error = "Amount not independently reconciled: derived " + net.toFixed(2) + " from the balance movement instead of matching a stated amount.";
         if (debit > 0 && credit === 0 && net > 0) rec._math_error = "Debit row but balance increased by " + net;
         if (credit > 0 && debit === 0 && net < 0) rec._math_error = "Credit row but balance decreased by " + net; }
       rec.Amount = +net.toFixed(2); rec._math_reconciled = ok; rec.Direction = net >= 0 ? "In" : "Out"; running = stated; return rec;
@@ -542,7 +573,7 @@
     if (!rows.length) return []; var hdr = rows[0].map(function (h) { return h.trim(); });
     return rows.slice(1).map(function (r) { var o = {}; hdr.forEach(function (h, idx) { o[h] = r[idx] !== undefined ? r[idx] : ""; }); return o; });
   }
-  function toCSV(rows) { if (!rows.length) return ""; var keys = []; rows.forEach(function (r) { Object.keys(r).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); }); var esc = function (v) { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }; return keys.join(",") + "\n" + rows.map(function (r) { return keys.map(function (k) { return esc(r[k]); }).join(","); }).join("\n"); }
+  function toCSV(rows) { if (!rows.length) return ""; var keys = []; rows.forEach(function (r) { Object.keys(r).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); }); var esc = function (v) { v = v == null ? "" : String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }; return keys.map(esc).join(",") + "\n" + rows.map(function (r) { return keys.map(function (k) { return esc(r[k]); }).join(","); }).join("\n"); }
   Object.assign(TOOLS, {
     "redact-pdf": { accept: ".pdf,application/pdf", multi: false, min: 1,
       opts: [{ key: "terms", label: "Text to redact", type: "text", def: "", hint: "comma-separated words or phrases" }],

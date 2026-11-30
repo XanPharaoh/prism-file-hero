@@ -1,4 +1,5 @@
-import * as pdfjs from 'pdfjs-dist';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { withReadDocument } from './pdf/intake';
 import { moneyToNumber } from '../shared/finance/locale';
 
 /**
@@ -126,29 +127,28 @@ function parseDateDescLine(text: string): { postDate: string; transDate: string;
  */
 export async function extractCapitecStatement(file: File | Blob): Promise<CapitecExtractionResult> {
     const bytes = await file.arrayBuffer();
-    // @ts-ignore
-    const loadingTask = pdfjs.getDocument({ data: bytes });
-    const pdf = await loadingTask.promise;
-    const pageCount = Math.min(pdf.numPages, 100);
+    return withReadDocument(bytes, {}, async ({ pdf }) => {
+        const pageCount = Math.min(pdf.numPages, 100);
 
-    // Scan first 2 pages text to detect format & metadata
-    let firstPagesText = '';
-    for (let p = 1; p <= Math.min(2, pageCount); p++) {
-        const page = await pdf.getPage(p);
-        const content = await page.getTextContent();
-        firstPagesText += content.items.map((it: any) => it.str || '').join(' ') + '\n';
-    }
+        // Scan first 2 pages text to detect format & metadata
+        let firstPagesText = '';
+        for (let p = 1; p <= Math.min(2, pageCount); p++) {
+            const page = await pdf.getPage(p);
+            const content = await page.getTextContent();
+            firstPagesText += content.items.map((it: any) => it.str || '').join(' ') + '\n';
+        }
 
-    const isBusinessFormat =
-        /capitec business account/i.test(firstPagesText) ||
-        /business account statement/i.test(firstPagesText) ||
-        (/money in/i.test(firstPagesText) && /money out/i.test(firstPagesText));
+        const isBusinessFormat =
+            /capitec business account/i.test(firstPagesText) ||
+            /business account statement/i.test(firstPagesText) ||
+            (/money in/i.test(firstPagesText) && /money out/i.test(firstPagesText));
 
-    if (isBusinessFormat) {
-        return extractCapitecBusinessStatement(pdf, pageCount);
-    } else {
-        return extractCapitecPersonalStatement(pdf, pageCount);
-    }
+        if (isBusinessFormat) {
+            return extractCapitecBusinessStatement(pdf, pageCount);
+        } else {
+            return extractCapitecPersonalStatement(pdf, pageCount);
+        }
+    });
 }
 
 /**
@@ -156,7 +156,7 @@ export async function extractCapitecStatement(file: File | Blob): Promise<Capite
  * Layout: Date | Description | Reference | Money in | Money out | Fees* | Balance
  */
 async function extractCapitecBusinessStatement(
-    pdf: pdfjs.PDFDocumentProxy,
+    pdf: PDFDocumentProxy,
     pageCount: number
 ): Promise<CapitecExtractionResult> {
     let openingBalance = '';
@@ -391,7 +391,7 @@ async function extractCapitecBusinessStatement(
  * Layout: Post Date | Trans. Date | Description | Reference | Fees | Amount | Balance
  */
 async function extractCapitecPersonalStatement(
-    pdf: pdfjs.PDFDocumentProxy,
+    pdf: PDFDocumentProxy,
     pageCount: number
 ): Promise<CapitecExtractionResult> {
     const allTransactions: CapitecTransaction[] = [];
@@ -634,12 +634,12 @@ export function convertCapitecToExcelRows(transactions: CapitecTransaction[]): R
 export async function isCapitecStatement(file: File | Blob): Promise<boolean> {
     try {
         const bytes = await file.arrayBuffer();
-        // @ts-ignore
-        const pdf = await pdfjs.getDocument({ data: bytes }).promise;
-        const page = await pdf.getPage(1);
-        const content = await page.getTextContent();
-        const text = content.items.map((i: any) => i.str).join(' ').toLowerCase();
-        return text.includes('capitec');
+        return await withReadDocument(bytes, {}, async ({ pdf }) => {
+            const page = await pdf.getPage(1);
+            const content = await page.getTextContent();
+            const text = content.items.map((i: any) => i.str).join(' ').toLowerCase();
+            return text.includes('capitec');
+        });
     } catch {
         return false;
     }

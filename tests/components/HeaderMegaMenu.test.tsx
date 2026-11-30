@@ -24,6 +24,7 @@ describe('HeaderMegaMenu', () => {
     expect(screen.getByText('Organize')).toBeDefined();
     expect(screen.getByText('Convert')).toBeDefined();
     expect(screen.getByText('Optimize & Secure')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'All 37 tools' }).getAttribute('href')).toBe('/tools.html');
   });
 
   it('calls onSelectTool and closes dropdown when a tool is clicked', () => {

@@ -2022,3 +2022,207 @@ My first Worker probe hit `prism-worker.pages.dev` and returned 404. That hostna
 app's production origin is `prism-worker.prismfilehero.workers.dev` (`services/apiConfig.ts:18`). A 404
 from a wrong URL is not evidence about the deployment, and it was recorded as a red flag until the
 correct origin was probed.
+
+## The production database had no billing layer, and now it does — 2026-11-23
+
+Phase 6.3 had never run. Measured, not inferred: the Supabase CLI was not installed on this machine at
+all (only a stale `~/.supabase/cli-latest` marker reading `v2.120.0`), so every October claim about the
+remote schema came from CI or from an anon-key probe that could not tell *absent* from *revoked*.
+
+Installed v3.3.0 (digest `8d12731ae522…`, 64,509,525 bytes, verified against the release API before
+use), linked `vejdrvnymmowvjxleefm`, and read production directly. Two independent instruments agreed:
+
+- dashboard SQL: `supabase_migrations` does not exist; `public` holds only `usage_logs` and
+  `user_plans`, both with 0 rows; 3 rows in `auth.users`; the only public functions are the pre-Clerk
+  uuid-based `check_execution_context`, `get_usage_summary`, `increment_usage`, `rls_auto_enable`;
+  RLS enabled but `forced=false`.
+- `pg_dump`: 27 auth + 2 public + 10 storage tables, the same 4 public functions, **0 INSERTs**.
+
+So the live Worker's `reserveUsage`/`settleUsage` calls had no RPCs to reach and a PayPal webhook had
+no inbox table — which is why `usage_logs` was still empty 33 days after the site went live. The
+production columns were pre-Clerk *and* pre-PayPal (`user_id uuid`, `stripe_customer_id`), and because
+every ledger `CREATE TABLE` is `IF NOT EXISTS`, the push depends entirely on the conversion in
+`20260806140000_unify_usage_ledger.sql:14,41` (drop FK, cast `uuid → text`, add the ledger columns).
+
+Pre-flights before pushing, both run and read rather than assumed:
+
+| Pre-flight | Result |
+| :-- | :-- |
+| `check:schema-release` | **10 passed, 0 failed** — fresh install of all 20, upgrade in place, upgraded ≡ fresh, backup/restore, policy assertions on both |
+| data-inclusive dump | `auth.users`, `identities`, `sessions`, `mfa_amr_claims`, `refresh_tokens` — the schema-only dump cannot restore these, so it was taken separately |
+| `db push --dry-run --remote` | lists all 20 against production |
+
+Then `supabase db push --remote --yes`: all 20 applied. Post-state verified by query:
+
+- RPCs present: `check_usage_limit`, `reserve_usage`, `settle_usage`, `refresh_user_coverage`,
+  `get_user_entitlement`, `apply_paypal_event`. Paddle-era `reserve_credit`/`settle_credit` and the
+  pre-Clerk `increment_usage` are gone.
+- Tables: 7 in `public`, including all four `billing_*`.
+- RLS: `relrowsecurity=t` **and** `relforcerowsecurity=t` on all seven.
+- `user_id` is `text` on every table that carries one.
+- `supabase migration list --remote`: 20 rows with both Local and Remote populated.
+- Tool parity, read out of the deployed function body: allowlist **38**, premium set **9**, against
+  `src/registry/toolRegistry.ts` **38** — no id missing in either direction, every premium id in the
+  allowlist.
+
+Two process findings worth keeping:
+
+1. **`supabase db push` defaults to the local stack.** A bare push tried `127.0.0.1:54322` and refused
+   to connect. `--remote` is load-bearing, and without it a "production" push silently targets dev.
+2. **A wizard stage that sends stderr to `/dev/null` misdiagnosed a credential.** The token was
+   rejected client-side by `^sbp_(oauth_|v0_)?[a-f0-9]{40}$` — 9 stray characters sat between the
+   prefix and the real 40 hex — but `supabase projects list 2>/dev/null` discarded that message and
+   the stage reported "wrong organisation scope". The repair is in `scripts/supabase-cutover-wizard.sh`:
+   validate the shape at capture, offer the clean tail, and print the CLI's own words on failure.
+
+**At that point, not claimed:** that billing worked end to end. The Worker had no `PAYPAL_*` secrets
+and no `FRONTEND_URL`, the live PayPal app had Subscriptions unchecked with zero live webhooks, and
+the positive authenticated path was unverified. The database layer was real; nothing above it was.
+The 2026-11-25 entry below supersedes the configuration facts, not the remaining end-to-end gaps.
+
+## Production setup checkpoint — 2026-11-25
+
+Measured on this working tree and against the live services; no deploy was performed.
+
+| Gate / probe | Result |
+| :-- | :-- |
+| app + Worker typechecks | pass |
+| `npm test` | **1,019 passed, 6 skipped, 100 files** |
+| `check:backend` | **35/35** |
+| `check:privilege` | **29/29** |
+| `check:quota` | **37/37** |
+| `check:auth-isolation` | **13/13** |
+| `check:worker` | **20/20** |
+| `check:load-seam` | **0 raw production PDF loads, baseline 0** |
+| `check:asset-integrity` | **51 pages, 247 fingerprints, 204 SRI references, all matched** |
+| `clerk-instance-check --live` | **6/6** — live frontend key, Worker JWKS and pinned issuer all use `clerk.prismfilehero.com` |
+| `release:build` + `check:release` | **23/23** — system Chrome 157 booted the real artifact against the local Worker + real local Postgres |
+
+Production Clerk now has password sign-up/sign-in enabled, open sign-ups, compromised-password
+rejection and minimum-strength enforcement. Google and GitHub were enabled without credentials and
+rendered broken social buttons; both connections are now **Disabled**, verified in the SSO list. The
+production instance now has a verified signed-in application session. From the live
+`prismfilehero.com` page, an authenticated fetch to the production Worker's
+`/api/billing/entitlement` returned **200**, `source=server`, `plan=free`, `entitled=false` for the
+Clerk subject. No token was exported or logged. The static account page's old hosted `/sign-in` URL
+returns 404; the working-tree page now mounts embedded Clerk, but that fix is not deployed.
+
+The production Worker secret list contains `PAYPAL_ENV=live`, `PAYPAL_CLIENT_ID`, `PAYPAL_WEBHOOK_ID`,
+and all four live plan IDs; production `wrangler.toml` contains
+`FRONTEND_URL=https://prismfilehero.com`. The only missing PayPal binding is `PAYPAL_SECRET`. The live
+catalog, four recurring plans, webhook, and production `billing_price_plans` allowlist were created and
+read back on 2026-11-25. No live secret was entered, printed or stored by the agent.
+
+AI remains fail-closed: production `POST /api/ai` returns **503 before authentication or spend**. A
+real-local-Postgres probe measured unauthenticated **401**, free **402**, entitled `/api/execute`
+**200**, and the no-provider AI path **502** with its reservation settled **ERROR**. A successful
+provider response is still unproven because the local Worker has no provider keys; production AI
+must stay disabled until that smoke test passes.
+
+The production site still serves the previous build: rand pricing, the old footer and the old account
+links remain visible there. The USD pricing, homepage simplification, legal page, embedded Clerk and
+PDF fixes exist on disk and pass local gates, but are not live yet.
+
+A signed-in production Clerk session exposed one more static-site defect: the marketing navigation
+rendered a hard-coded `Sign in` link and never consulted Clerk, even though
+`window.PRFAuth.ensure()` reported `isSignedIn=true` with a live session. The nav now renders
+`Account` for a signed-in session and `Sign in` otherwise. Clerk starts after the window `load`
+event so its CDN script cannot hold the page's initial load hostage; the release artifact boot gate
+caught that regression before deployment. `tests/siteAuthNav.test.ts` covers both session states and
+the nonblocking load contract, and a real Chrome run against the static site confirmed
+`Sign in → Account` for the signed-in case.
+
+The live-catalog script was checked against PayPal's published OpenAPI schemas before any live write.
+Three blockers were found and fixed: `SOFTWARE_SERVICE` is not a valid product category (now
+`SOFTWARE`, with required `type: SERVICE`); plan cycles require `tenure_type: REGULAR`, not `tenure`;
+and `total_cycles: 1` would have made each plan a single charge rather than a recurring subscription
+(now `0`, PayPal's infinite regular-cycle value). The invalid `billing_iterations` field and incomplete
+`taxes` object were removed. `tests/paypalVerify.test.ts` now executes the embedded catalog program
+against a controlled PayPal-shaped transport and asserts the actual product/plan request bodies, so
+these schema errors cannot regress silently. A real sandbox run then exposed two more API limits:
+list endpoints reject `page_size=50` (maximum 20), and webhook `event_types` must be objects like
+`{"name":"…"}`, not bare strings. Both were fixed. The complete sandbox catalog run then succeeded:
+two products, four active recurring plans at $10/$95.88/$20/$227.88, and one webhook with all nine
+subscription/payment events. The secrets wizard now has a separate, confirmed production stage that
+idempotently inserts those four live plan IDs into `public.billing_price_plans` and reads all four
+mappings back; without that allowlist, PayPal can create a subscription but entitlement grants
+nothing. The live catalog write followed on 2026-11-25; see the corrected configuration paragraph above.
+
+## Security remediation checkpoint — 2026-11-26
+
+Read-only audit plus owner-approved local remediation. No production mutation, commit, push or deploy
+was performed.
+
+| Gate / probe | Result |
+| :-- | :-- |
+| app + Worker typechecks | pass |
+| `npm test` | **1,035 passed, 6 skipped, 104 files** |
+| `check:backend` | **35/35** |
+| `check:privilege` | **29/29** |
+| `check:quota` | **38/38** |
+| `check:auth-isolation` | **13/13** |
+| `check:worker` | **20/20** |
+| `check:schema-release` | **10/10** — 22 migrations, fresh install, upgrade, restore |
+| PayPal entitlement/refund policy | **35/35**, including refund-before-capture and replay |
+| `release:build` + `check:release` | **23/23** |
+| production dependency audit | no high/critical findings; 2 moderate `uuid` advisories remain |
+| Worker dependency audit | **0 vulnerabilities** |
+| asset integrity | **51 pages / 247 fingerprints / 204 SRI references**, all matched |
+| tracked secret scan | **640 files**, no credential-shaped values |
+| Pages security headers | CSP, HSTS, frame, MIME, referrer and permissions headers present on `/` and SPA fallback |
+
+Confirmed fixes: paid quota authorization now reads current allowlisted payment coverage instead of a
+stale `user_plans` projection; refund facts are stored independently by event and applied when a later
+capture arrives; cloud AI is default-off across the whole extraction pipeline; redaction inspects every
+page and rejects invalid page/geometry output; spreadsheet formula prefixes are neutralized; client
+authorization fails closed; request bodies are bounded before buffering; API throttling and PayPal
+environment binding were added; cancellation no longer treats every 422 as success; sensitive content
+logging was removed; privacy claims were scoped to local-first/opt-in cloud behavior.
+
+Deployment hardening: manual dispatch is main-only, workflow permissions are least-privilege, actions
+are pinned to commit SHAs, dependency/secret gates run in CI, and the exact verified Worker bundle is
+deployed instead of rebuilding from unverified source. The stale DocSuiteKit workflow is manual-only.
+The marketing Clerk bundle is vendored at 5.128.3 with a SHA-256 lock and no floating CDN dependency.
+
+Local exposure containment: the credential-bearing source dumps and debug APK were moved to a private
+quarantine, the administrative PostHog key was removed from `.env.local`, generated Android assets were
+scrubbed, and source-dump/secret-scan controls were added. Remote credential rotation remains an owner
+action because secret values must not pass through automation.
+
+Residual risk at this checkpoint was not zero: `xlsx@0.18.5` has no fixed release and remains confined
+to the operator/test pipeline; two moderate `uuid` advisories remain through ExcelJS; the CSP still
+permits inline/eval for compatibility; production schema drift and live provider behavior require
+fresh remote probes. At that point the production Worker lacked `PAYPAL_SECRET` and the latest code
+was not deployed; the secret was set later on 2026-11-30, and deployment status is superseded by the
+ARTEX remediation checkpoint below.
+
+## ARTEX remediation checkpoint — 2026-11-30
+
+Owner-approved production remediation of the two unique ARTEX findings. The earlier statement that the
+latest code was not deployed is superseded by the measurements below.
+
+| Gate / probe | Result |
+| :-- | :-- |
+| app + API Worker typechecks | pass |
+| `npm test` | **1,042 passed, 6 skipped, 104 files** |
+| `release:build` + `check:release` | **39/39**, including header, CORS, CSP, Worker-config and asset-ignore assertions |
+| site Worker dry-run | pass; `env.ASSETS` binding and 177 asset-directory entries validated |
+| live `/` and `/app/` headers | CSP, HSTS, X-Frame-Options, Permissions-Policy, nosniff and restricted CORS present |
+| live browser CSP check | no CSP violations on `/` or `/app/`; Clerk session state renders on the production app origin |
+| live TLS 1.2/`AES128-SHA` | rejected; negotiated cipher is `0000` |
+| live TLS 1.3 | accepted; `TLS_AES_256_GCM_SHA384`, certificate verification OK |
+| live routes | `/`, `/app/`, and three app deep links return 200; missing assets, `_worker.js`, `_headers`, and `/api/health` on the site origin return 404 |
+| ARTEX triage | findings #2 and #3 marked **fixed**; #1, #4 and #5 remain **duplicate** |
+
+The Pages artifact now overrides wildcard CORS with the production origin, limits CSP `connect-src`
+to the required Prism/Clerk/Supabase/NVIDIA/Cloudflare/PostHog/Formspree hosts, and permits Cloudflare
+Insights without reopening arbitrary HTTPS connections. Cloudflare documents that Pages custom
+domains cannot enforce minimum TLS version or cipher suites, so production moved to the `prism-web`
+Worker Static Assets custom domains for `prismfilehero.com` and `www.prismfilehero.com`; zone-level
+TLS 1.3 now rejects the legacy RSA/CBC suite. The Pages custom domains were removed, and the Pages
+project remains only as an archive/rollback surface.
+
+`.github/workflows/deploy.yml` now dry-runs and deploys `prism-web` from the verified artifact instead
+of deploying the production hostname to Pages. `wrangler.web.toml` is the durable routing source of
+truth, and `deploy/.assetsignore` prevents `_worker.js`, `_headers`, `_redirects`, and itself from
+being published as static assets.

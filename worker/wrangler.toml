@@ -16,6 +16,12 @@ CLERK_JWKS_URL = "https://clerk.prismfilehero.com/.well-known/jwks.json"
 # Pinned, not inferred. The issuer used to default to whatever origin CLERK_JWKS_URL pointed at, so
 # a single mis-set or replaced variable chose the trust anchor for every authenticated route.
 CLERK_JWT_ISSUER = "https://clerk.prismfilehero.com"
+# Where PayPal returns the buyer after checkout. Built into the subscribe request's
+# return_url and cancel_url, so an unset value means the Worker refuses to create a
+# checkout at all (worker/src/index.ts answers 503 {configured:false}) rather than
+# send a buyer to a page that does not exist. Staging restates its own value below,
+# because wrangler does not inherit [vars] into [env.*].
+FRONTEND_URL = "https://prismfilehero.com"
 # CLERK_JWT_AUDIENCE = "<your Clerk JWT template audience>"
 # INTERNAL_MAX_ACTIVE_DEVICES = "10"
 # Cloud AI kill switch. Set the secret AI_PROXY_ENABLED to "false" to stop every provider call and

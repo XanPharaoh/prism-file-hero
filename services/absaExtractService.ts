@@ -1,4 +1,4 @@
-import { pdfjsLib } from './pdfjsClient';
+import { withReadDocument } from './pdf/intake';
 import { moneyToNumber } from '../shared/finance/locale';
 
 /**
@@ -230,92 +230,95 @@ export async function extractAbsaStatement(
     ? new Uint8Array(file)
     : new Uint8Array(await file.arrayBuffer());
 
-  const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
-  const pageCount = pdf.numPages;
+  const { transactions, extractedTextParts, pageCount, openingBalance, previousBalance } =
+    await withReadDocument(bytes, {}, async ({ pdf }) => {
+      const pageCount = pdf.numPages;
+      const transactions: AbsaTransaction[] = [];
+      let pending: AbsaTransaction | null = null;
+      let openingBalance: number | null = null;
+      let previousBalance: number | null = null;
+      let extractedTextParts: string[] = [];
 
-  const transactions: AbsaTransaction[] = [];
-  let pending: AbsaTransaction | null = null;
-  let openingBalance: number | null = null;
-  let previousBalance: number | null = null;
-  let extractedTextParts: string[] = [];
+      for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
+        const page = await pdf.getPage(pageNumber);
+        const content = await page.getTextContent();
+        const items = content.items as any[];
 
-  for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
-    const page = await pdf.getPage(pageNumber);
-    const content = await page.getTextContent();
-    const items = content.items as any[];
-
-    // Group items into lines by Y position (3px tolerance snap)
-    const linesMap = new Map<number, any[]>();
-    for (const item of items) {
-      if (item.str?.trim()) {
-        const y = Math.round(item.transform[5] / 3) * 3;
-        linesMap.set(y, [...(linesMap.get(y) ?? []), item]);
-      }
-    }
-
-    // Sort lines top-to-bottom, items left-to-right
-    const sortedLines = [...linesMap.entries()]
-      .sort((a, b) => b[0] - a[0])
-      .map(([, lineItems]) =>
-        lineItems
-          .sort((a, b) => a.transform[4] - b.transform[4])
-          .map((item) => item.str.trim())
-          .join(' ')
-      );
-
-    extractedTextParts.push(...sortedLines);
-
-    for (const line of sortedLines) {
-      const match = line.match(ABSA_DATE_RE) || line.match(ABSA_ALT_DATE_RE);
-      if (match) {
-        const values = extractMoneyTokens(line);
-        if (!values.length) continue;
-
-        const [, dateStr, description] = match;
-        const balance = values.at(-1)!;
-
-        if (/^bal brought forward/i.test(description)) {
-          if (openingBalance === null) {
-            openingBalance = balance;
+        // Group items into lines by Y position (3px tolerance snap)
+        const linesMap = new Map<number, any[]>();
+        for (const item of items) {
+          if (item.str?.trim()) {
+            const y = Math.round(item.transform[5] / 3) * 3;
+            linesMap.set(y, [...(linesMap.get(y) ?? []), item]);
           }
-          previousBalance = balance;
-          pending = null;
-          continue;
         }
 
-        const delta = previousBalance === null ? 0 : Number((balance - previousBalance).toFixed(2));
-        const charge = values.length >= 3
-          ? values[values.length - 3]
-          : (values.length === 2 && /\b[AT]\b/.test(line) && Math.abs(Math.abs(delta) - values[0]) <= 0.05 ? values[0] : null);
-        const amount = Math.abs(delta);
-        const direction: AbsaTransaction['Direction'] = delta < 0 ? 'DEBIT' : 'CREDIT';
+        // Sort lines top-to-bottom, items left-to-right
+        const sortedLines = [...linesMap.entries()]
+          .sort((a, b) => b[0] - a[0])
+          .map(([, lineItems]) =>
+            lineItems
+              .sort((a, b) => a.transform[4] - b.transform[4])
+              .map((item) => item.str.trim())
+              .join(' ')
+          );
 
-        // Convert DD/MM/YYYY to YYYY-MM-DD
-        const dateParts = dateStr.split(/[\/\-]/);
-        const isoDate = dateParts.length === 3 && dateParts[2].length === 4
-          ? `${dateParts[2]}-${dateParts[1].padStart(2, '0')}-${dateParts[0].padStart(2, '0')}`
-          : dateStr;
+        extractedTextParts.push(...sortedLines);
 
-        pending = {
-          Date: isoDate,
-          Description: description.replace(/\d[\d ]*\.\d{2}/g, '').replace(/\b[AT]\b/g, '').trim(),
-          Charge: charge,
-          Debit: delta < 0 ? amount : null,
-          Credit: delta > 0 ? amount : null,
-          Amount: amount,
-          Balance: balance,
-          Direction: direction,
-          Confidence: 0.9,
-          _raw: line,
-          _page: pageNumber,
-        };
-        transactions.push(pending);
-        previousBalance = balance;
-      } else if (pending && !isNoiseLine(line)) {
-        pending.Description = `${pending.Description} ${line}`.trim();
+        for (const line of sortedLines) {
+          const match = line.match(ABSA_DATE_RE) || line.match(ABSA_ALT_DATE_RE);
+          if (match) {
+            const values = extractMoneyTokens(line);
+            if (!values.length) continue;
+
+            const [, dateStr, description] = match;
+            const balance = values.at(-1)!;
+
+            if (/^bal brought forward/i.test(description)) {
+              if (openingBalance === null) {
+                openingBalance = balance;
+              }
+              previousBalance = balance;
+              pending = null;
+              continue;
+            }
+
+            const delta = previousBalance === null ? 0 : Number((balance - previousBalance).toFixed(2));
+            const charge = values.length >= 3
+              ? values[values.length - 3]
+              : (values.length === 2 && /\b[AT]\b/.test(line) && Math.abs(Math.abs(delta) - values[0]) <= 0.05 ? values[0] : null);
+            const amount = Math.abs(delta);
+            const direction: AbsaTransaction['Direction'] = delta < 0 ? 'DEBIT' : 'CREDIT';
+
+            // Convert DD/MM/YYYY to YYYY-MM-DD
+            const dateParts = dateStr.split(/[\/\-]/);
+            const isoDate = dateParts.length === 3 && dateParts[2].length === 4
+              ? `${dateParts[2]}-${dateParts[1].padStart(2, '0')}-${dateParts[0].padStart(2, '0')}`
+              : dateStr;
+
+            pending = {
+              Date: isoDate,
+              Description: description.replace(/\d[\d ]*\.\d{2}/g, '').replace(/\b[AT]\b/g, '').trim(),
+              Charge: charge,
+              Debit: delta < 0 ? amount : null,
+              Credit: delta > 0 ? amount : null,
+              Amount: amount,
+              Balance: balance,
+              Direction: direction,
+              Confidence: 0.9,
+              _raw: line,
+              _page: pageNumber,
+            };
+            transactions.push(pending);
+            previousBalance = balance;
+          } else if (pending && !isNoiseLine(line)) {
+            pending.Description = `${pending.Description} ${line}`.trim();
+          }
+        }
       }
-    }
-  }
+
+      return { transactions, extractedTextParts, pageCount, openingBalance, previousBalance };
+    });
 
   // Clean descriptions from noise phrases
   for (const tx of transactions) {
@@ -381,11 +384,12 @@ export async function isAbsaStatement(file: File | string): Promise<boolean> {
       return /\babsa\b|barclays/i.test(file);
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
-    const page = await pdf.getPage(1);
-    const content = await page.getTextContent();
-    const text = content.items.map((i: any) => i.str).join(' ').toLowerCase();
-    return text.includes('absa') || text.includes('barclays');
+    return await withReadDocument(bytes, {}, async ({ pdf }) => {
+      const page = await pdf.getPage(1);
+      const content = await page.getTextContent();
+      const text = content.items.map((i: any) => i.str).join(' ').toLowerCase();
+      return text.includes('absa') || text.includes('barclays');
+    });
   } catch {
     return false;
   }

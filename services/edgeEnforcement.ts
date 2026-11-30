@@ -54,17 +54,16 @@ export async function checkExecutionAuthorization(
       };
     }
 
-    if (!response.ok && response.status !== 200) {
-      // For non-402 errors, log but don't block (fail open for non-auth errors)
-      console.warn(`[Edge Enforcement] Non-critical error ${response.status}:`, data);
+    if (!response.ok || data?.allowed !== true) {
+      console.warn(`[Edge Enforcement] Authorization refused (${response.status}):`, data);
+      return {
+        allowed: false,
+        plan: data?.plan ?? 'free',
+        pagesUsed: data?.pages_used ?? 0,
+        limit: data?.limit ?? 0,
+        reason: data?.reason ?? 'The server could not authorize this operation. Please try again.',
+      };
     }
-
-    return {
-      allowed: true,
-      plan: data.plan ?? 'free',
-      pagesUsed: data.pages_used ?? 0,
-      limit: data.limit ?? 10,
-    };
   } catch (err) {
     // Phase 2: Fail CLOSED — prevent users from starting operations that will inevitably fail
     console.error('[Edge Enforcement] Worker unreachable, failing CLOSED:', err);

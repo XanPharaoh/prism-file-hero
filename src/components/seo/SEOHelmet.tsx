@@ -35,8 +35,8 @@ export const SEOHelmet: React.FC<SEOHelmetProps> = ({
     offers: {
       '@type': 'Offer',
       price: '0',
-      priceCurrency: 'ZAR',
-      description: 'Free tier available. Pro plans starting at R199/month.',
+      priceCurrency: 'USD',
+      description: 'Free tier available. Pro plans starting at $7.99/month, billed annually.',
     },
     ...(structuredData as Record<string, unknown>),
   };

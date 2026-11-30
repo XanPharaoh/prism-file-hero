@@ -1,11 +1,11 @@
-name: Deploy Production (Worker + Pages)
+name: Deploy Production (API + Site Workers)
 
-# One Pages project serves BOTH halves of prismfilehero.com:
+# One Worker Static Assets deployment serves BOTH halves of prismfilehero.com:
 #   /      the no-build marketing/tools site in ./site
 #   /app   the built React application (vite base '/app/', assembled into ./deploy by
-#          scripts/build-release.mjs, with a Pages Function providing the SPA fallback)
-# Previously this workflow published only ./site, which is why /app was a 404 and the product UI
-# existed nowhere in production.
+#          scripts/build-release.mjs, with a Worker providing the SPA fallback)
+# Pages custom domains cannot enforce a minimum TLS version or cipher policy, so the
+# production hostname belongs to the site Worker rather than the Pages project.
 #
 # The Worker now ships in the same pipeline. Production used to be deployed by hand from a laptop,
 # which is how the live Worker ended up months behind main: no /api/billing/*, no /api/paypal/webhook.
@@ -15,8 +15,8 @@ name: Deploy Production (Worker + Pages)
 # code to the live site. Verification of PRs belongs in the test/build workflow, not here.
 #
 # NOTE FOR THE FIRST RUN: this file turns "git push origin main" into a production deployment of
-# both the Worker and Pages. Deploying it is the product owner's call (docs/PRODUCTION-CUTOVER-PLAN.md
-# Phase 6.4) — and the Worker deploy newly makes ENVIRONMENT=production and the pinned Clerk issuer
+# both Workers. Deploying it is the product owner's call (docs/PRODUCTION-CUTOVER-PLAN.md
+# Phase 6.4) — and the API Worker deploy newly makes ENVIRONMENT=production and the pinned Clerk issuer
 # from wrangler.toml live, so the AI_PROXY_ENABLED kill switch and that issuer become the operational
 # controls from that moment. This workflow must never override either.
 on:
@@ -32,22 +32,33 @@ concurrency:
 env:
   NODE_VERSION: '22'
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     name: Build and verify the artifact
     runs-on: ubuntu-latest
     # Defence in depth: refuse to run for any event that is not a push/dispatch on main.
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
       - name: Install dependencies (app and Worker)
         run: npm ci && npm ci --prefix worker
+
+      - name: Scan tracked files for credentials
+        run: npm run check:secrets
+
+      - name: Audit production dependencies
+        run: |
+          npm audit --omit=dev --audit-level=high
+          npm audit --prefix worker --audit-level=high
 
       - name: Require the production build secrets
         # Fail with the list of what is missing instead of a confusing vite error three steps later.
@@ -118,6 +129,13 @@ jobs:
       - name: Build the unified release artifact (site + /app + _worker.js)
         run: npm run release:build
 
+      - name: Build the exact Worker bundle that will be deployed
+        run: |
+          set -euo pipefail
+          (cd worker && npx wrangler deploy --dry-run --env="" --outdir ../worker-bundle)
+          test -f worker-bundle/index.js
+          sha256sum worker-bundle/index.js > worker-bundle/SHA256SUMS
+
       # A 200 that contains the marketing homepage is not an app deployment, so assert the artifact
       # actually holds both halves before anything reaches Cloudflare.
       - name: Verify the artifact structure
@@ -127,17 +145,25 @@ jobs:
           test -f deploy/app/index.html                   # app document
           grep -q '/app/assets/' deploy/app/index.html    # assets are mounted under /app
           test -f deploy/_worker.js                       # router that serves /app deep links
+          grep -q 'content-security-policy' deploy/_worker.js
+          grep -q 'Strict-Transport-Security' deploy/_headers
           ls deploy/app/assets/index-*.js >/dev/null
           # The release must not be able to trust locally minted tokens: no stand-in issuer, no
           # local Worker port, no localtest environment anywhere in what gets published.
           ! grep -rIq -e '8799' -e 'localtest' -e '127\.0\.0\.1:878' -e 'localhost:878' deploy
           echo "artifact: $(find deploy -type f | wc -l) files, $(du -sh deploy | cut -f1)"
 
+      - name: Verify the site Worker and asset manifest
+        run: |
+          set -euo pipefail
+          (cd worker && npx wrangler deploy --config ../wrangler.web.toml --dry-run --outdir ../web-worker-bundle)
+          test -f web-worker-bundle/_worker.js
+
       # The real gate: boot the built bundle in a Pages runtime and assert what renders, against a
       # real Worker and a real Postgres. Nothing here is stubbed; the only substitution is that
       # requests to the deployed Worker origin are re-pointed at 127.0.0.1:8787.
       - name: Start the local database
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
         with:
           version: latest
 
@@ -171,42 +197,51 @@ jobs:
         env:
           PRISM_CHROMIUM_CHANNEL: chrome
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: deploy
-          path: deploy
+          path: |
+            deploy
+            worker-bundle
+            wrangler.web.toml
           retention-days: 7
 
   deploy:
-    name: Deploy Worker + Pages
+    name: Deploy API + site Workers
     runs-on: ubuntu-latest
     needs: verify
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main'
     environment: production
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: deploy
-          path: deploy
+          path: artifact
 
-      - name: Deploy Cloudflare Worker (prism-worker)
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: worker
-          command: deploy
+      - name: Install the locked Worker deploy CLI
+        run: npm ci --prefix worker
 
-      - name: Deploy unified artifact to Cloudflare Pages (prism-file-hero)
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy deploy --project-name=prism-file-hero --branch=main --commit-dirty=false
+      - name: Verify the Worker bundle digest
+        working-directory: artifact/worker-bundle
+        run: sha256sum -c SHA256SUMS
+
+      - name: Deploy the verified Cloudflare Worker bundle
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --env="" ../artifact/worker-bundle/index.js
+
+      - name: Deploy the verified site Worker and static assets
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --config ../artifact/wrangler.web.toml

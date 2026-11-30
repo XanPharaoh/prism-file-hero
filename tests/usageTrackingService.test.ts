@@ -31,6 +31,7 @@ describe('usageTrackingService', () => {
   // pages it books are the provider's, and only the AI worker knows whether it was called.
   it('governs a hybrid local run by the local ceilings, not the cloud budget', async () => {
     localStorage.setItem(CACHE_KEY, JSON.stringify({
+      userId: null,
       expiresAt: Date.now() + 60_000,
       summary: {
         plan: 'free',
@@ -63,6 +64,7 @@ describe('usageTrackingService', () => {
 
   it('allows standard free tools within freemium operations limit', async () => {
     localStorage.setItem(CACHE_KEY, JSON.stringify({
+      userId: null,
       expiresAt: Date.now() + 60_000,
       summary: {
         plan: 'free',
@@ -89,6 +91,7 @@ describe('usageTrackingService', () => {
 
   it('blocks standard free tools when freemium operations limit is reached', async () => {
     localStorage.setItem(CACHE_KEY, JSON.stringify({
+      userId: null,
       expiresAt: Date.now() + 60_000,
       summary: {
         plan: 'free',
@@ -117,6 +120,7 @@ describe('usageTrackingService', () => {
   // every plan, so a paid user was denied by the browser after the backend allowed it.
   it('allows a paid user an AI operation with no daily ceiling', async () => {
     localStorage.setItem(CACHE_KEY, JSON.stringify({
+      userId: null,
       expiresAt: Date.now() + 60_000,
       summary: {
         plan: 'pro',
@@ -143,6 +147,7 @@ describe('usageTrackingService', () => {
 
   it('keeps a paid user past the free tier daily ceiling, bounded only by the monthly budget', async () => {
     localStorage.setItem(CACHE_KEY, JSON.stringify({
+      userId: null,
       expiresAt: Date.now() + 60_000,
       summary: {
         plan: 'pro',
@@ -168,6 +173,7 @@ describe('usageTrackingService', () => {
 
   it('enforces the monthly AI budget for a paid user independently of the daily ceiling', async () => {
     localStorage.setItem(CACHE_KEY, JSON.stringify({
+      userId: null,
       expiresAt: Date.now() + 60_000,
       summary: {
         plan: 'pro',

@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PDFDocument, PDFName, PDFString, PDFArray, PDFDict } from 'pdf-lib';
 import {
   convertPdfToImages,
+  mergePdfs,
+  splitPdf,
   deletePages,
   extractPages,
   addPageNumbers,
@@ -46,6 +48,27 @@ async function createSamplePdf(pageCount: number = 3): Promise<File> {
 describe('pdfService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('refuses malformed input during an ordinary rebuild instead of silently repairing it', async () => {
+    const mockPage = {
+      getViewport: vi.fn().mockReturnValue({ width: 200, height: 200 }),
+      render: vi.fn().mockReturnValue({ promise: Promise.resolve() }),
+    };
+    const mockPdf = { numPages: 1, getPage: vi.fn().mockResolvedValue(mockPage) };
+    (pdfjsLib.getDocument as any).mockReturnValue({ promise: Promise.resolve(mockPdf) });
+    const mockCanvas = {
+      getContext: vi.fn().mockReturnValue({ getImageData: vi.fn() }),
+      toDataURL: vi.fn().mockReturnValue('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA='),
+      width: 200,
+      height: 200,
+    };
+    vi.spyOn(document, 'createElement').mockReturnValue(mockCanvas as any);
+
+    const bytes = new Uint8Array(await (await createSamplePdf(1)).arrayBuffer());
+    bytes[3] = 0x58; // %PDX: a broken header that the explicit repair path can recover.
+    const file = new File([bytes as BlobPart], 'broken-header.pdf', { type: 'application/pdf' });
+    await expect(mergePdfs([file])).rejects.toThrow(/could not read|invalid|parse|header/i);
   });
 
   describe('convertPdfToImages', () => {

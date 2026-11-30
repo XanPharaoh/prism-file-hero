@@ -63,7 +63,7 @@ const ALL_TOP_TOOLS: RelatedToolItem[] = [
   { slug: 'split-pdf', id: 'split', name: 'Split PDF', desc: 'Separate or extract PDF pages cleanly', icon: Scissors },
   { slug: 'compress-pdf', id: 'compress', name: 'Compress PDF', desc: 'Reduce file size without quality loss', icon: Zap },
   { slug: 'pdf-to-word', id: 'pdf-to-word', name: 'PDF to Word', desc: 'Convert PDFs to editable documents', icon: FileType2 },
-  { slug: 'pdf-to-excel', id: 'pdf-to-excel', name: 'PDF to Excel', desc: 'Extract data tables into spreadsheets', icon: Table },
+  { slug: 'pdf-to-excel', id: 'pdf-to-excel', name: 'Bank Statement Extraction', desc: 'Extract statements into reconciled spreadsheets', icon: Table },
   { slug: 'jpg-to-pdf', id: 'jpg-to-pdf', name: 'JPG to PDF', desc: 'Convert image files to PDF', icon: FileType2 },
   { slug: 'pdf-to-jpg', id: 'pdf-to-jpg', name: 'PDF to JPG', desc: 'Extract PDF pages as high-res images', icon: FileType2 },
   { slug: 'redact-pdf', id: 'redact', name: 'Redact PDF', desc: 'Permanently remove sensitive confidential data', icon: ShieldCheck, isPro: true },
@@ -145,7 +145,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
     : `Free Online ${toolDisplayName}`;
 
   const displayDesc = isBankStatement
-    ? 'Convert PDF bank statements to reconciled Excel (.xlsx) and CSV spreadsheets. 100% private in-browser math verification with zero file retention.'
+    ? 'Convert PDF bank statements to reconciled Excel (.xlsx) and CSV spreadsheets with local-first extraction and opt-in cloud AI.'
     : tool.id === 'pdf-to-word'
     ? 'Convert PDF documents to editable Microsoft Word and Markdown formats with layout preserved. Fast, secure, and 100% free right in your browser.'
     : `${tool.description} Fast, secure, and 100% free right in your browser.`;
@@ -156,9 +156,9 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
     // The workspace bills AI work against totalSelectedPages, so an upload that enters from
     // this page has to run the same intake as the workspace dropzone: a raw addFiles() left
     // the batch showing 0 pages and under-reported the usage the server charges for.
-    // Intake now reports an unreadable or password-locked document instead of counting it as 0 pages.
-    // This entry point chooses to surface that as an error toast and stop, rather than pretending the
-    // file entered the batch.
+    // Intake reports unreadable documents instead of counting them as 0 pages. Unlock PDF alone
+    // defers a password-locked document's count to ProcessingView, where the password is collected.
+    // Other intake failures surface as an error toast and stop rather than entering the batch.
     let intake: Awaited<ReturnType<typeof intakeFiles>>;
     try {
       intake = await intakeFiles(tool, files, useAppStore.getState().batch.length);
@@ -207,7 +207,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
         },
         {
           q: 'Are my financial statements secure and private?',
-          a: 'Yes. Processing runs with client-side WebAssembly in your browser. We never store, retain, or read your private financial data.',
+          a: 'Core processing runs locally in your browser. If you enable cloud AI, only the pages or extracted data needed for that operation are sent to the configured provider. Prism does not retain original documents.',
         },
         {
           q: 'Can I test this without signing up?',
@@ -263,7 +263,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
             {
               '@type': 'HowToStep',
               name: 'Configure & process',
-              text: 'The in-browser engine prepares your document instantly with zero file retention.',
+              text: 'The in-browser engine prepares your document locally; cloud AI is opt-in.',
             },
             {
               '@type': 'HowToStep',
@@ -358,7 +358,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
                 </p>
 
                 <p className="mt-4 font-mono text-[11px] tracking-wide text-muted">
-                  up to 50 MB · client-side · nothing uploaded
+                  up to 50 MB · local-first · cloud AI opt-in
                 </p>
 
                 {isBankStatement && (
@@ -430,7 +430,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
               <div className="space-y-2">
                 <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-sm">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span>100% In-Browser Privacy</span>
+                  <span>Local-first privacy</span>
                 </div>
                 <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
                   Your files are not sent to any remote server or third-party cloud. Processing executes in local device memory using WebAssembly.
@@ -585,7 +585,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
         <footer className="mt-auto border-t border-slate-200 dark:border-slate-800 bg-surface py-8 text-center text-xs text-slate-500 dark:text-slate-400">
           <div className="max-w-6xl mx-auto px-4 space-y-2">
             <p>&copy; {new Date().getFullYear()} Prism File Hero. All rights reserved.</p>
-            <p>100% In-Browser Document Processing • POPIA &amp; GDPR Compliant</p>
+            <p>Local-first document processing • Opt-in cloud AI</p>
           </div>
         </footer>
       </div>

@@ -1,3 +1,5 @@
+import { withReadDocument } from './pdf/intake';
+
 /**
  * Universal Financial Document Extraction Pipeline
  * Multi-strategy extraction with confidence scoring and fallback chains
@@ -29,6 +31,7 @@ export interface ExtractionOptions {
   openingBalance?: string;
   password?: string;
   enhanceForOcr?: boolean;
+  allowAIFallback?: boolean;
 }
 
 export type DocumentType =
@@ -59,15 +62,21 @@ export async function extractDocument(
   // Phase 1: Document Type Detection (if not provided)
   const docType = options.docType || await detectDocumentType(file);
 
-  // Phase 2: Multi-Strategy Extraction with fallback chain
+  // Phase 2: Multi-Strategy Extraction with fallback chain. Cloud strategies are included only
+  // after the user explicitly opts in; a successful local table must never silently send its rows
+  // to an AI provider.
   const strategies: ExtractionStrategy[] = [
-    extractFromTextLayer,              // Fastest, most accurate if text layer exists
-    extractFromOCR,                    // For scanned documents
-    extractFromNormalizedAI,           // Normalize PDF then try AI vision (fixes compression issues)
-    extractFromGeminiAI,               // Gemini vision AI for complex layouts (requires auth)
-    extractFromVisionAI,               // Generic vision AI for complex layouts
-    extractHybrid                      // Combines multiple strategies
+    extractFromTextLayer,
+    extractFromOCR,
   ];
+  if (options.allowAIFallback === true) {
+    strategies.push(
+      extractFromNormalizedAI,
+      extractFromGeminiAI,
+      extractFromVisionAI,
+      extractHybrid,
+    );
+  }
 
   let bestResult: ExtractionResult | null = null;
   let bestConfidence = 0;
@@ -97,7 +106,15 @@ export async function extractDocument(
     return bestResult;
   }
 
-  return await extractWithLowConfidence(file, docType);
+  const lowConfidence = await extractWithLowConfidence(file, docType);
+  if (lowConfidence.rows.length === 0 && options.allowAIFallback !== true) {
+    throw new Error(
+      'This document has no readable text layer, so the table can only be read by sending its pages ' +
+      'to cloud AI — which costs one credit per page. Turn on "Read with cloud AI" under the options ' +
+      'and run it again if you want that.',
+    );
+  }
+  return lowConfidence;
 }
 
 /**
@@ -105,19 +122,18 @@ export async function extractDocument(
  */
 async function detectDocumentType(file: File): Promise<DocumentType> {
   try {
-    const arrayBuffer = await file.arrayBuffer();
-    const pdfjsLib = await import('pdfjs-dist');
-    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    return await withReadDocument(await file.arrayBuffer(), { operation: 'Document type detection' }, async (opened) => {
+      const pdf = opened.pdf;
+      // Extract text from first 2 pages for classification
+      let fullText = '';
+      for (let i = 1; i <= Math.min(2, pdf.numPages); i++) {
+        const page = await pdf.getPage(i);
+        const textContent = await page.getTextContent();
+        fullText += textContent.items.map((item: any) => item.str).join(' ') + '\n';
+      }
 
-    // Extract text from first 2 pages for classification
-    let fullText = '';
-    for (let i = 1; i <= Math.min(2, pdf.numPages); i++) {
-      const page = await pdf.getPage(i);
-      const textContent = await page.getTextContent();
-      fullText += textContent.items.map((item: any) => item.str).join(' ') + '\n';
-    }
-
-    return classifyDocumentType(fullText);
+      return classifyDocumentType(fullText);
+    });
   } catch (error) {
     console.error('Document type detection failed:', error);
     return 'unknown';
@@ -200,7 +216,9 @@ async function extractFromTextLayer(
 
     // 2. Run the Semantic Cell Parser (LLM as a cleaner, not an extractor)
     const { parseMatrixWithLLM } = await import('./semanticCellParser');
-    const structuredRows = await parseMatrixWithLLM(matrix, headers, docType);
+    const structuredRows = await parseMatrixWithLLM(matrix, headers, docType, {
+      allowCloudAI: options.allowAIFallback === true,
+    });
 
     // If the cell parser produced no usable rows, force low confidence so the
     // pipeline falls through to OCR/Vision instead of returning an empty result.
@@ -255,7 +273,6 @@ async function extractFromNormalizedAI(
   try {
     const { normalizePdfBytes } = await import('./pdfNormalizer');
     const { processWithAI } = await import('./geminiService');
-    const pdfjsLib = await import('pdfjs-dist');
 
     // Step 1: Normalize the PDF bytes to fix compression issues
     const originalBytes = await file.arrayBuffer();
@@ -270,9 +287,10 @@ async function extractFromNormalizedAI(
     }
 
     // Step 2: Render pages from the (possibly normalized) PDF
-    const pdf = await pdfjsLib.getDocument({ data: workingBytes }).promise;
-    const maxPages = Math.min(pdf.numPages, 10);
-    const images: { base64: string; pageNumber: number }[] = [];
+    const images = await withReadDocument(workingBytes, { operation: 'Normalized AI extraction' }, async (opened) => {
+      const pdf = opened.pdf;
+      const maxPages = Math.min(pdf.numPages, 10);
+      const rendered: { base64: string; pageNumber: number }[] = [];
 
     for (let p = 1; p <= maxPages; p++) {
       const page = await pdf.getPage(p);
@@ -307,10 +325,12 @@ async function extractFromNormalizedAI(
       }
 
       const base64 = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
-      images.push({ base64, pageNumber: p });
+      rendered.push({ base64, pageNumber: p });
       canvas.width = 0;
       canvas.height = 0;
     }
+    return rendered;
+    });
 
     if (images.length === 0) {
       throw new Error('All pages blank even after normalization');
@@ -352,13 +372,11 @@ async function extractFromGeminiAI(
 ): Promise<ExtractionResult> {
   try {
     const { processWithAI } = await import('./geminiService');
-    const pdfjsLib = await import('pdfjs-dist');
     const bytes = await file.arrayBuffer();
-    const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
-    const maxPages = Math.min(pdf.numPages, 10);
-
-    // Render PDF pages to base64 images
-    const images: { base64: string; pageNumber: number }[] = [];
+    const { images, maxPages } = await withReadDocument(bytes, { operation: 'AI extraction' }, async (opened) => {
+      const pdf = opened.pdf;
+      const maxPages = Math.min(pdf.numPages, 10);
+      const rendered: { base64: string; pageNumber: number }[] = [];
     for (let p = 1; p <= maxPages; p++) {
       const page = await pdf.getPage(p);
       const viewport = page.getViewport({ scale: 2.0 });
@@ -368,8 +386,10 @@ async function extractFromGeminiAI(
       const ctx = canvas.getContext('2d')!;
       await page.render({ canvasContext: ctx, viewport }).promise;
       const base64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
-      images.push({ base64, pageNumber: p });
+      rendered.push({ base64, pageNumber: p });
     }
+    return { images: rendered, maxPages };
+    });
 
     if (images.length === 0) {
       throw new Error('No pages rendered for AI extraction');

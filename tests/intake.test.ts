@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { PDFDocument, degrees, StandardFonts } from 'pdf-lib';
@@ -11,8 +11,8 @@ import {
   PasswordRequiredError,
   WrongPasswordError,
   UnreadableDocumentError,
+  EncryptedDocumentError,
 } from '../services/pdf/intake';
-import { EncryptedDocumentError } from '../shared/pdf/loadGuard';
 
 const FIX = path.resolve(__dirname, 'fixtures/statements');
 const fixture = (name: string) => new Uint8Array(readFileSync(path.join(FIX, name)));
@@ -38,6 +38,22 @@ describe('hasEncryptDictionary', () => {
     expect(hasEncryptDictionary(fixture(PERMISSION_ONLY))).toBe(true);
     expect(hasEncryptDictionary(fixture(PERMISSION_ONLY_2))).toBe(true);
     expect(hasEncryptDictionary(fixture(USER_LOCKED))).toBe(true);
+  });
+
+  it('ignores /Encrypt tokens outside the trailer dictionaries', async () => {
+    const bytes = await syntheticPdf([300, 400]);
+    const marker = new TextEncoder().encode('% a page comment containing (/Encrypt)\n');
+    const headerEnd = bytes.indexOf(0x0a) + 1;
+    const marked = new Uint8Array(bytes.length + marker.length);
+    marked.set(bytes.subarray(0, headerEnd), 0);
+    marked.set(marker, headerEnd);
+    marked.set(bytes.subarray(headerEnd), headerEnd + marker.length);
+
+    expect(hasEncryptDictionary(marked)).toBe(false);
+    const opened = await openForRead(marked);
+    expect(opened.state).toBe('readable');
+    await opened.release();
+    expect((await openForRebuild(marked)).pdf.getPageCount()).toBe(1);
   });
 
   it('is false for plaintext documents and for arbitrary bytes', () => {
@@ -97,6 +113,11 @@ describe('openForRead', () => {
       .rejects.toBeInstanceOf(WrongPasswordError);
   });
 
+  it('rejects a supplied wrong password even when an empty password can open the document', async () => {
+    await expect(openForRead(fixture(PERMISSION_ONLY), { password: 'wrong' }))
+      .rejects.toBeInstanceOf(WrongPasswordError);
+  });
+
   it('opens a user-locked document with its password, still reporting the document state', async () => {
     const opened = await openForRead(fixture(USER_LOCKED), { password: USER_LOCKED_PASSWORD });
     expect(opened.state).toBe('user-locked');
@@ -126,6 +147,38 @@ describe('openForRead', () => {
     await opened.release();
   });
 
+  it('forwards engine-specific read options through the guarded opener', async () => {
+    const destroy = vi.fn().mockResolvedValue(undefined);
+    const opener = vi.fn(async () => ({ numPages: 1, destroy } as unknown as any));
+    const opened = await openForRead(new Uint8Array([1]), {
+      opener,
+      pdfjsOptions: { disableFontFace: true, useSystemFonts: false },
+    });
+    expect(opener).toHaveBeenCalledWith(expect.any(Uint8Array), undefined, { disableFontFace: true, useSystemFonts: false });
+    await opened.release();
+  });
+
+  it('absorbs a synchronous teardown failure after the read has finished', async () => {
+    const destroy = vi.fn(() => { throw new Error('teardown failed'); });
+    const opened = await openForRead(new Uint8Array([1]), {
+      opener: async () => ({ numPages: 1, destroy } as unknown as any),
+    });
+    await expect(opened.release()).resolves.toBeUndefined();
+    await expect(opened.release()).resolves.toBeUndefined();
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('absorbs an asynchronous teardown failure without masking the scope body result', async () => {
+    const destroy = vi.fn().mockRejectedValue(new Error('teardown failed'));
+    await expect(withReadDocument(new Uint8Array([1]), {
+      opener: async () => ({ numPages: 1, destroy } as unknown as any),
+    }, async () => 'body result')).resolves.toBe('body result');
+    await expect(withReadDocument(new Uint8Array([1]), {
+      opener: async () => ({ numPages: 1, destroy } as unknown as any),
+    }, async () => { throw new Error('body failed'); })).rejects.toThrow('body failed');
+    expect(destroy).toHaveBeenCalledTimes(2);
+  });
+
   it('releases idempotently and through the scope form', async () => {
     const opened = await openForRead(fixture(PLAIN));
     await opened.release();
@@ -140,8 +193,12 @@ describe('openForRead', () => {
 
 describe('openForRebuild', () => {
   it('opens plaintext for rebuilding and for the explicit repair intent', async () => {
-    expect((await openForRebuild(fixture(PLAIN))).pdf.getPageCount()).toBe(2);
-    expect((await openForRebuild(fixture(PLAIN), { intent: 'repair' })).state).toBe('readable');
+    const rebuilt = await openForRebuild(fixture(PLAIN));
+    const repaired = await openForRebuild(fixture(PLAIN), { intent: 'repair' });
+    expect(rebuilt.pdf.getPageCount()).toBe(2);
+    expect(rebuilt.intent).toBe('rebuild');
+    expect(repaired.state).toBe('readable');
+    expect(repaired.intent).toBe('repair');
   });
 
   it('refuses a permission-only document for rebuilding, naming the operation', async () => {

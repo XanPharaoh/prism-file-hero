@@ -61,7 +61,7 @@ const TOOL_COLUMNS: MegaMenuCategory[] = [
     icon: FileType2,
     tools: [
       { id: 'pdf-to-word', name: 'PDF to Word', desc: 'Convert to editable DOCX', icon: FileText, color: 'text-blue-600 bg-blue-50 dark:bg-blue-950/60' },
-      { id: 'pdf-to-excel', name: 'PDF to Excel', desc: 'Extract tables to spreadsheet', icon: Table, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60' },
+      { id: 'pdf-to-excel', name: 'Bank Statement Extraction', desc: 'Extract statements to spreadsheets', icon: Table, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60' },
       { id: 'jpg-to-pdf', name: 'JPG to PDF', desc: 'Turn photos and scans to PDF', icon: Image, color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/60' },
       { id: 'pdf-to-jpg', name: 'PDF to JPG', desc: 'Extract pages as images', icon: ImageDown, color: 'text-orange-600 bg-orange-50 dark:bg-orange-950/60' },
       { id: 'pdf-to-text', name: 'PDF to Text', desc: 'Extract plain text content', icon: FileType, color: 'text-slate-600 bg-slate-100 dark:bg-slate-800' },
@@ -178,16 +178,19 @@ export default function HeaderMegaMenu({ onSelectTool, onNavigatePricing, onNavi
             })}
           </div>
 
-          <div className="mt-5 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-5 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
             <span>Core tools run locally in your browser with zero file uploads.</span>
-            <button
-              type="button"
-              onClick={() => { setIsOpen(false); onNavigatePricing(); }}
-              className="font-semibold text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1"
-            >
-              <span>Explore Pro features</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-4">
+              <a href="/tools.html" className="font-semibold text-slate-700 dark:text-slate-200 hover:underline">All 37 tools</a>
+              <button
+                type="button"
+                onClick={() => { setIsOpen(false); onNavigatePricing(); }}
+                className="font-semibold text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1"
+              >
+                <span>Explore Pro features</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </div>
       )}

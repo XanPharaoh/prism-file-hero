@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 const REST = (process.env.SUPABASE_URL || 'http://127.0.0.1:54321') + '/rest/v1';
 const SR = JSON.parse(readFileSync('.localdev/tokens.json', 'utf8')).service_role;
 const PRO = 'P-SANDBOX-PRO-MONTHLY';
+await del('billing_payment_refunds', 'event_id=like.*');
 let pass = 0, fail = 0;
 const ok = (n, c, e = '') => { c ? (pass++, console.log(`PASS ${n}`)) : (fail++, console.log(`FAIL ${n} ${e}`)); };
 const rpc = async (fn, b) => { const r = await fetch(`${REST}/rpc/${fn}`, { method: 'POST', headers: { apikey: SR, Authorization: `Bearer ${SR}`, 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const t = await r.text(); try { return JSON.parse(t); } catch { return t; } };
@@ -192,6 +193,22 @@ const payRow = async (saleId) => (await q('billing_payments', `payment_id=eq.${s
   const bad = await rpc('apply_paypal_event', { p_event_id: 'raw-2', p_event_type: 'PAYMENT.SALE.COMPLETED', p_resource: saleAt(s, 'SALE-RAW2', iso(0)), p_coverage: null });
   const unbounded = await payRow('SALE-RAW2');
   ok('a capture with no window anywhere stays pending rather than guessing', bad === 'applied' && unbounded.period_end === null, `${bad} ${JSON.stringify(unbounded)}`);
+}
+
+// A refund that arrives before its capture is retained and applied when the capture lands.
+{ const u = uid('19'), s = 'I-RFIRST'; await reset(u, s); await begin(u, s);
+  await rpc('apply_paypal_event', { p_event_id: 'rf-first-1', p_event_type: 'PAYMENT.SALE.REFUNDED',
+    p_resource: { id: 'REFUND-FIRST', sale_id: 'SALE-RFIRST', state: 'completed', amount: { total: '19.00', currency: 'USD' }, update_time: iso(0) } });
+  const before = await ent(u);
+  ok('refund-before-capture is retained as pending and grants nothing', before.entitled === false, JSON.stringify(before));
+  await rpc('apply_paypal_event', { p_event_id: 'rf-first-2', p_event_type: 'PAYMENT.SALE.COMPLETED',
+    p_resource: saleAt(s, 'SALE-RFIRST', iso(-1), { billing_period_start_date: iso(-1), billing_period_end_date: iso(28) }) });
+  const row = await payRow('SALE-RFIRST'); const after = await ent(u);
+  ok('the later capture is immediately marked refunded and cannot grant coverage', row?.status === 'refunded' && after.entitled === false, JSON.stringify([row, after]));
+  await rpc('apply_paypal_event', { p_event_id: 'rf-first-3', p_event_type: 'PAYMENT.SALE.COMPLETED',
+    p_resource: saleAt(s, 'SALE-RFIRST', iso(-1), { billing_period_start_date: iso(-1), billing_period_end_date: iso(28) }) });
+  const replay = await payRow('SALE-RFIRST'); const replayEnt = await ent(u);
+  ok('a redelivered capture does not resurrect the earlier refund', replay?.status === 'refunded' && replayEnt.entitled === false, JSON.stringify([replay, replayEnt]));
 }
 
 console.log(`\n=== paypal-entitlement-check (coverage policy): ${pass} passed, ${fail} failed ===`);

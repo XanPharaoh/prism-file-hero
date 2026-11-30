@@ -91,8 +91,10 @@ await payment('subA', 'sale-b');
 const entB = await rpc(SR, 'get_user_entitlement', { p_user_id: subA });
 ok('R2: coverage of an unknown plan → free, not entitled', entB.j[0] && entB.j[0].entitled === false && entB.j[0].plan === 'free', JSON.stringify(entB.j));
 // (c) linked + allowlisted business plan + captured USD payment → business
+await del(SR, 'billing_payment_refunds', `payment_id=in.(sale-b,sale-c)`);
 await del(SR, 'billing_payments', `subscription_id=eq.subA`);
 await del(SR, 'billing_events', `subscription_id=eq.subA`);
+await del(SR, 'billing_subscriptions', `subscription_id=eq.subA`);
 const link = await rpc(SR, 'begin_paypal_subscription', { p_user_id: subA, p_subscription_id: 'subA', p_plan_id: 'P-SANDBOX-BUSINESS-MONTHLY' });
 ok('R2: server links own subscription (allowlisted plan)', link.j === 'ok', JSON.stringify(link.j));
 await payment('subA', 'sale-c');

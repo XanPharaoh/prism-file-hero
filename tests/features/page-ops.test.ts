@@ -1476,8 +1476,8 @@ describe('flatten-pdf — "Lock interactive form fields, checkmarks, and annotat
 
 /**
  * Every document in this product's own corpus of bank statements is password-encrypted with
- * an empty user password (SBSA, FNB/Robbie, Test.pdf). `loadPdfResilient` opens them with
- * `ignoreEncryption: true` and re-saves, so page operations must be measured on them too.
+ * an empty user password (SBSA, FNB/Robbie, Test.pdf). `loadForRebuild` refuses them rather than
+ * opening with `ignoreEncryption`, so page operations must be measured on them too.
  */
 describe('encrypted input (the real corpus) — affects merge, split, delete, extract, header/footer, metadata', () => {
   const ENCRYPTED = [FIXTURES.sbsa8, FIXTURES.robbie3];

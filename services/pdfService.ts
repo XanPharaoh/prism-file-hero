@@ -6,8 +6,7 @@ import {
 } from 'pdf-lib';
 import { appearanceMatrix, bakeOperators, type PdfMatrix, type PdfRect } from '@/shared/pdf/appearanceBake';
 import { encryptPDF } from '@pdfsmaller/pdf-encrypt-lite';
-import { EncryptedDocumentError, isEncryptedLoadFailure, loadPdfForRebuild } from '@/shared/pdf/loadGuard';
-import { openForRead, withReadDocument } from './pdf/intake';
+import { EncryptedDocumentError, PasswordRequiredError, WrongPasswordError, openForRead, openForRebuild, withReadDocument, type OpenedForRead } from './pdf/intake';
 import { collectEmbeddedImages, inflateBytes } from '@/shared/pdf/embeddedImages';
 import { Document, Packer, Paragraph, TextRun, HeadingLevel } from 'docx';
 import JSZip from 'jszip';
@@ -70,22 +69,14 @@ function parsePageSelectionExact(pagesStr: string, totalPages: number): number[]
 }
 
 /**
- * Loader for every operation that rebuilds a document. It repairs malformed syntax, but it refuses
- * encrypted input rather than producing a page-count-correct file with no content in it -- see
- * shared/pdf/loadGuard.ts for the measurement that made this a hard rule.
+ * Loader for every operation that rebuilds a document. Repair is never implicit: callers that need
+ * repair must use the explicit repair operation so the result cannot masquerade as an ordinary rebuild.
  */
-export async function loadPdfResilient(file: File): Promise<PDFDocument> {
+async function loadForRebuild(file: File, operation = 'Rebuild'): Promise<PDFDocument> {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  try {
-    const doc = await loadPdfForRebuild(bytes);
-    doc.getPageCount();
-    return doc;
-  } catch (err) {
-    if (err instanceof EncryptedDocumentError) throw err;
-    const repaired = await repairPdf(file);
-    const repairedBytes = new Uint8Array(await repaired.arrayBuffer());
-    return await loadPdfForRebuild(repairedBytes);
-  }
+  const opened = await openForRebuild(bytes, { operation });
+  opened.pdf.getPageCount();
+  return opened.pdf;
 }
 
 /**
@@ -94,7 +85,7 @@ export async function loadPdfResilient(file: File): Promise<PDFDocument> {
 export async function mergePdfs(files: File[], pagesStr?: string): Promise<Blob> {
   const mergedPdf = await PDFDocument.create();
   for (const file of files) {
-    const pdf = await loadPdfResilient(file);
+    const pdf = await loadForRebuild(file);
     const totalPages = pdf.getPageCount();
     const indices = pagesStr ? parsePageSelection(pagesStr, totalPages) : Array.from({ length: totalPages }, (_, i) => i);
     const copiedPages = await mergedPdf.copyPages(pdf, indices);
@@ -114,7 +105,7 @@ export interface SplitResult {
  * Structural manipulation: Split PDF into individual pages or ranges (e.g. "1-4, 5-6")
  */
 export async function splitPdf(file: File, rangesStr?: string): Promise<SplitResult[]> {
-  const pdf = await loadPdfResilient(file);
+  const pdf = await loadForRebuild(file);
   const totalPages = pdf.getPageCount();
   const results: SplitResult[] = [];
 
@@ -183,7 +174,7 @@ export async function splitPdf(file: File, rangesStr?: string): Promise<SplitRes
  */
 export async function rotatePdf(file: File, angle: number = 90): Promise<Blob> {
   const bytes = await file.arrayBuffer();
-  const pdf = await loadPdfForRebuild(bytes, 'Rotate');
+  const pdf = (await openForRebuild(bytes, { operation: 'Rotate' })).pdf;
   const pages = pdf.getPages();
   pages.forEach(page => {
     const currRotation = page.getRotation().angle;
@@ -203,22 +194,8 @@ export async function protectPdf(file: File, password: string): Promise<Blob> {
   if (!password) {
     throw new Error('Password must not be empty');
   }
-  let pdfBytes: Uint8Array;
-  try {
-    const rawDoc = await loadPdfForRebuild(new Uint8Array(await file.arrayBuffer()), 'Protect');
-    pdfBytes = await rawDoc.save();
-  } catch (err) {
-    // Never relabel an encrypted document as "invalid PDF": the user would chase corruption that
-    // does not exist instead of reaching for the password.
-    if (err instanceof EncryptedDocumentError) throw err;
-    try {
-      const repaired = await repairPdf(file);
-      pdfBytes = new Uint8Array(await repaired.arrayBuffer());
-    } catch (repairErr) {
-      if (repairErr instanceof EncryptedDocumentError) throw repairErr;
-      throw new Error('Failed to parse PDF document: Invalid PDF');
-    }
-  }
+  const rawDoc = (await openForRebuild(new Uint8Array(await file.arrayBuffer()), { operation: 'Protect' })).pdf;
+  const pdfBytes = await rawDoc.save();
   // Encrypt with both user (open) and owner (permission) passwords
   const encryptedBytes = await encryptPDF(pdfBytes, password, password);
   return new Blob([encryptedBytes], { type: 'application/pdf' });
@@ -233,7 +210,7 @@ export async function watermarkPdf(
   text: string,
   options?: { mode?: 'tiled' | 'single'; opacity?: number }
 ): Promise<Blob> {
-  const pdf = await loadPdfResilient(file);
+  const pdf = await loadForRebuild(file);
   const font = await pdf.embedFont(StandardFonts.HelveticaBold);
   const pages = pdf.getPages();
   const mode = options?.mode ?? 'tiled'; // Default to repeating tiled pattern across the page
@@ -347,7 +324,7 @@ async function recompressEmbeddedImages(
   quality: number,
   onProgress?: (percent: number) => void,
 ): Promise<Uint8Array | null> {
-  const doc = await loadPdfForRebuild(bytes.slice(0), 'Compress');
+  const doc = (await openForRebuild(bytes.slice(0), { operation: 'Compress' })).pdf;
   const ctx = doc.context;
 
   const streamName = (dict: PDFDict, key: string): string => {
@@ -540,7 +517,7 @@ export async function compressPdf(
 
   // Fallback: try lossless stream compression
   try {
-    const pdfDocLib = await loadPdfForRebuild(originalBytes.slice(0), 'Compress');
+    const pdfDocLib = (await openForRebuild(originalBytes.slice(0), { operation: 'Compress' })).pdf;
     const losslessBuffer = await pdfDocLib.save({ useObjectStreams: true });
     if (losslessBuffer.length < originalSize) {
       return new Blob([losslessBuffer as BlobPart], { type: 'application/pdf' });
@@ -581,7 +558,6 @@ export async function redactPdf(
 ): Promise<Blob> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const signal = opts?.signal;
-  let src: any = null;
   const clean = await PDFDocument.create();
   const unredactedRegions: { page: number; text: string | null }[] = [];
 
@@ -589,9 +565,9 @@ export async function redactPdf(
     if (signal?.aborted) throw new DOMException('Redaction cancelled', 'AbortError');
   };
 
-  try {
+  await withReadDocument(bytes, { operation: 'Redact' }, async (opened) => {
+    const src = opened.pdf;
     abortIfNeeded();
-    src = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
 
     for (let pNum = 1; pNum <= src.numPages; pNum++) {
       abortIfNeeded();
@@ -718,9 +694,7 @@ export async function redactPdf(
       canvas.width = 0; canvas.height = 0;
       jsPage.cleanup?.();
     }
-  } finally {
-    if (src) { try { await src.destroy(); } catch {} }
-  }
+  });
 
   // A region with neither a text match nor an area is a redaction that did not happen. Exporting
   // the document anyway would hand the user a file they believe is safe.
@@ -779,13 +753,7 @@ export async function convertImagesToPdf(files: File[]): Promise<Blob> {
 
 /** How many pages a document has, without rendering anything. */
 export async function getPageCount(file: File, password?: string): Promise<number> {
-  let pdf: any = null;
-  try {
-    pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), password }).promise;
-    return pdf.numPages;
-  } finally {
-    if (pdf) { try { await pdf.destroy(); } catch {} }
-  }
+  return withReadDocument(await file.arrayBuffer(), { operation: 'Page count', password }, (opened) => opened.pageCount);
 }
 
 export async function convertPdfToImages(
@@ -801,73 +769,69 @@ export async function convertPdfToImages(
   // 72 pt per inch is the PDF unit, so the render scale a given DPI asks for is dpi/72.
   const scale = opts?.dpi ? Math.min(8, Math.max(0.5, opts.dpi / 72)) : 2.0;
   const quality = Math.min(1, Math.max(0.1, opts?.quality ?? 0.90));
-  let pdf: any = null;
   try {
-    const arrayBuffer = await file.arrayBuffer();
-    pdf = await pdfjsLib.getDocument({ data: arrayBuffer, password }).promise;
-    const images: { base64: string; pageNumber: number }[] = [];
-    
-    // If pagesStr is specified, parse custom page selections
-    let pageIndices: number[];
-    if (pagesStr && pagesStr.trim()) {
-      pageIndices = parsePageSelection(pagesStr, pdf.numPages);
-    } else {
-      const count = Math.min(pdf.numPages, maxPages);
-      pageIndices = Array.from({ length: count }, (_, i) => i);
-    }
+    return await withReadDocument(await file.arrayBuffer(), { operation: 'PDF to images', password }, async (opened) => {
+      const pdf = opened.pdf;
+      const images: { base64: string; pageNumber: number }[] = [];
 
-    for (let idx = 0; idx < pageIndices.length; idx++) {
-      if (signal?.aborted) {
-        throw new DOMException('Aborted', 'AbortError');
+      // If pagesStr is specified, parse custom page selections
+      let pageIndices: number[];
+      if (pagesStr && pagesStr.trim()) {
+        pageIndices = parsePageSelection(pagesStr, pdf.numPages);
+      } else {
+        const count = Math.min(pdf.numPages, maxPages);
+        pageIndices = Array.from({ length: count }, (_, i) => i);
       }
 
-      const pageNum = pageIndices[idx] + 1;
-      const page = await pdf.getPage(pageNum);
-      const viewport = page.getViewport({ scale });
-      const canvas = document.createElement('canvas');
-      // Sized before getContext on purpose. A browser resizes the backing store when width/height are
-      // assigned, so the old order worked there — but any canvas shim that binds its surface at
-      // getContext time silently renders every page at the 300x150 default, which is how a DPI
-      // control can look implemented while doing nothing.
-      canvas.width = Math.max(1, Math.round(viewport.width));
-      canvas.height = Math.max(1, Math.round(viewport.height));
-      const context = canvas.getContext('2d', { willReadFrequently: true });
-      if (!context) {
+      for (let idx = 0; idx < pageIndices.length; idx++) {
+        if (signal?.aborted) {
+          throw new DOMException('Aborted', 'AbortError');
+        }
+
+        const pageNum = pageIndices[idx] + 1;
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        // Sized before getContext on purpose. A browser resizes the backing store when width/height are
+        // assigned, so the old order worked there — but any canvas shim that binds its surface at
+        // getContext time silently renders every page at the 300x150 default, which is how a DPI
+        // control can look implemented while doing nothing.
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (!context) {
+          page.cleanup?.();
+          continue;
+        }
+
+        await page.render({ canvasContext: context, viewport }).promise;
+
+        if (enhanceForOcr) {
+          // Simple main-thread preprocessing for OCR
+          const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+          const processedImageData = await preprocessImageData(imageData);
+          context.putImageData(processedImageData, 0, 0);
+        }
+
+        const base64 = canvas.toDataURL('image/jpeg', quality).split(',')[1];
+        canvas.width = 0;
+        canvas.height = 0;
         page.cleanup?.();
-        continue;
+
+        images.push({ base64, pageNumber: pageNum });
+
+        if (onProgress) onProgress(Math.round(((idx + 1) / pageIndices.length) * 100));
       }
-
-      await page.render({ canvasContext: context, viewport }).promise;
-
-      if (enhanceForOcr) {
-        // Simple main-thread preprocessing for OCR
-        const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-        const processedImageData = await preprocessImageData(imageData);
-        context.putImageData(processedImageData, 0, 0);
-      }
-
-      const base64 = canvas.toDataURL('image/jpeg', quality).split(',')[1];
-      canvas.width = 0;
-      canvas.height = 0;
-      page.cleanup?.();
-
-      images.push({ base64, pageNumber: pageNum });
-
-      if (onProgress) onProgress(Math.round(((idx + 1) / pageIndices.length) * 100));
-    }
-    return images;
+      return images;
+    });
   } catch (error: any) {
-    if (error.name === 'PasswordException') {
+    if (error instanceof PasswordRequiredError || error instanceof WrongPasswordError || error.name === 'PasswordException') {
       throw new Error(`This PDF is password-protected. Please remove the password or provide it in the settings.`);
     }
     if (error.name === 'AbortError') {
       throw error;
     }
     throw new Error(`PDF Render Error: ${error.message}`);
-  } finally {
-    if (pdf) {
-      try { await pdf.destroy(); } catch {}
-    }
   }
 }
 
@@ -1061,7 +1025,7 @@ export async function createSearchablePdf(pages: SearchablePage[]): Promise<Blob
  * Structural manipulation: Delete specified pages (e.g., '1, 3-5') and return remaining PDF
  */
 export async function deletePages(file: File, pagesStr: string): Promise<Blob> {
-  const pdfDoc = await loadPdfResilient(file);
+  const pdfDoc = await loadForRebuild(file);
   const totalPages = pdfDoc.getPageCount();
 
   const deleteIndices = parsePageRange(pagesStr, totalPages);
@@ -1094,7 +1058,7 @@ export async function deletePages(file: File, pagesStr: string): Promise<Blob> {
  * Structural manipulation: Extract specified pages (e.g., '2-4') into a single combined PDF
  */
 export async function extractPages(file: File, pagesStr: string): Promise<Blob> {
-  const pdfDoc = await loadPdfResilient(file);
+  const pdfDoc = await loadForRebuild(file);
   const totalPages = pdfDoc.getPageCount();
 
   const extractIndices = parsePageRange(pagesStr, totalPages);
@@ -1158,7 +1122,7 @@ export async function addPageNumbers(
   file: File,
   options?: { position?: string; startNum?: number; format?: string }
 ): Promise<Blob> {
-  const pdfDoc = await loadPdfResilient(file);
+  const pdfDoc = await loadForRebuild(file);
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const pages = pdfDoc.getPages();
   const totalPages = pages.length;
@@ -1218,106 +1182,59 @@ export async function addPageNumbers(
   return new Blob([savedBytes as BlobPart], { type: 'application/pdf' });
 }
 
+async function rasterizeOpenedPdf(opened: OpenedForRead): Promise<Blob> {
+  const reconstructed = await PDFDocument.create();
+  for (let i = 1; i <= opened.pageCount; i++) {
+    const page = await opened.pdf.getPage(i);
+    const origViewport = page.getViewport({ scale: 1.0 });
+    const viewport = page.getViewport({ scale: 2.0 });
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      page.cleanup?.();
+      continue;
+    }
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    await page.render({ canvasContext: ctx, viewport }).promise;
+
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+    canvas.width = 0;
+    canvas.height = 0;
+    page.cleanup?.();
+
+    const base64 = dataUrl.split(',')[1];
+    const bin = atob(base64);
+    const pageU8 = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) pageU8[k] = bin.charCodeAt(k);
+
+    const img = await reconstructed.embedJpg(pageU8);
+    const newPage = reconstructed.addPage([origViewport.width, origViewport.height]);
+    newPage.drawImage(img, { x: 0, y: 0, width: origViewport.width, height: origViewport.height });
+  }
+  const savedBytes = await reconstructed.save({ useObjectStreams: true });
+  return new Blob([savedBytes as BlobPart], { type: 'application/pdf' });
+}
+
 /**
  * Security: Unlock password-protected or encrypted PDF
  */
 export async function unlockPdf(file: File, password?: string): Promise<Blob> {
-  const bytes = await file.arrayBuffer();
-  const u8 = new Uint8Array(bytes);
+  const bytes = new Uint8Array(await file.arrayBuffer());
 
   if (password) {
-    let pdfjsDoc: any = null;
-    try {
-      pdfjsDoc = await pdfjsLib.getDocument({ data: u8.slice(0), password }).promise;
-      const reconstructed = await PDFDocument.create();
-      for (let i = 1; i <= pdfjsDoc.numPages; i++) {
-        const page = await pdfjsDoc.getPage(i);
-        const origViewport = page.getViewport({ scale: 1.0 });
-        const viewport = page.getViewport({ scale: 2.0 });
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          page.cleanup?.();
-          continue;
-        }
-        canvas.width = Math.max(1, Math.round(viewport.width));
-        canvas.height = Math.max(1, Math.round(viewport.height));
-        await page.render({ canvasContext: ctx, viewport }).promise;
-
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-        canvas.width = 0;
-        canvas.height = 0;
-        page.cleanup?.();
-
-        const base64 = dataUrl.split(',')[1];
-        const bin = atob(base64);
-        const pageU8 = new Uint8Array(bin.length);
-        for (let k = 0; k < bin.length; k++) pageU8[k] = bin.charCodeAt(k);
-
-        const img = await reconstructed.embedJpg(pageU8);
-        const newPage = reconstructed.addPage([origViewport.width, origViewport.height]);
-        newPage.drawImage(img, { x: 0, y: 0, width: origViewport.width, height: origViewport.height });
-      }
-      const savedBytes = await reconstructed.save({ useObjectStreams: true });
-      return new Blob([savedBytes as BlobPart], { type: 'application/pdf' });
-    } finally {
-      if (pdfjsDoc) {
-        try { await pdfjsDoc.destroy(); } catch {}
-      }
-    }
+    return withReadDocument(bytes, { operation: 'Unlock', password }, rasterizeOpenedPdf);
   }
 
-  // Without password: attempt standard unencrypted load or fallback
   try {
-    const pdfDoc = await PDFDocument.load(u8);
+    const pdfDoc = (await openForRebuild(bytes, { operation: 'Unlock' })).pdf;
     const savedBytes = await pdfDoc.save();
     return new Blob([savedBytes as BlobPart], { type: 'application/pdf' });
-  } catch (err: any) {
-    if (err?.message?.includes('encrypted') || err?.name === 'EncryptedPDFError') {
-      throw new Error('This PDF is password-protected. Please provide the password to unlock.');
-    }
-    // Fallback: attempt load with empty password via pdfjs
-    let pdfjsDoc: any = null;
-    try {
-      pdfjsDoc = await pdfjsLib.getDocument({ data: u8.slice(0), password: '' }).promise;
-      const reconstructed = await PDFDocument.create();
-      for (let i = 1; i <= pdfjsDoc.numPages; i++) {
-        const page = await pdfjsDoc.getPage(i);
-        const origViewport = page.getViewport({ scale: 1.0 });
-        const viewport = page.getViewport({ scale: 2.0 });
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          page.cleanup?.();
-          continue;
-        }
-        canvas.width = Math.max(1, Math.round(viewport.width));
-        canvas.height = Math.max(1, Math.round(viewport.height));
-        await page.render({ canvasContext: ctx, viewport }).promise;
-
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-        canvas.width = 0;
-        canvas.height = 0;
-        page.cleanup?.();
-
-        const base64 = dataUrl.split(',')[1];
-        const bin = atob(base64);
-        const pageU8 = new Uint8Array(bin.length);
-        for (let k = 0; k < bin.length; k++) pageU8[k] = bin.charCodeAt(k);
-
-        const img = await reconstructed.embedJpg(pageU8);
-        const newPage = reconstructed.addPage([origViewport.width, origViewport.height]);
-        newPage.drawImage(img, { x: 0, y: 0, width: origViewport.width, height: origViewport.height });
-      }
-      const savedBytes = await reconstructed.save({ useObjectStreams: true });
-      return new Blob([savedBytes as BlobPart], { type: 'application/pdf' });
-    } catch {
-      throw err;
-    } finally {
-      if (pdfjsDoc) {
-        try { await pdfjsDoc.destroy(); } catch {}
-      }
-    }
+  } catch (err) {
+    if (!(err instanceof EncryptedDocumentError)) throw err;
+    // Permission-only documents can be rendered without a password. User-locked documents still
+    // fail in intake with the correct password error; malformed files never reach this fallback.
+    return withReadDocument(bytes, { operation: 'Unlock' }, rasterizeOpenedPdf);
   }
 }
 
@@ -1330,7 +1247,7 @@ export async function repairPdf(file: File): Promise<Blob> {
 
   // Attempt 1: Standard load & page copy through pdf-lib to clean broken references/xref tables
   try {
-    const doc = await loadPdfForRebuild(bytes, 'Repair');
+    const doc = (await openForRebuild(bytes, { operation: 'Repair', intent: 'repair' })).pdf;
     const cleanDoc = await PDFDocument.create();
     const count = doc.getPageCount();
     if (count > 0) {
@@ -1347,49 +1264,45 @@ export async function repairPdf(file: File): Promise<Blob> {
   }
 
   // Attempt 2: pdfjs rendering fallback for heavily damaged/malformed syntax
-  let pdfjsDoc: any = null;
   try {
-    pdfjsDoc = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
-    const reconstructed = await PDFDocument.create();
-    for (let i = 1; i <= pdfjsDoc.numPages; i++) {
-      const page = await pdfjsDoc.getPage(i);
-      const viewport = page.getViewport({ scale: 2.0 });
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
+    return await withReadDocument(bytes, { operation: 'Repair' }, async (opened) => {
+      const pdfjsDoc = opened.pdf;
+      const reconstructed = await PDFDocument.create();
+      for (let i = 1; i <= pdfjsDoc.numPages; i++) {
+        const page = await pdfjsDoc.getPage(i);
+        const viewport = page.getViewport({ scale: 2.0 });
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          page.cleanup?.();
+          continue;
+        }
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+        canvas.width = 0;
+        canvas.height = 0;
         page.cleanup?.();
-        continue;
+
+        const base64 = dataUrl.split(',')[1];
+        const bin = atob(base64);
+        const u8 = new Uint8Array(bin.length);
+        for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+
+        const img = await reconstructed.embedJpg(u8);
+        const origViewport = page.getViewport({ scale: 1.0 });
+        const newPage = reconstructed.addPage([origViewport.width, origViewport.height]);
+        newPage.drawImage(img, { x: 0, y: 0, width: origViewport.width, height: origViewport.height });
       }
-      canvas.width = Math.max(1, Math.round(viewport.width));
-      canvas.height = Math.max(1, Math.round(viewport.height));
-      await page.render({ canvasContext: ctx, viewport }).promise;
 
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-      canvas.width = 0;
-      canvas.height = 0;
-      page.cleanup?.();
-
-      const base64 = dataUrl.split(',')[1];
-      const bin = atob(base64);
-      const u8 = new Uint8Array(bin.length);
-      for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
-
-      const img = await reconstructed.embedJpg(u8);
-      const origViewport = page.getViewport({ scale: 1.0 });
-      const newPage = reconstructed.addPage([origViewport.width, origViewport.height]);
-      newPage.drawImage(img, { x: 0, y: 0, width: origViewport.width, height: origViewport.height });
-    }
-
-    if (reconstructed.getPageCount() > 0) {
+      if (reconstructed.getPageCount() === 0) throw new Error('No pages recovered');
       const savedBytes = await reconstructed.save({ useObjectStreams: true });
       return new Blob([savedBytes as BlobPart], { type: 'application/pdf' });
-    }
+    });
   } catch (pdfjsError) {
     console.error('pdfjs rasterization repair attempt failed:', pdfjsError);
-  } finally {
-    if (pdfjsDoc) {
-      try { await pdfjsDoc.destroy(); } catch {}
-    }
   }
 
   throw new Error('PDF repair failed: Document could not be parsed or recovered.');
@@ -1399,7 +1312,7 @@ export async function repairPdf(file: File): Promise<Blob> {
  * Structural manipulation: Reorder PDF pages according to newOrder (0-indexed or 1-indexed string)
  */
 export async function reorderPages(file: File, newOrder: number[] | string): Promise<Blob> {
-  const pdfDoc = await loadPdfResilient(file);
+  const pdfDoc = await loadForRebuild(file);
   const totalPages = pdfDoc.getPageCount();
 
   // One parser for every page operation. The hand-rolled version this replaces did
@@ -1442,7 +1355,7 @@ export async function addHeaderFooter(
   file: File,
   options?: { header?: string; footer?: string; fontSize?: number }
 ): Promise<Blob> {
-  const pdfDoc = await loadPdfResilient(file);
+  const pdfDoc = await loadForRebuild(file);
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const pages = pdfDoc.getPages();
   const totalPages = pages.length;
@@ -1513,7 +1426,7 @@ export async function cropResizePdf(
     resizeMode?: 'fit' | 'fill' | 'stretch' | 'clip';
   }
 ): Promise<Blob> {
-  const pdfDoc = await loadPdfResilient(file);
+  const pdfDoc = await loadForRebuild(file);
   const pages = pdfDoc.getPages();
   const ctx = pdfDoc.context;
 
@@ -1655,7 +1568,7 @@ export async function editMetadata(
     producer?: string;
   }
 ): Promise<Blob> {
-  const pdfDoc = await loadPdfResilient(file);
+  const pdfDoc = await loadForRebuild(file);
 
   if (options?.stripAll) {
     pdfDoc.setTitle('');
@@ -1689,21 +1602,17 @@ export async function editMetadata(
  */
 export async function removeBlankPages(file: File, densityThreshold = 0): Promise<Blob> {
   const bytes = await file.arrayBuffer();
-  let pdfjsDoc: any = null;
-  const nonBlankIndices: number[] = [];
-
-  try {
-    pdfjsDoc = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
-
-    for (let i = 1; i <= pdfjsDoc.numPages; i++) {
-      const page = await pdfjsDoc.getPage(i);
+  const nonBlankIndices = await withReadDocument(bytes, { operation: 'Remove blank pages' }, async (opened) => {
+    const indices: number[] = [];
+    for (let i = 1; i <= opened.pageCount; i++) {
+      const page = await opened.pdf.getPage(i);
       const viewport = page.getViewport({ scale: 1.0 });
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
       if (!ctx) {
         page.cleanup?.();
-        nonBlankIndices.push(i - 1);
+        indices.push(i - 1);
         continue;
       }
 
@@ -1735,21 +1644,18 @@ export async function removeBlankPages(file: File, densityThreshold = 0): Promis
       const inkRatio = totalPixels > 0 ? inkPixels / totalPixels : 0;
       const blank = densityThreshold > 0 ? inkRatio < densityThreshold : inkPixels === 0;
       if (!blank) {
-        nonBlankIndices.push(i - 1);
+        indices.push(i - 1);
       }
     }
-  } finally {
-    if (pdfjsDoc) {
-      try { await pdfjsDoc.destroy(); } catch {}
-    }
-  }
+    return indices;
+  });
 
   // If all pages are blank, preserve page 1 to ensure a valid PDF
   if (nonBlankIndices.length === 0) {
     nonBlankIndices.push(0);
   }
 
-  const pdfDoc = await loadPdfResilient(file);
+  const pdfDoc = await loadForRebuild(file);
   const newPdf = await PDFDocument.create();
   const copiedPages = await newPdf.copyPages(pdfDoc, nonBlankIndices);
   copiedPages.forEach(page => newPdf.addPage(page));
@@ -1899,7 +1805,7 @@ function mergeAcroFormResources(ctx: PDFContext, page: PDFPageLeaf, acroForm: PD
  * untouched.
  */
 export async function flattenPdf(file: File): Promise<Blob> {
-  const pdfDoc = await loadPdfResilient(file);
+  const pdfDoc = await loadForRebuild(file);
   const ctx = pdfDoc.context;
 
   const acroFormRef = pdfDoc.catalog.get(PDFName.of('AcroForm'));
@@ -2024,15 +1930,10 @@ export async function flattenPdf(file: File): Promise<Blob> {
  * Conversion: Extract plain text from PDF
  */
 export async function extractText(file: File): Promise<Blob> {
-  const arrayBuffer = await file.arrayBuffer();
-  let pdf: any = null;
-  const pageTexts: string[] = [];
-
-  try {
-    pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-
-    for (let i = 1; i <= pdf.numPages; i++) {
-      const page = await pdf.getPage(i);
+  const pageTexts = await withReadDocument(await file.arrayBuffer(), { operation: 'PDF to text' }, async (opened) => {
+    const texts: string[] = [];
+    for (let i = 1; i <= opened.pageCount; i++) {
+      const page = await opened.pdf.getPage(i);
       const textContent = await page.getTextContent();
       page.cleanup?.();
 
@@ -2060,13 +1961,10 @@ export async function extractText(file: File): Promise<Blob> {
       }
       if (currentLine.trim()) pageLines.push(currentLine.trim());
 
-      pageTexts.push(`--- Page ${i} ---\n` + pageLines.join('\n'));
+      texts.push(`--- Page ${i} ---\n` + pageLines.join('\n'));
     }
-  } finally {
-    if (pdf) {
-      try { await pdf.destroy(); } catch {}
-    }
-  }
+    return texts;
+  });
 
   const fullText = pageTexts.join('\n\n');
   return new Blob([fullText], { type: 'text/plain;charset=utf-8' });
@@ -2165,17 +2063,9 @@ export async function sanitizePdf(
     removeMetadata?: boolean;
   }
 ): Promise<Blob> {
-  let bytes = new Uint8Array(await file.arrayBuffer());
-  let pdfDoc: PDFDocument;
-  try {
-    pdfDoc = await loadPdfForRebuild(bytes, 'Sanitize');
-    pdfDoc.getPages();
-  } catch (err) {
-    if (err instanceof EncryptedDocumentError) throw err;
-    const repaired = await repairPdf(file);
-    bytes = new Uint8Array(await repaired.arrayBuffer());
-    pdfDoc = await loadPdfForRebuild(bytes, 'Sanitize');
-  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const pdfDoc = (await openForRebuild(bytes, { operation: 'Sanitize' })).pdf;
+  pdfDoc.getPages();
 
   const removeJs = options?.removeJs ?? true;
   const removeAttachments = options?.removeAttachments ?? true;
@@ -2353,12 +2243,11 @@ export async function sanitizePdf(
  * the manifest rather than passed off as an extracted asset.
  */
 export async function extractEmbeddedImages(file: File): Promise<{ zipBlob: Blob; count: number }> {
-  const pdfDoc = await loadPdfResilient(file);
+  const pdfDoc = await loadForRebuild(file);
   const zip = new JSZip();
 
-  let pdfjsDoc: any = null;
-  try {
-    pdfjsDoc = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  return withReadDocument(await file.arrayBuffer(), { operation: 'Extract images' }, async (opened) => {
+    const pdfjsDoc = opened.pdf;
 
     const renderFallback = async (pageIndex: number) => {
       const page = await pdfjsDoc.getPage(pageIndex + 1);
@@ -2417,9 +2306,7 @@ export async function extractEmbeddedImages(file: File): Promise<{ zipBlob: Blob
 
     const zipBlob = await zip.generateAsync({ type: 'blob' });
     return { zipBlob, count: result.images.length };
-  } finally {
-    if (pdfjsDoc) { try { await pdfjsDoc.destroy(); } catch {} }
-  }
+  });
 }
 
 /** A PNG's IHDR carries its size as two big-endian 32-bit integers at offsets 16 and 20. */
@@ -2437,7 +2324,7 @@ export async function nUpPageLayout(
   file: File,
   pagesPerSheet: 2 | 4 | 9 = 2
 ): Promise<Blob> {
-  const srcDoc = await loadPdfResilient(file);
+  const srcDoc = await loadForRebuild(file);
   const outDoc = await PDFDocument.create();
   const totalPages = srcDoc.getPageCount();
 
@@ -2503,15 +2390,14 @@ export async function scannerEffect(
   options?: { contrast?: number; noise?: number; tilt?: boolean }
 ): Promise<Blob> {
   const bytes = await file.arrayBuffer();
-  let pdfjsDoc: any = null;
   const outDoc = await PDFDocument.create();
 
   const contrast = options?.contrast ?? 1.2;
   const noiseLevel = options?.noise ?? 15;
   const allowTilt = options?.tilt ?? true;
 
-  try {
-    pdfjsDoc = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+  await withReadDocument(bytes, { operation: 'Visual filter' }, async (opened) => {
+    const pdfjsDoc = opened.pdf;
 
     for (let i = 1; i <= pdfjsDoc.numPages; i++) {
       const page = await pdfjsDoc.getPage(i);
@@ -2569,11 +2455,7 @@ export async function scannerEffect(
       const newPage = outDoc.addPage([origViewport.width, origViewport.height]);
       newPage.drawImage(img, { x: 0, y: 0, width: origViewport.width, height: origViewport.height });
     }
-  } finally {
-    if (pdfjsDoc) {
-      try { await pdfjsDoc.destroy(); } catch {}
-    }
-  }
+  });
 
   const savedBytes = await outDoc.save();
   return new Blob([savedBytes as BlobPart], { type: 'application/pdf' });
@@ -2585,11 +2467,10 @@ export async function scannerEffect(
  */
 export async function invertPdfColors(file: File): Promise<Blob> {
   const bytes = await file.arrayBuffer();
-  let pdfjsDoc: any = null;
   const outDoc = await PDFDocument.create();
 
-  try {
-    pdfjsDoc = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+  await withReadDocument(bytes, { operation: 'Visual filter' }, async (opened) => {
+    const pdfjsDoc = opened.pdf;
 
     for (let i = 1; i <= pdfjsDoc.numPages; i++) {
       const page = await pdfjsDoc.getPage(i);
@@ -2632,11 +2513,7 @@ export async function invertPdfColors(file: File): Promise<Blob> {
       const newPage = outDoc.addPage([origViewport.width, origViewport.height]);
       newPage.drawImage(img, { x: 0, y: 0, width: origViewport.width, height: origViewport.height });
     }
-  } finally {
-    if (pdfjsDoc) {
-      try { await pdfjsDoc.destroy(); } catch {}
-    }
-  }
+  });
 
   const savedBytes = await outDoc.save();
   return new Blob([savedBytes as BlobPart], { type: 'application/pdf' });
@@ -2647,7 +2524,7 @@ export async function invertPdfColors(file: File): Promise<Blob> {
  * Automatically detects landscape / sideways pages and standardizes to uniform portrait.
  */
 export async function autoRotatePdf(file: File): Promise<Blob> {
-  const pdfDoc = await loadPdfResilient(file);
+  const pdfDoc = await loadForRebuild(file);
   const pages = pdfDoc.getPages();
 
   pages.forEach((page) => {
@@ -2677,7 +2554,7 @@ export async function stampPdf(
   stampText: string,
   options?: { color?: 'red' | 'green' | 'blue'; dateStamp?: boolean }
 ): Promise<Blob> {
-  const pdfDoc = await loadPdfResilient(file);
+  const pdfDoc = await loadForRebuild(file);
   const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   const dateFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const pages = pdfDoc.getPages();

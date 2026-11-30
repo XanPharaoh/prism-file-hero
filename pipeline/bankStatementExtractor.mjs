@@ -114,7 +114,6 @@ function parseTransactionJson(raw) {
     return parsed;
   } catch (err) {
     console.warn('[bankStatementExtractor] JSON parse failed:', err.message);
-    console.warn('[bankStatementExtractor] Raw response snippet:', raw.slice(0, 400));
     return [];
   }
 }

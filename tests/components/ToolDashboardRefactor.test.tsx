@@ -12,7 +12,7 @@ describe('ToolDashboard Revamp', () => {
       screen.getByText(/All the tools you need to convert, compress, merge, and sign PDFs right in your browser/i)
     ).toBeDefined();
     expect(screen.getByRole('button', { name: /Try it Free/i })).toBeDefined();
-    expect(screen.getByRole('button', { name: /Explore All 37 Tools/i })).toBeDefined();
+    expect(screen.getByRole('link', { name: /Explore All 37 Tools/i })).toBeDefined();
     expect(screen.getByText(/Most Popular Document Tools/i)).toBeDefined();
   });
 
@@ -40,17 +40,26 @@ describe('ToolDashboard Revamp', () => {
     expect(screen.getByRole('button', { name: /Start Free/i })).toBeDefined();
   });
 
-  it('toggles full catalog when clicking "See All 37 PDF Tools" or "Explore All 37 Tools"', () => {
+  it('scrolls to the workbench without opening a file picker from Try it Free', () => {
+    const scrollIntoView = vi.fn();
+    const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+    const inputClick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      render(<ToolDashboard onSelectTool={vi.fn()} />);
+      fireEvent.click(screen.getByRole('button', { name: /Try it Free/i }));
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth' });
+      expect(inputClick).not.toHaveBeenCalled();
+    } finally {
+      inputClick.mockRestore();
+      if (originalScroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScroll);
+      else delete (HTMLElement.prototype as any).scrollIntoView;
+    }
+  });
+
+  it('sends the full tool directory to the Tools page instead of expanding on the homepage', () => {
     render(<ToolDashboard onSelectTool={vi.fn()} />);
-    
-    // Initially catalog is collapsed
     expect(screen.queryByLabelText('Search tools')).toBeNull();
-
-    // Click explore button in Hero or toggle in PopularToolsGrid
-    const toggleBtn = screen.getByRole('button', { name: /See All 37 PDF Tools/i });
-    fireEvent.click(toggleBtn);
-
-    // Catalog search input is now visible
-    expect(screen.getByLabelText('Search tools')).toBeDefined();
+    expect(screen.getByRole('link', { name: /Explore All 37 Tools/i }).getAttribute('href')).toBe('/tools.html');
   });
 });

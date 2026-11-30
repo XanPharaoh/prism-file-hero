@@ -1022,6 +1022,7 @@ export async function processDocumentExcel(file: File, options: any): Promise<Do
             const extractionOptions: ExtractionOptions = {
                 password: options?.password,
                 enhanceForOcr: true,
+                allowAIFallback: options?.allowAIFallback === true,
             };
 
             const extractionResult = await extractDocument(workingFile, extractionOptions);
@@ -1096,6 +1097,7 @@ export async function processDocumentExcel(file: File, options: any): Promise<Do
             }
 
         } catch (e) {
+            if (/cloud AI/i.test((e as Error)?.message || '')) throw e;
             console.log('Universal extraction pipeline failed, falling back to generic:', e);
         }
     }

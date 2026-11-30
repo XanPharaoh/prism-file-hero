@@ -68,6 +68,11 @@ function tryParseNumberLocale(raw: string, format: { decimal: string, grouping: 
   return neg ? -n : n;
 }
 
+function safeCell(value: unknown): unknown {
+  if (typeof value === 'string' && /^[=+\-@]/.test(value)) return `'${value}`;
+  return value;
+}
+
 export async function getExcelBlob(rows: any[], metadata?: any): Promise<Blob> {
   if (metadata?.ledgerHealth?.isValid === false && metadata?.exportMode !== 'draft') {
     throw new LedgerExportRefusedError(metadata.ledgerHealth);
@@ -111,7 +116,7 @@ export async function getExcelBlob(rows: any[], metadata?: any): Promise<Blob> {
       if (key.toLowerCase().includes('date') ||
         /description|narrative|particular|details|reference|ref|memo/i.test(key) ||
         /^\d{2}[\s-\/]\d{2}[\s-\/]\d{4}/.test(str)) {
-        clean[key] = str;
+        clean[key] = safeCell(str);
         continue;
       }
 
@@ -120,7 +125,7 @@ export async function getExcelBlob(rows: any[], metadata?: any): Promise<Blob> {
       if (parsed !== null) {
         clean[key] = parsed;
       } else {
-        clean[key] = str;
+        clean[key] = safeCell(str);
       }
     }
     return clean;
@@ -131,7 +136,7 @@ export async function getExcelBlob(rows: any[], metadata?: any): Promise<Blob> {
     || (metadata?.validationPassed === false);
 
   const ws = wb.addWorksheet('Transactions');
-  ws.columns = headers.map(h => ({ header: h, key: h, width: Math.max(h.length, 15) }));
+  ws.columns = headers.map(h => ({ header: safeCell(h) as string, key: h, width: Math.max(h.length, 15) }));
   if (isDraft) {
     // Visible, unavoidable marker: an unverified draft must never be mistaken for
     // filing-grade output. Acknowledging a warning does not change validation.
@@ -149,7 +154,7 @@ export async function getExcelBlob(rows: any[], metadata?: any): Promise<Blob> {
       { header: 'Type', key: 'Type', width: 16 },
       { header: 'Text', key: 'Text', width: 80 },
     ];
-    metadata.rawLines.forEach((l: any) => rawWs.addRow({ Page: l.page, Type: l.kind, Text: l.text }));
+    metadata.rawLines.forEach((l: any) => rawWs.addRow({ Page: l.page, Type: safeCell(l.kind), Text: safeCell(l.text) }));
   }
 
   // Summary sheet with extraction metadata
@@ -193,8 +198,8 @@ export async function getExcelBlob(rows: any[], metadata?: any): Promise<Blob> {
 
     const summaryWs = wb.addWorksheet('Summary');
     const keys = Object.keys(summary);
-    summaryWs.columns = keys.map(k => ({ header: k, key: k, width: Math.max(k.length, String(summary[k]).length) + 5 }));
-    summaryWs.addRow(summary);
+    summaryWs.columns = keys.map(k => ({ header: safeCell(k) as string, key: k, width: Math.max(k.length, String(summary[k]).length) + 5 }));
+    summaryWs.addRow(Object.fromEntries(keys.map(k => [k, safeCell(summary[k])])));
   }
 
   return await toBlob(wb);

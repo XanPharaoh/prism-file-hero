@@ -5,6 +5,10 @@
  * shape the sandbox accepts for v2-signed deliveries (webhook_event object, no auth_version).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import FIXTURE from './fixtures/paypal-subscription-created.v2.json';
 import CAPTURE from './fixtures/paypal-payment-sale-completed.json';
 import REFUND from './fixtures/paypal-payment-sale-refunded.json';
@@ -20,6 +24,22 @@ const head = (certUrl: string) => new Headers({
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe('PayPal environment binding', () => {
+  it('refuses sandbox credentials in production before any network call', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(accessToken({ ...ENV, ENVIRONMENT: 'production' })).rejects.toBeInstanceOf(BillingNotConfigured);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses live credentials in staging before any network call', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(accessToken({ ...ENV, PAYPAL_ENV: 'live', ENVIRONMENT: 'staging' })).rejects.toBeInstanceOf(BillingNotConfigured);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
 
 describe('PayPal webhook verification', () => {
   it('rejects without credentials (no network)', async () => {
@@ -157,6 +177,183 @@ describe('real delivered payloads (sanitized fixtures)', () => {
  * snapshot that names it. Exact equality used to drop those renewals, leaving a paying customer on
  * free ceilings until a reconcile pass happened to run.
  */
+describe('live catalog request contract', () => {
+  const requiredEventNames = [
+    'BILLING.SUBSCRIPTION.ACTIVATED', 'BILLING.SUBSCRIPTION.CANCELLED', 'BILLING.SUBSCRIPTION.UPDATED',
+    'BILLING.SUBSCRIPTION.SUSPENDED', 'BILLING.SUBSCRIPTION.EXPIRED', 'BILLING.SUBSCRIPTION.PAYMENT.FAILED',
+    'PAYMENT.SALE.COMPLETED', 'PAYMENT.SALE.REFUNDED', 'PAYMENT.SALE.REVERSED',
+  ];
+
+  function runCatalog(options: { paginatedProducts?: boolean; paginatedPlans?: boolean; existingWebhookMissingEvents?: boolean } = {}) {
+    const script = readFileSync(resolve(process.cwd(), 'scripts/paypal-live-catalog.sh'), 'utf8');
+    const embedded = script.match(/node <<'JS'\n([\s\S]*?)\nJS\n/);
+    if (!embedded) throw new Error('catalog script must contain its Node program');
+    const dir = mkdtempSync(join(tmpdir(), 'prism-paypal-catalog-'));
+    const capturePath = join(dir, 'calls.json');
+    const confPath = join(dir, 'paypal.env');
+    try {
+      writeFileSync(join(dir, 'catalog.mjs'), embedded[1]);
+      writeFileSync(join(dir, 'runner.mjs'), `
+import fs from 'node:fs';
+const calls = [];
+const scenario = ${JSON.stringify(options)};
+let productN = 0, planN = 0;
+const fillerProducts = scenario.paginatedProducts
+  ? Array.from({ length: 20 }, (_, i) => ({ id: 'PROD-FILLER' + String(i).padStart(14, '0'), name: 'Filler ' + i }))
+  : [];
+const fillerPlans = scenario.paginatedPlans
+  ? Array.from({ length: 20 }, (_, i) => ({ id: 'P-FILLER' + String(i).padStart(14, '0'), name: 'Filler ' + i, status: 'ACTIVE' }))
+  : [];
+const requiredEventNames = [
+  'BILLING.SUBSCRIPTION.ACTIVATED', 'BILLING.SUBSCRIPTION.CANCELLED', 'BILLING.SUBSCRIPTION.UPDATED',
+  'BILLING.SUBSCRIPTION.SUSPENDED', 'BILLING.SUBSCRIPTION.EXPIRED', 'BILLING.SUBSCRIPTION.PAYMENT.FAILED',
+  'PAYMENT.SALE.COMPLETED', 'PAYMENT.SALE.REFUNDED', 'PAYMENT.SALE.REVERSED',
+];
+let existingHook = scenario.existingWebhookMissingEvents
+  ? { id: 'WH-EXISTING0000000001', url: 'https://worker.example/api/paypal/webhook', event_types: [{ name: 'PAYMENT.SALE.COMPLETED' }] }
+  : null;
+globalThis.fetch = async (url, init = {}) => {
+  const method = init.method || 'GET';
+  const parsed = new URL(url);
+  const path = parsed.pathname;
+  const body = init.body ? JSON.parse(init.body) : undefined;
+  calls.push({ method, path, url, body });
+  const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
+  if (method === 'GET' && path === '/v1/catalogs/products') {
+    const page = Number(parsed.searchParams.get('page') || 1);
+    if (page === 1) return json({ products: fillerProducts });
+    return json({ products: [
+      { id: 'PROD-EXISTINGPRO000001', name: 'Prism File Hero Professional' },
+      { id: 'PROD-EXISTINGBUS000001', name: 'Prism File Hero Business' },
+    ] });
+  }
+  if (method === 'POST' && path === '/v1/catalogs/products') return json({ id: 'PROD-TEST' + String(++productN).padStart(17, '0') });
+  if (method === 'GET' && path === '/v1/billing/plans') {
+    const page = Number(parsed.searchParams.get('page') || 1);
+    if (page === 1) return json({ plans: fillerPlans });
+    return json({ plans: [
+      { id: 'P-EXISTINGPROMONTH0001', name: 'Professional Monthly', status: 'ACTIVE' },
+      { id: 'P-EXISTINGPROYEAR00001', name: 'Professional Annual', status: 'ACTIVE' },
+      { id: 'P-EXISTINGBUSMONTH001', name: 'Business Monthly', status: 'ACTIVE' },
+      { id: 'P-EXISTINGBUSYEAR0001', name: 'Business Annual', status: 'ACTIVE' },
+    ] });
+  }
+  if (method === 'POST' && path === '/v1/billing/plans') return json({ id: 'P-TEST' + String(++planN).padStart(13, '0'), status: 'INACTIVE' });
+  if (method === 'POST' && path.startsWith('/v1/billing/plans/P-TEST')) return json({ status: 'ACTIVE' });
+  if (method === 'GET' && path.startsWith('/v1/billing/plans/P-TEST')) return json({ status: 'ACTIVE' });
+  if (method === 'GET' && path.startsWith('/v1/billing/plans/P-EXISTING')) return json({ status: 'ACTIVE' });
+  if (method === 'GET' && path === '/v1/notifications/webhooks') return json({ webhooks: existingHook ? [existingHook] : [] });
+  if (method === 'POST' && path === '/v1/notifications/webhooks') return json({ id: 'WH-TEST00000000000000' });
+  if (method === 'PATCH' && path.startsWith('/v1/notifications/webhooks/WH-EXISTING')) {
+    existingHook = { ...existingHook, event_types: body[0].value };
+    return new Response(null, { status: 204 });
+  }
+  throw new Error('unexpected PayPal request: ' + method + ' ' + path);
+};
+Object.assign(process.env, {
+  PP_ACCESS: 'test-token', API: 'https://api-m.paypal.com',
+  WEBHOOK_URL: 'https://worker.example/api/paypal/webhook', CONF: process.argv[2],
+  CAPTURE_PATH: process.argv[3], CURRENCY: 'USD',
+  PRO_MONTHLY: '10.00', PRO_ANNUAL: '95.88',
+  BUSINESS_MONTHLY: '20.00', BUSINESS_ANNUAL: '227.88',
+});
+try { await import('./catalog.mjs'); }
+catch (error) { console.error(error); process.exitCode = 1; }
+finally { fs.writeFileSync(process.env.CAPTURE_PATH, JSON.stringify(calls)); }
+`);
+      const result = spawnSync(process.execPath, [join(dir, 'runner.mjs'), confPath, capturePath], { encoding: 'utf8' });
+      const calls = existsSync(capturePath) ? JSON.parse(readFileSync(capturePath, 'utf8')) : [];
+      const conf = existsSync(confPath) ? readFileSync(confPath, 'utf8') : '';
+      return { result, calls, conf };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('runs the embedded catalog program and records identifiers without shell-only globals', () => {
+    const { result, conf } = runCatalog();
+    expect(result.status, result.stderr).toBe(0);
+    expect(conf).toContain('PAYPAL_PLAN_PRO_MONTHLY=P-TEST');
+    expect(conf).toContain('PAYPAL_WEBHOOK_ID=WH-TEST');
+    expect(conf).not.toContain('test-token');
+  });
+
+  it('keeps catalog list requests within PayPal\'s pagination maximum', () => {
+    const { calls } = runCatalog();
+    const lists = calls.filter((call) => call.method === 'GET' &&
+      (call.path === '/v1/catalogs/products' || call.path === '/v1/billing/plans'));
+    expect(lists.length).toBeGreaterThan(0);
+    for (const list of lists) {
+      const pageSize = Number(new URL(list.url).searchParams.get('page_size'));
+      expect(pageSize).toBeGreaterThanOrEqual(1);
+      expect(pageSize).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it('finds existing products and plans beyond the first PayPal page instead of duplicating them', () => {
+    const { result, calls, conf } = runCatalog({ paginatedProducts: true, paginatedPlans: true });
+    expect(result.status, result.stderr).toBe(0);
+    expect(calls.filter((call) => call.method === 'POST' && call.path === '/v1/catalogs/products')).toHaveLength(0);
+    expect(calls.filter((call) => call.method === 'POST' && call.path === '/v1/billing/plans')).toHaveLength(0);
+    expect(calls.some((call) => call.method === 'GET' && call.path === '/v1/catalogs/products' &&
+      new URL(call.url).searchParams.get('page') === '2')).toBe(true);
+    expect(calls.some((call) => call.method === 'GET' && call.path === '/v1/billing/plans' &&
+      new URL(call.url).searchParams.get('page') === '2')).toBe(true);
+    expect(conf).toContain('PAYPAL_PLAN_PRO_MONTHLY=P-EXISTINGPROMONTH0001');
+    expect(conf).toContain('PAYPAL_PLAN_BUSINESS_ANNUAL=P-EXISTINGBUSYEAR0001');
+  });
+
+  it('repairs an existing webhook that is missing refund or reversal events', () => {
+    const { result, calls } = runCatalog({ existingWebhookMissingEvents: true });
+    expect(result.status, result.stderr).toBe(0);
+    const patch = calls.find((call) => call.method === 'PATCH' &&
+      call.path === '/v1/notifications/webhooks/WH-EXISTING0000000001');
+    expect(patch?.body).toEqual([{
+      op: 'replace',
+      path: '/event_types',
+      value: requiredEventNames.map((name) => ({ name })),
+    }]);
+  });
+
+  it('emits product and recurring-plan requests that satisfy PayPal\'s documented schemas', () => {
+    const { calls } = runCatalog();
+    const products = calls.filter((call) => call.method === 'POST' && call.path === '/v1/catalogs/products');
+    const plans = calls.filter((call) => call.method === 'POST' && call.path === '/v1/billing/plans');
+    expect(products).toHaveLength(2);
+    expect(plans).toHaveLength(4);
+    for (const product of products) {
+      expect(product.body.type).toBe('SERVICE');
+      expect(product.body.category).toBe('SOFTWARE');
+    }
+    for (const plan of plans) {
+      expect(plan.body.product_id).toMatch(/^PROD-[A-Z0-9]+$/);
+      expect(plan.body.status).toBe('INACTIVE');
+      expect(plan.body).not.toHaveProperty('billing_iterations');
+      expect(plan.body.billing_cycles).toHaveLength(1);
+      expect(plan.body.billing_cycles[0]).toMatchObject({
+        tenure_type: 'REGULAR', sequence: 1, total_cycles: 0,
+      });
+      expect(plan.body.billing_cycles[0]).not.toHaveProperty('tenure');
+      expect(plan.body.taxes === undefined || typeof plan.body.taxes.percentage === 'string').toBe(true);
+    }
+    const activations = calls.filter((call) => call.method === 'POST' && call.path.startsWith('/v1/billing/plans/P-TEST'));
+    expect(activations).toHaveLength(4);
+    for (const activation of activations) expect(activation.body).toBeUndefined();
+    const webhook = calls.find((call) => call.method === 'POST' && call.path === '/v1/notifications/webhooks');
+    expect(webhook?.body.event_types).toEqual([
+      { name: 'BILLING.SUBSCRIPTION.ACTIVATED' },
+      { name: 'BILLING.SUBSCRIPTION.CANCELLED' },
+      { name: 'BILLING.SUBSCRIPTION.UPDATED' },
+      { name: 'BILLING.SUBSCRIPTION.SUSPENDED' },
+      { name: 'BILLING.SUBSCRIPTION.EXPIRED' },
+      { name: 'BILLING.SUBSCRIPTION.PAYMENT.FAILED' },
+      { name: 'PAYMENT.SALE.COMPLETED' },
+      { name: 'PAYMENT.SALE.REFUNDED' },
+      { name: 'PAYMENT.SALE.REVERSED' },
+    ]);
+  });
+});
+
 describe('renewal coverage tolerates PayPal clock drift', () => {
   const SALE_TIME = String(FIXTURES.completed.resource.create_time); // 2026-10-12T13:23:06Z
   const NEXT = '2026-11-11T13:23:06Z';

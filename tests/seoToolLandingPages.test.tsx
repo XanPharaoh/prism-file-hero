@@ -157,7 +157,7 @@ describe('ToolLandingView SEO and Live Runner', () => {
       { path: '/split-pdf', defaultTool: 'split', expectedH1: /split/i },
       { path: '/compress-pdf', defaultTool: 'compress', expectedH1: /compress/i },
       { path: '/pdf-to-word', defaultTool: 'pdf-to-word', expectedH1: /word/i },
-      { path: '/pdf-to-excel', defaultTool: 'pdf-to-excel', expectedH1: /excel/i },
+      { path: '/pdf-to-excel', defaultTool: 'pdf-to-excel', expectedH1: /bank statement extraction/i },
       { path: '/bank-statement-to-excel', defaultTool: 'pdf-to-excel', isBankStatement: true, expectedH1: /bank statement/i },
       { path: '/jpg-to-pdf', defaultTool: 'jpg-to-pdf', expectedH1: /jpg/i },
       { path: '/pdf-to-jpg', defaultTool: 'pdf-to-jpg', expectedH1: /jpg/i },

@@ -50,8 +50,11 @@ process.on('SIGINT', () => { stop(); process.exit(130); });
 // The check launches headless, so the chromium headless shell is sufficient — and on CI it is the
 // only thing installed, because the full Chrome-for-Testing asset redirects to a host the GitHub
 // runners could not resolve (playwright.download.prss.microsoft.com ENOTFOUND, twice).
-const browser = await chromium.launch(process.env.PRISM_CHROMIUM_CHANNEL ? { channel: process.env.PRISM_CHROMIUM_CHANNEL } : {});
-console.log(`browser: ${browser.version()} (channel: ${process.env.PRISM_CHROMIUM_CHANNEL ?? 'playwright-managed chromium'})\n`);
+const launchOptions = process.env.PRISM_CHROMIUM_EXECUTABLE
+  ? { executablePath: process.env.PRISM_CHROMIUM_EXECUTABLE }
+  : process.env.PRISM_CHROMIUM_CHANNEL ? { channel: process.env.PRISM_CHROMIUM_CHANNEL } : {};
+const browser = await chromium.launch(launchOptions);
+console.log(`browser: ${browser.version()} (${process.env.PRISM_CHROMIUM_EXECUTABLE ?? process.env.PRISM_CHROMIUM_CHANNEL ?? 'playwright-managed chromium'})\n`);
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
 const page = await ctx.newPage();
 const netFail = [];
@@ -63,6 +66,12 @@ await page.route(PROD_WORKER_RE, async (route) => {
 });
 page.on('response', (r) => { if (r.status() >= 400 && /\.(js|css|mjs|png|svg|webmanifest|pdf)$/.test(r.url())) netFail.push(`${r.status()} ${r.url().split('/').slice(-2).join('/')}`); });
 page.on('pageerror', (e) => netFail.push('pageerror ' + String(e).slice(0, 120)));
+const cspErrors = [];
+page.on('console', (message) => {
+  if (message.type() === 'error' && /content security policy|refused to (execute|load|connect)/i.test(message.text())) {
+    cspErrors.push(message.text().slice(0, 240));
+  }
+});
 
 const doc = async (path) => {
   await page.goto(`${PAGES}${path}`, { waitUntil: 'load', timeout: 40000 });
@@ -85,7 +94,26 @@ const app = await doc('/app/');
 ok('/app serves the built React document', app.isApp, '');
 ok('/app actually mounts (not an empty shell)', app.mounted, `children=${app.mounted}`);
 
-// 3. deep links + refresh
+// 2b. Browser hardening is served by the artifact, not merely present in source.
+const REQUIRED_HEADERS = [
+  'content-security-policy',
+  'strict-transport-security',
+  'x-frame-options',
+  'x-content-type-options',
+  'referrer-policy',
+  'permissions-policy',
+];
+for (const path of ['/', '/app/', '/assets/site.js']) {
+  const response = await fetch(`${PAGES}${path}`);
+  const missing = REQUIRED_HEADERS.filter((name) => !response.headers.has(name));
+  const cors = response.headers.get('access-control-allow-origin');
+  const csp = response.headers.get('content-security-policy') || '';
+  ok(`${path} carries the browser security headers`, missing.length === 0, `missing=${missing.join(',')}`);
+  ok(`${path} does not allow wildcard CORS`, cors !== '*', `cors=${cors}`);
+  ok(`${path} has a restrictive CSP connect policy`, /connect-src/.test(csp) && !/connect-src[^;]*https:\s*(?:;|$)/.test(csp), csp.slice(0, 160));
+  ok(`${path} permits the Cloudflare Insights beacon`, /script-src[^;]*https:\/\/static\.cloudflareinsights\.com/.test(csp), csp.slice(0, 180));
+  await response.body?.cancel?.();
+}
 for (const path of ['/app/merge-pdf', '/app/ocr-pdf', '/app/bank-statement-to-excel']) {
   const d = await doc(path);
   ok(`deep link ${path} serves the app document`, d.isApp, '');
@@ -133,6 +161,11 @@ for (const [asset, kind] of [['/app/ocr/tesseract-worker.min.js', 'javascript'],
 const routerSrc = existsSync('deploy/_worker.js') ? readFileSync('deploy/_worker.js', 'utf8') : '';
 ok('artifact carries its own router at deploy/_worker.js', routerSrc.includes('/app/index.html') && routerSrc.includes('ASSETS'), '');
 ok('no stray functions/ directory that CI could fail to detect', !existsSync('deploy/functions'), '');
+const webConfig = existsSync('wrangler.web.toml') ? readFileSync('wrangler.web.toml', 'utf8') : '';
+ok('site Worker config serves assets through the security router', /run_worker_first\s*=\s*true/.test(webConfig) && /binding\s*=\s*"ASSETS"/.test(webConfig), '');
+ok('site Worker owns both production custom domains', /pattern\s*=\s*"prismfilehero\.com"/.test(webConfig) && /pattern\s*=\s*"www\.prismfilehero\.com"/.test(webConfig), '');
+const assetsIgnore = existsSync('deploy/.assetsignore') ? readFileSync('deploy/.assetsignore', 'utf8') : '';
+ok('Worker asset upload excludes Pages-only routing files', /^_worker\.js$/m.test(assetsIgnore) && /^_headers$/m.test(assetsIgnore) && /^_redirects$/m.test(assetsIgnore), '');
 
 // 8. Synthetic authentication cannot be present in what gets published
 const SYNTHETIC_MARKERS = ['127.0.0.1:8799', 'localhost:8799', '127.0.0.1:8787', '127.0.0.1:8788', 'localhost:8787', 'localhost:8788', '127.0.0.1:5173', '127.0.0.1:5174', 'localtest', '/mint?sub='];
@@ -201,6 +234,7 @@ if (process.env.PRISM_ARTIFACT_ENV === 'staging') {
 
 // 9. no broken static resources anywhere in the run
 ok('no 4xx/5xx asset or script responses during the whole run', netFail.length === 0, netFail.slice(0, 5).join(' | '));
+ok('no browser CSP violations during the whole run', cspErrors.length === 0, cspErrors.slice(0, 3).join(' | '));
 
 await browser.close();
 console.log(`\nNOTE  the browser's Worker origin was re-pointed to ${LOCAL_WORKER}; entitlement answers came from the real local Worker + local DB.`);

@@ -127,6 +127,7 @@ function corsHeaders(origin: string | null, origins: ReadonlySet<string>, suffix
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin',
   };
   if (isAllowed) headers['Access-Control-Allow-Origin'] = origin!;
   return { cors: headers, isAllowed };
@@ -237,6 +238,8 @@ async function verifyJWT(token: string, env: Env): Promise<{ sub: string } | nul
 }
 
 async function allowCounter(env: Env, key: string, limit: number, ttlSeconds: number): Promise<boolean> {
+  // localtest intentionally has no KV binding; deployed environments always bind it.
+  if (!env.KV) return true;
   // KV is eventually consistent: this is a conservative edge throttle, not a distributed lock.
   const existing = await env.KV.get(key, 'json') as { count?: number } | null;
   const count = (existing?.count ?? 0) + 1;
@@ -295,7 +298,15 @@ async function proxyInternalAiRequest(env: Env, toolId: string, messages: Nvidia
     for (const provider of providers) {
       const result = await callAiProviderResult(provider, toolId, messages);
       if (result.ok) {
-        return new Response(result.body, { status: 200, headers: { ...(cors as Record<string, string>), 'Content-Type': 'application/json' } });
+        try {
+          const providerData: unknown = JSON.parse(result.body);
+          if (!hasNonEmptyAiProviderPayload(providerData)) throw new Error('Provider returned empty AI output');
+          return new Response(result.body, { status: 200, headers: { ...(cors as Record<string, string>), 'Content-Type': 'application/json' } });
+        } catch (parseError) {
+          console.error(`[AI PROVIDER FAIL] ${provider.name.toUpperCase()} returned an invalid 200:`, String((parseError as Error)?.message).slice(0, 300));
+          failure = mapProviderError(502);
+          continue;
+        }
       }
       failure = mapProviderError(result.status);
       if (!shouldTryNextProvider(result.status)) break;
@@ -531,6 +542,21 @@ function mapProviderError(status: number): { error: string; status: number } {
   return { error: 'AI processing failed. Please try again later.', status: 502 };
 }
 
+/** A paid 200 is useful only when the client receives non-empty model output. */
+function hasNonEmptyAiProviderPayload(payload: unknown): boolean {
+  const isNonEmptyString = (value: unknown): value is string =>
+    typeof value === 'string' && value.trim().length > 0;
+  if (isNonEmptyString(payload)) return true;
+  if (!payload || typeof payload !== 'object') return false;
+
+  const response = payload as {
+    choices?: Array<{ message?: { content?: unknown } }>;
+    data?: unknown;
+  };
+  const content = Array.isArray(response.choices) ? response.choices[0]?.message?.content : undefined;
+  return isNonEmptyString(content) || isNonEmptyString(response.data);
+}
+
 export async function callAiProvider(provider: ProviderConfig, toolId: string, messages: NvidiaMessage[]) {
   const payload = buildOpenAiCompatPayload(toolId, provider.model, messages);
   try {
@@ -652,11 +678,35 @@ function countImagePages(messages: Array<{ content: string | unknown[] }>): numb
   return imageCount || 1;
 }
 
-async function readBoundedJson(request: Request, maxBytes: number): Promise<unknown | null> {
+async function readBoundedText(request: Request, maxBytes: number): Promise<string | null> {
   const contentLength = Number(request.headers.get('Content-Length') ?? 0);
   if (contentLength > maxBytes) return null;
-  const body = await request.text();
-  if (new TextEncoder().encode(body).byteLength > maxBytes) return null;
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+async function readBoundedJson(request: Request, maxBytes: number): Promise<unknown | null> {
+  const body = await readBoundedText(request, maxBytes);
+  if (body === null) return null;
   try { return JSON.parse(body); } catch { return null; }
 }
 
@@ -701,6 +751,16 @@ export default {
         return Response.json({ status: 'ok' }, { headers: cors });
       }
 
+      // Health is public and cheap; every other API route gets a conservative edge throttle.
+      if (url.pathname.startsWith('/api/') && url.pathname !== '/api/health') {
+        const ipAddress = getClientIp(request);
+        const isWebhook = url.pathname === '/api/paypal/webhook';
+        const limit = isWebhook ? 600 : 180;
+        if (!(await allowCounter(env, `api-rate:${await sha256Base64Url(ipAddress)}`, limit, 60))) {
+          return Response.json({ error: 'Too many requests' }, { status: 429, headers: cors });
+        }
+      }
+
       // --- POST /api/paypal/webhook (public; authenticated by PayPal signature verification) ---
       // PayPal sends no Origin so it passes the CORS gate. The RAW body + the PayPal transmission
       // headers are verified via /v1/notifications/verify-webhook-signature (cert-based; NOT Paddle
@@ -711,7 +771,8 @@ export default {
       // an assumed webhook field and never an invented date. If neither resolves, the event is still
       // recorded (apply returns 'unlinked') and NOTHING is granted; /reconcile recovers it later.
       if (url.pathname === '/api/paypal/webhook' && request.method === 'POST') {
-        const raw = await request.text();
+        const raw = await readBoundedText(request, 256 * 1024);
+        if (raw === null) return Response.json({ error: 'payload too large' }, { status: 413, headers: cors });
         console.log('[paypal-webhook] received', raw.length, 'bytes; header names:', [...request.headers.keys()].filter((k) => k.startsWith('paypal-')).join(','));
         const verified = await verifyWebhook(env, request.headers, raw);
         if (!verified) return Response.json({ error: 'invalid signature' }, { status: 401 });
@@ -723,7 +784,7 @@ export default {
 
         // Capture the GENUINE payload (sanitized of anything secret) so the parser can be validated
         // against real shapes and a fixture saved. PayPal event payloads contain no secrets.
-        console.log('[paypal-webhook] verified', evt.event_type, JSON.stringify(evt.resource ?? {}).slice(0, 800));
+        console.log('[paypal-webhook] verified', evt.event_type, 'resource id:', String(evt.resource?.id ?? ''));
 
         try {
           const et = String(evt.event_type);
@@ -834,11 +895,17 @@ export default {
           const current = await getSubscription(env, subId);
           const state = String((current.json as any)?.status ?? '');
           if (current.status >= 400) return Response.json({ error: 'could not read subscription state', detail: (current.json as any)?.message }, { status: 502, headers: cors });
-          if (state === 'APPROVAL_PENDING' || state === 'SUSPENDED') {
-            return Response.json({ error: 'nothing to cancel', status: state, detail: 'This subscription was never activated. It grants nothing and expires on its own.' }, { status: 409, headers: cors });
+          if (state === 'CANCELLED') {
+            return Response.json({ status: 'canceled' }, { headers: cors });
+          }
+          if (state === 'APPROVAL_PENDING') {
+            return Response.json({ error: 'nothing to cancel', status: state, detail: 'This subscription is still awaiting buyer approval and grants nothing.' }, { status: 409, headers: cors });
+          }
+          if (state === 'SUSPENDED') {
+            return Response.json({ error: 'subscription suspended', status: state, detail: 'A suspended subscription must be reactivated or resolved through PayPal before cancellation.' }, { status: 409, headers: cors });
           }
           const c = await cancelSubscription(env, subId);
-          if (c.status >= 400 && c.status !== 422) return Response.json({ error: 'cancel failed', detail: c.json?.message }, { status: 502, headers: cors });
+          if (c.status >= 400) return Response.json({ error: 'cancel failed', detail: c.json?.message }, { status: 502, headers: cors });
           await pgRpc(env, 'apply_paypal_event', { p_event_id: `manual-cancel-${subId}`, p_event_type: 'BILLING.SUBSCRIPTION.CANCELLED', p_resource: { id: subId, status: 'CANCELLED' } });
           return Response.json({ status: 'canceled' }, { headers: cors });
         } catch (err: any) {
@@ -860,9 +927,11 @@ export default {
           const out: { subscriptionId: string; status: string; applied: string; repaired: number; coveragePending: number }[] = [];
           for (const r of rows ?? []) {
             const g = await getSubscription(env, r.subscription_id);
+            if (g.status >= 400) return Response.json({ error: 'could not read subscription state', detail: g.json?.message }, { status: 502, headers: cors });
             const status = g.json?.status ?? r.status;
             const planId = g.json?.plan_id ?? null;
-            const applied = await pgRpc(env, 'apply_paypal_event', { p_event_id: `reconcile-${r.subscription_id}-${status}`, p_event_type: status === 'ACTIVE' ? 'BILLING.SUBSCRIPTION.ACTIVATED' : 'BILLING.SUBSCRIPTION.UPDATED', p_resource: { id: r.subscription_id, status, plan_id: planId } });
+            const statusTime = g.json?.status_update_time ?? g.json?.update_time ?? new Date().toISOString();
+            const applied = await pgRpc(env, 'apply_paypal_event', { p_event_id: `reconcile-${r.subscription_id}-${status}-${statusTime}`, p_event_type: status === 'ACTIVE' ? 'BILLING.SUBSCRIPTION.ACTIVATED' : 'BILLING.SUBSCRIPTION.UPDATED', p_resource: { id: r.subscription_id, status, plan_id: planId, update_time: statusTime } });
             // Repair captured payments that arrived without a paid-through date. Coverage is bound only
             // to the payment PayPal identifies as its latest; anything else stays pending rather than
             // borrowing a period that belongs to another sale.
@@ -1030,17 +1099,19 @@ export default {
             const result = await callAiProviderResult(provider, toolId, messages);
             if (result.ok) {
               try {
-                providerData = JSON.parse(result.body);
+                const parsed: unknown = JSON.parse(result.body);
+                if (!hasNonEmptyAiProviderPayload(parsed)) throw new Error('Provider returned empty AI output');
+                providerData = parsed;
                 break;
               } catch (parseError) {
-                // A 200 whose body is not the JSON we were promised is one provider having failed, not
-                // the whole request having failed, so it gets treated like any other retryable status.
-                console.error(`[AI PROVIDER FAIL] ${provider.name.toUpperCase()} returned an unparseable 200:`, String((parseError as Error)?.message).slice(0, 300));
+                // Malformed JSON or empty output is one provider having failed, not the whole request
+                // having failed, so it gets treated like any other retryable status.
+                console.error(`[AI PROVIDER FAIL] ${provider.name.toUpperCase()} returned an invalid 200:`, String((parseError as Error)?.message).slice(0, 300));
                 finalError = mapProviderError(502);
                 continue;
               }
             }
-            console.error(`[AI PROVIDER FAIL] ${provider.name.toUpperCase()} returned ${result.status}:`, result.body.substring(0, 500));
+            console.error(`[AI PROVIDER FAIL] ${provider.name.toUpperCase()} returned ${result.status}`);
             finalError = mapProviderError(result.status);
             if (!shouldTryNextProvider(result.status)) break;
           }

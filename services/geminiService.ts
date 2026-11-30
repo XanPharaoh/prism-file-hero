@@ -7,6 +7,7 @@ import {
   makeCoverage,
   parseTablePayload,
   parseRedactPayload,
+  remapRedactRegions,
   parseTextPayload,
   extractJson,
   type PageRef,
@@ -118,8 +119,15 @@ export async function processWithAI(
   const succeeded: any[] = [];
   const failedPages: PageRef[] = [];
   settled.forEach((res, i) => {
-    if (res.status === 'fulfilled') succeeded.push(res.value);
-    else failedPages.push(...tracked[i].pages);
+    if (res.status === 'fulfilled') {
+      if (toolId === 'redact') {
+        const pages = tracked[i].pages.map((p) => p.page);
+        const regions = Array.isArray(res.value?.regions) ? res.value.regions : [];
+        succeeded.push({ ...res.value, regions: remapRedactRegions(regions, pages) });
+      } else {
+        succeeded.push(res.value);
+      }
+    } else failedPages.push(...tracked[i].pages);
   });
 
   if (succeeded.length === 0) {
@@ -161,6 +169,8 @@ async function callGroqAPI(
       promptText = `Generate a document summary. ${length} ${focus}`.trim();
     } else if (toolId === 'compare') {
       promptText = 'Two versions of the SAME document are attached (document A then document B, same page). List every change, addition and deletion between them.';
+    } else if (toolId === 'redact') {
+      promptText = `The attached images are document pages ${images.map((img) => img.pageNumber).join(', ')} in that order. Return each region with its global document page number.`;
     }
     content.push({ type: 'text', text: promptText });
 
@@ -179,7 +189,7 @@ async function callGroqAPI(
 
     if (!response.ok) {
       const errData = await response.json().catch(() => ({}));
-      console.error('[Gemini/AI] Worker returned error:', errData);
+      console.error('[Gemini/AI] Worker returned status:', response.status);
 
       if (response.status === 502) {
         throw new Error(

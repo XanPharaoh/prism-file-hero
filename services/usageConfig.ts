@@ -65,7 +65,7 @@ export const TOOL_COSTS: Record<string, ToolCost> = {
   'portfolio-statements': { aiPagesPerPage: 0, aiPagesFlat: 0, operationCost: 1, category: 'free', processing: 'local', featureType: 'local', displayName: 'Portfolio Statements' },
   // Local extraction is attempted first, but scan/compression recovery sends pages
   // to the AI worker. Keep its entitlement aligned with that reachable AI path.
-  'pdf-to-excel':  { aiPagesPerPage: 1, aiPagesFlat: 0, operationCost: 0, category: 'ai', processing: 'hybrid', featureType: 'ai', displayName: 'PDF to Excel' },
+  'pdf-to-excel':  { aiPagesPerPage: 1, aiPagesFlat: 0, operationCost: 0, category: 'ai', processing: 'hybrid', featureType: 'ai', displayName: 'Bank Statement Extraction' },
   'ocr':           { aiPagesPerPage: 1, aiPagesFlat: 0, operationCost: 0, category: 'ai', processing: 'hybrid', featureType: 'ai', displayName: 'OCR to Searchable PDF' },
   'ocr-to-md':     { aiPagesPerPage: 1, aiPagesFlat: 0, operationCost: 0, category: 'ai', processing: 'cloud', featureType: 'ai', displayName: 'OCR to Markdown' },
   'pdf-to-word':   { aiPagesPerPage: 1, aiPagesFlat: 0, operationCost: 0, category: 'ai', processing: 'cloud', featureType: 'ai', displayName: 'PDF to Word' },

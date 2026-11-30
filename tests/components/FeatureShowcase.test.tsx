@@ -38,8 +38,8 @@ describe('PricingPreview', () => {
     expect(screen.getByText('Simple, Fair Pricing')).toBeDefined();
     expect(screen.getByText('Free Tier')).toBeDefined();
     expect(screen.getByText('Professional')).toBeDefined();
-    expect(screen.getByText('R 0')).toBeDefined();
-    expect(screen.getByText('R 239')).toBeDefined();
+    expect(screen.getByText('$ 0')).toBeDefined();
+    expect(screen.getByText('$ 7.99')).toBeDefined();
     expect(screen.getByText(/3 free tasks per day/i)).toBeDefined();
     expect(screen.getByText(/Unlimited bank statement conversions/i)).toBeDefined();
   });

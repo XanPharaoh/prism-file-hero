@@ -1,7 +1,6 @@
 import { PDFDocument } from 'pdf-lib';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { pdfjsLib } from '../pdfjsClient';
-import { EncryptedDocumentError, isEncryptedLoadFailure } from '../../shared/pdf/loadGuard';
 
 /**
  * Document intake — the one way a PDF enters this product.
@@ -64,20 +63,80 @@ export class UnreadableDocumentError extends Error {
   }
 }
 
-/** `/Encrypt` in the file's dictionary. The token is ASCII and appears in the trailer dictionary. */
+export class EncryptedDocumentError extends Error {
+  constructor(operation = 'This tool') {
+    super(
+      `${operation} cannot rebuild a password-protected PDF: its pages can be displayed, OCR'd and ` +
+      'redacted, but their content cannot be copied or re-saved without the password. If you have ' +
+      'the password, run Unlock PDF with it first.'
+    );
+    this.name = 'EncryptedDocumentError';
+  }
+}
+
+/** pdf-lib raises a plain Error whose message names encryption; the name is not reliable. */
+export function isEncryptedLoadFailure(err: unknown): boolean {
+  const e = err as { name?: string; message?: string; constructor?: { name?: string } };
+  if (e?.name === 'EncryptedPDFError' || e?.name === 'EncryptedDocumentError') return true;
+  if (e?.constructor?.name === 'EncryptedPDFError') return true;
+  return /is encrypted/i.test(String(e?.message ?? ''));
+}
+
+function pdfLatin1(bytes: Uint8Array): string {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  }
+  return text;
+}
+
+function dictionaryHasEncrypt(text: string, start: number, end: number): boolean {
+  return /\/Encrypt(?=[\s/<>\[\]()])/.test(text.slice(start, end));
+}
+
+/** `/Encrypt` in a trailer or xref-stream dictionary, never in page content or comments. */
 export function hasEncryptDictionary(bytes: Uint8Array): boolean {
-  const needle = '/Encrypt';
-  const first = needle.charCodeAt(0);
-  let at = bytes.indexOf(first);
-  while (at !== -1) {
-    if (at + needle.length <= bytes.length) {
-      let matches = true;
-      for (let i = 1; i < needle.length; i++) {
-        if (bytes[at + i] !== needle.charCodeAt(i)) { matches = false; break; }
+  const text = pdfLatin1(bytes);
+  const startxrefAt = text.lastIndexOf('startxref');
+  if (startxrefAt !== -1) {
+    const match = /startxref\s+(\d+)/.exec(text.slice(startxrefAt));
+    const offset = match ? Number(match[1]) : -1;
+    if (offset >= 0 && offset < text.length) {
+      if (text.startsWith('xref', offset)) {
+        const trailerAt = text.indexOf('trailer', offset);
+        if (trailerAt !== -1) {
+          const end = text.indexOf('startxref', trailerAt);
+          if (dictionaryHasEncrypt(text, trailerAt, end === -1 ? text.length : end)) return true;
+        }
+      } else {
+        const streamAt = text.indexOf('stream', offset);
+        if (streamAt !== -1 && dictionaryHasEncrypt(text, offset, streamAt)) return true;
       }
-      if (matches) return true;
     }
-    at = bytes.indexOf(first, at + 1);
+  }
+
+  // Damaged startxref offsets still get a conservative trailer-only fallback.
+  let from = 0;
+  while (true) {
+    const trailerAt = text.indexOf('trailer', from);
+    if (trailerAt === -1) break;
+    const end = text.indexOf('startxref', trailerAt);
+    if (dictionaryHasEncrypt(text, trailerAt, end === -1 ? text.length : end)) return true;
+    from = trailerAt + 7;
+  }
+
+  // Xref streams carry the trailer dictionary in the object before `stream`.
+  from = 0;
+  while (true) {
+    const typeAt = text.indexOf('/Type', from);
+    if (typeAt === -1) break;
+    const xrefAt = text.indexOf('/XRef', typeAt);
+    if (xrefAt !== -1 && xrefAt - typeAt < 32) {
+      const objAt = text.lastIndexOf(' obj', typeAt);
+      const streamAt = text.indexOf('stream', xrefAt);
+      if (objAt !== -1 && streamAt !== -1 && dictionaryHasEncrypt(text, objAt, streamAt)) return true;
+    }
+    from = typeAt + 5;
   }
   return false;
 }
@@ -105,14 +164,23 @@ export interface OpenedForRead {
 
 export interface OpenedForRebuild {
   state: 'readable';
+  intent: 'rebuild' | 'repair';
   pdf: PDFDocument;
 }
 
 /** Internal seam: tests can supply a fake opener to reach branches the corpus cannot produce. */
-export type PdfJsOpener = (bytes: Uint8Array, password?: string) => Promise<PDFDocumentProxy>;
+export type PdfJsOpener = (
+  bytes: Uint8Array,
+  password?: string,
+  options?: { disableFontFace?: boolean; useSystemFonts?: boolean }
+) => Promise<PDFDocumentProxy>;
 
-const openWithPdfJs: PdfJsOpener = async (bytes, password) => {
-  const task = pdfjsLib.getDocument(password ? { data: bytes.slice(0), password } : { data: bytes.slice(0) });
+const openWithPdfJs: PdfJsOpener = async (bytes, password, options) => {
+  const task = pdfjsLib.getDocument({
+    data: bytes.slice(0),
+    ...(password ? { password } : {}),
+    ...(options ?? {}),
+  });
   return task.promise;
 };
 
@@ -152,7 +220,9 @@ function makeReadHandle(pdf: PDFDocumentProxy, state: DocumentState): OpenedForR
     release(): Promise<void> {
       // Teardown must never turn a finished operation into an error: a document without `destroy`
       // (thin doubles included) releases as a no-op rather than throwing on the way out.
-      if (!released) released = Promise.resolve(pdf.destroy?.()).then(() => undefined);
+      if (!released) released = Promise.resolve()
+        .then(() => pdf.destroy?.())
+        .then(() => undefined, () => undefined);
       return released;
     },
   };
@@ -161,6 +231,8 @@ function makeReadHandle(pdf: PDFDocumentProxy, state: DocumentState): OpenedForR
 export interface OpenForReadOptions extends IntakeOptions {
   /** Internal seam for tests; production always uses pdf.js. */
   opener?: PdfJsOpener;
+  /** Engine-specific retry controls; intake still owns policy and teardown. */
+  pdfjsOptions?: { disableFontFace?: boolean; useSystemFonts?: boolean };
 }
 
 export async function openForRead(
@@ -174,7 +246,7 @@ export async function openForRead(
 
   if (!encrypted) {
     try {
-      return makeReadHandle(await opener(u8, options.password), 'readable');
+      return makeReadHandle(await opener(u8, options.password, options.pdfjsOptions), 'readable');
     } catch (err) {
       throw new UnreadableDocumentError(operation, err);
     }
@@ -182,14 +254,25 @@ export async function openForRead(
 
   // Encrypted: an empty password opening the file means only owner restrictions apply.
   try {
-    return makeReadHandle(await opener(u8), 'permission-only');
+    const permissionHandle = makeReadHandle(await opener(u8, undefined, options.pdfjsOptions), 'permission-only');
+    if (!options.password) return permissionHandle;
+    try {
+      const suppliedHandle = makeReadHandle(await opener(u8, options.password, options.pdfjsOptions), 'permission-only');
+      await permissionHandle.release();
+      return suppliedHandle;
+    } catch (err) {
+      await permissionHandle.release();
+      if (isPasswordException(err) && err.code === 2) throw new WrongPasswordError(operation);
+      throw new UnreadableDocumentError(operation, err);
+    }
   } catch (err) {
+    if (err instanceof WrongPasswordError || err instanceof UnreadableDocumentError) throw err;
     if (!isPasswordException(err) || err.code !== 1) throw new UnreadableDocumentError(operation, err);
   }
 
   if (!options.password) throw new PasswordRequiredError(operation);
   try {
-    return makeReadHandle(await opener(u8, options.password), 'user-locked');
+    return makeReadHandle(await opener(u8, options.password, options.pdfjsOptions), 'user-locked');
   } catch (err) {
     if (isPasswordException(err) && err.code === 2) throw new WrongPasswordError(operation);
     throw new UnreadableDocumentError(operation, err);
@@ -223,10 +306,11 @@ export async function openForRebuild(
   options: OpenForRebuildOptions = {}
 ): Promise<OpenedForRebuild> {
   const u8 = toUint8(bytes);
+  const intent = options.intent ?? 'rebuild';
   const state: DocumentState = hasEncryptDictionary(u8) ? 'permission-only' : 'readable';
-  assertIntentAllowed(state, options.intent ?? 'rebuild', options.operation);
+  assertIntentAllowed(state, intent, options.operation);
   try {
-    return { state: 'readable', pdf: await PDFDocument.load(u8, { ignoreEncryption: false }) };
+    return { state: 'readable', intent, pdf: await PDFDocument.load(u8, { ignoreEncryption: false }) };
   } catch (err) {
     if (isEncryptedLoadFailure(err)) throw new EncryptedDocumentError(options.operation);
     throw new UnreadableDocumentError(options.operation, err);

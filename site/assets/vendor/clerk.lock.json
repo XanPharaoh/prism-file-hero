@@ -1,0 +1,7 @@
+{
+  "package": "@clerk/clerk-js",
+  "version": "5.128.3",
+  "source": "https://cdn.jsdelivr.net/npm/@clerk/clerk-js@5.128.3/dist/clerk.browser.js",
+  "sha256": "eb1a00c6cdbb84b1a88c64786f6baeefe70368844e41fec9c8289eb2cd2d1fb2",
+  "bytes": 329735
+}

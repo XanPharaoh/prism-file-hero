@@ -3,7 +3,7 @@
  * top-left page-relative coordinates so PDF text and OCR boxes share one grid.
  */
 
-import * as pdfjs from 'pdfjs-dist';
+import { withReadDocument } from './pdf/intake';
 import type { DocumentType } from './extractionPipeline';
 import {
   type CoordinateConvention,
@@ -61,9 +61,9 @@ const FOOTER_KEYWORDS = [
 
 /** Extract text geometry through the page viewport instead of raw transforms. */
 export async function extractSpatialAlignment(file: File): Promise<TableAlignmentResult> {
-  const bytes = await file.arrayBuffer();
-  const pdf = await pdfjs.getDocument({ data: bytes }).promise;
-  const items: SpatialTextItem[] = [];
+  return withReadDocument(await file.arrayBuffer(), { operation: 'Spatial table extraction' }, async (opened) => {
+    const pdf = opened.pdf;
+    const items: SpatialTextItem[] = [];
   const pageRects = new Map<number, PdfRect>();
   let rotation = 0;
 
@@ -100,6 +100,7 @@ export async function extractSpatialAlignment(file: File): Promise<TableAlignmen
   });
   result.templateFingerprint = await fingerprintTemplate(result.headers, result.dividers);
   return result;
+  });
 }
 
 export function alignSpatialItems(

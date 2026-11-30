@@ -1,4 +1,4 @@
-import * as pdfjs from 'pdfjs-dist';
+import { withReadDocument } from './pdf/intake';
 
 export interface DeterministicRow { [key: string]: string; }
 export interface DeterministicResult { rows: DeterministicRow[]; metadata: any; hasTextLayer: boolean; }
@@ -296,9 +296,8 @@ function assignToColumn(centerX: number, bounds: [number, number][]): number {
 }
 
 export async function extractTableDeterministically(file: File): Promise<DeterministicResult> {
-    const bytes = await file.arrayBuffer();
-    const loadingTask = pdfjs.getDocument({ data: bytes });
-    const pdf = await loadingTask.promise;
+    return withReadDocument(await file.arrayBuffer(), { operation: 'Deterministic extraction' }, async (opened) => {
+    const pdf = opened.pdf;
     const allRows: DeterministicRow[] = [];
     let totalTextItems = 0;
     let activeColumns: any[] | null = null;
@@ -421,6 +420,7 @@ export async function extractTableDeterministically(file: File): Promise<Determi
         },
         hasTextLayer: totalTextItems > 20
     };
+    });
 }
 
 /**

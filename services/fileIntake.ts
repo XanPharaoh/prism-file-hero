@@ -1,5 +1,5 @@
 import type { ToolHandler } from '../src/types';
-import { openForRead } from './pdf/intake';
+import { openForRead, PasswordRequiredError } from './pdf/intake';
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 
@@ -8,10 +8,11 @@ const MAX_FILE_SIZE = 50 * 1024 * 1024;
  * rather than counted as 0 — "0 pages" must mean the document has no pages, or the quota gate bills
  * the wrong number and the UI shows an unreadable file as an empty one.
  */
-export async function countPdfPages(file: File): Promise<number> {
+export async function countPdfPages(file: File, password?: string): Promise<number> {
   if (file.type !== 'application/pdf') return 0;
   const opened = await openForRead(new Uint8Array(await file.arrayBuffer()), {
     operation: `Reading ${file.name}`,
+    password,
   });
   try {
     return opened.pageCount;
@@ -29,7 +30,9 @@ export interface FileIntake {
 /**
  * Single intake path for every entry point (workspace dropzone and tool landing page).
  * The page total it returns is what the quota gate bills AI work against, so an entry
- * point that skipped it would both show "0 pages" and under-report usage.
+ * point that skipped it would both show "0 pages" and under-report usage. Unlock PDF is
+ * the sole exception: a user-locked file is queued with 0 pages until its password screen
+ * can establish the real count before execution.
  */
 export async function intakeFiles(
   tool: ToolHandler,
@@ -51,7 +54,15 @@ export async function intakeFiles(
   }
 
   let pages = 0;
-  for (const file of accepted) pages += await countPdfPages(file);
+  for (const file of accepted) {
+    try {
+      pages += await countPdfPages(file);
+    } catch (error) {
+      // Unlock PDF collects the password on the next screen. Only that tool may defer the
+      // count; every other password-protected upload still fails intake here.
+      if (tool.id !== 'unlock-pdf' || !(error instanceof PasswordRequiredError)) throw error;
+    }
+  }
 
   return { accepted, pages, warnings };
 }

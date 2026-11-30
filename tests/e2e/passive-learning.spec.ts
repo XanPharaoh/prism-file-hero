@@ -25,7 +25,7 @@ test.describe('Passive Training UX Flow', () => {
         }
 
         // 2. Navigation
-        await page.click('button:has-text("PDF to Excel")');
+        await page.click('button:has-text("Bank Statement Extraction")');
 
         // Create a dummy PDF file for testing upload
         const dummyPdfPath = path.join(__dirname, 'dummy.pdf');

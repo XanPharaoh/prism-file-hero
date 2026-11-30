@@ -8,15 +8,30 @@
 export interface PayPalEnv {
   PAYPAL_CLIENT_ID?: string;
   PAYPAL_SECRET?: string;
-  PAYPAL_ENV?: string;      // 'sandbox' (default) | 'live'
+  PAYPAL_ENV?: string;      // 'sandbox' | 'live'
   PAYPAL_WEBHOOK_ID?: string;
+  ENVIRONMENT?: string;
 }
 
 export class BillingNotConfigured extends Error {
   constructor(m = 'PayPal is not configured (missing PAYPAL_CLIENT_ID / PAYPAL_SECRET). Billing routes are disabled until sandbox/live credentials are set server-side.') { super(m); this.name = 'BillingNotConfigured'; }
 }
 
+function assertPayPalEnvironment(env: PayPalEnv): void {
+  const paypalEnv = env.PAYPAL_ENV ?? 'sandbox';
+  if (paypalEnv !== 'live' && paypalEnv !== 'sandbox') {
+    throw new BillingNotConfigured('PAYPAL_ENV must be explicitly set to live or sandbox.');
+  }
+  if (env.ENVIRONMENT === 'production' && paypalEnv !== 'live') {
+    throw new BillingNotConfigured('Production billing requires PAYPAL_ENV=live; sandbox credentials are refused.');
+  }
+  if (env.ENVIRONMENT === 'staging' && paypalEnv !== 'sandbox') {
+    throw new BillingNotConfigured('Staging billing requires PAYPAL_ENV=sandbox; live credentials are refused.');
+  }
+}
+
 function apiBase(env: PayPalEnv): string {
+  assertPayPalEnvironment(env);
   return env.PAYPAL_ENV === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
 }
 
@@ -65,7 +80,7 @@ export async function createSubscription(env: PayPalEnv, opts: { planId: string;
   });
 }
 export function activateSubscription(env: PayPalEnv, subscriptionId: string) {
-  return call(env, `/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}/activate`, { method: 'POST', body: JSON.stringify({}) });
+  return call(env, `/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}/activate`, { method: 'POST' });
 }
 export function getSubscription(env: PayPalEnv, subscriptionId: string) {
   return call(env, `/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}`, { method: 'GET' });

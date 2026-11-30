@@ -1,4 +1,4 @@
-import * as pdfjs from 'pdfjs-dist';
+import { PasswordRequiredError, WrongPasswordError, openForRead } from './pdf/intake';
 import { ocrPdfToTextItems } from './ocrService';
 
 // --- Types ---
@@ -32,17 +32,17 @@ interface Line { page: number; y: number; tokens: Token[]; raw: string; }
  */
 export async function extractTable(file: File, password?: string): Promise<ExtractedTable> {
   const bytes = await file.arrayBuffer();
-  let pdf;
+  let opened;
   try {
-    // @ts-ignore
-    const loadingTask = pdfjs.getDocument({ data: bytes, password });
-    pdf = await loadingTask.promise;
+    opened = await openForRead(bytes, { operation: 'Table extraction', password });
   } catch (error: any) {
-    if (error.name === 'PasswordException') {
+    if (error instanceof PasswordRequiredError || error instanceof WrongPasswordError || error.name === 'PasswordException') {
       throw new Error(`This PDF is password-protected. Please provide the password in the Advanced Configuration menu.`);
     }
     throw new Error(`PDF Load Error: ${error.message}`);
   }
+  const pdf = opened.pdf;
+  try {
   const pageCount = Math.min(pdf.numPages, 100);
 
   // Phase 1: Extract and tokenize all lines
@@ -131,13 +131,8 @@ export async function extractTable(file: File, password?: string): Promise<Extra
 
   if (lines.length === 0) return emptyResult(pageCount, 'No data found');
 
-  // Diagnostic: Log tokenization results
+  // Diagnostic counts only: statement text and account data must not reach browser logs.
   console.log(`[TableExtractor] Tokenized ${lines.length} lines from ${pageCount} pages (method: ${method})`);
-  const sampleSignatures = lines.slice(0, 10).map(l => ({
-    raw: l.raw.substring(0, 80),
-    tokens: l.tokens.map(t => `${t.text}(${t.type})`).join(' | ')
-  }));
-  console.log('[TableExtractor] Sample line signatures:', JSON.stringify(sampleSignatures, null, 2));
 
   // Phase 2: Find the Consensus Pattern
   const signatures = lines.map(l => l.tokens.map(t => t.type).join(''));
@@ -198,6 +193,9 @@ export async function extractTable(file: File, password?: string): Promise<Extra
       anomalies: anomalies.length > 0 ? anomalies : ['None']
     }
   };
+  } finally {
+    await opened.release();
+  }
 }
 
 // --- Classification & Fusion ---

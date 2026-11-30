@@ -45,6 +45,26 @@ async function ins(token, table, rows) {
 const SR = TOK.service_role;
 const uid = (n) => `11111111-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
+async function seedPro(userId, tag) {
+  const sub = `I-BACKEND-${tag}`;
+  const sale = `SALE-BACKEND-${tag}`;
+  await del(SR, 'billing_events', `subscription_id=eq.${sub}`);
+  await del(SR, 'billing_payments', `subscription_id=eq.${sub}`);
+  await del(SR, 'billing_payment_refunds', `payment_id=eq.${sale}`);
+  await del(SR, 'billing_subscriptions', `subscription_id=eq.${sub}`);
+  await rpc(SR, 'begin_paypal_subscription', { p_user_id: userId, p_subscription_id: sub, p_plan_id: 'P-SANDBOX-PRO-MONTHLY' });
+  await rpc(SR, 'apply_paypal_event', {
+    p_event_id: `backend-${tag}-capture`, p_event_type: 'PAYMENT.SALE.COMPLETED',
+    p_resource: {
+      id: sale, subscription_id: sub, billing_agreement_id: sub, transaction_state: 'completed',
+      amount: { currency: 'USD', total: '10.00' },
+      billing_period_start_date: new Date(Date.now() - 864e5).toISOString(),
+      billing_period_end_date: new Date(Date.now() + 30 * 864e5).toISOString(),
+      time_updated: new Date().toISOString(),
+    },
+  });
+}
+
 // ── 1. Usage ledger: hold / over-limit / release / finality ─────────────────
 // This section used to prove a second, parallel metering system (Paddle-era reserve_credit /
 // settle_credit over plan_grants + credit_reservations). 20261015000001 retired it, so the same
@@ -53,7 +73,7 @@ const uid = (n) => `11111111-0000-4000-8000-${String(n).padStart(12, '0')}`;
   const u = uid(9001);
   await del(SR, 'usage_logs', `tracking_key=eq.${u}`);
   await del(SR, 'user_plans', `user_id=eq.${u}`);
-  await ins(SR, 'user_plans', [{ user_id: u, plan: 'pro', subscription_status: 'active' }]); // 500 AI pages/month
+  await seedPro(u, '9001');
   const reserve = (n, pages) => rpc(SR, 'reserve_usage', {
     p_request_id: `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`, p_user_id: u, p_tracking_key: u,
     p_ip_address: '10.0.0.1', p_tool_id: 'ocr', p_ai_pages: pages, p_operations: 0, p_page_count: pages,
@@ -94,7 +114,7 @@ const uid = (n) => `11111111-0000-4000-8000-${String(n).padStart(12, '0')}`;
   const u = uid(9002);
   await del(SR, 'usage_logs', `tracking_key=eq.${u}`);
   await del(SR, 'user_plans', `user_id=eq.${u}`);
-  await ins(SR, 'user_plans', [{ user_id: u, plan: 'pro', subscription_status: 'active' }]); // 500 AI pages/month
+  await seedPro(u, '9002');
   const reqs = Array.from({ length: 20 }, (_, i) => rpc(SR, 'reserve_usage', {
     p_request_id: `bbbbbbbb-0000-4000-8000-${String(i).padStart(12, '0')}`, p_user_id: u, p_tracking_key: u,
     p_ip_address: '10.0.0.2', p_tool_id: 'ocr', p_ai_pages: 30, p_operations: 0, p_page_count: 30,
@@ -118,7 +138,7 @@ const uid = (n) => `11111111-0000-4000-8000-${String(n).padStart(12, '0')}`;
   await del(SR, 'usage_logs', `request_id=in.(cccccccc-0000-4000-8000-000000000001)`); // re-runnable
   await del(SR, 'user_plans', `user_id=eq.${u}`);
   await del(SR, 'usage_logs', `user_id=eq.${u}`);
-  await ins(SR, 'user_plans', [{ user_id: u, plan: 'pro', subscription_status: 'active' }]);
+  await seedPro(u, '9040');
   const r1 = await rpc(SR, 'reserve_usage', { p_request_id: 'cccccccc-0000-4000-8000-000000000001', p_user_id: u, p_tracking_key: tk, p_ip_address: '10.0.0.1', p_tool_id: 'ocr', p_ai_pages: 1, p_operations: 0, p_page_count: 1 });
   ok('usage: reserve_usage allowed (entitled plan, within caps)', r1.json[0] && r1.json[0].allowed === true, JSON.stringify(r1.json));
   await rpc(SR, 'settle_usage', { p_request_id: 'cccccccc-0000-4000-8000-000000000001', p_status: 'SUCCESS' });
@@ -138,7 +158,7 @@ const uid = (n) => `11111111-0000-4000-8000-${String(n).padStart(12, '0')}`;
   const u = uid(9050);
   await del(SR, 'user_plans', `user_id=eq.${u}`);
   await del(SR, 'usage_logs', `user_id=eq.${u}`);
-  await ins(SR, 'user_plans', [{ user_id: u, plan: 'pro', subscription_status: 'active' }]);
+  await seedPro(u, '9050');
   const r = await rpc(SR, 'reserve_usage', { p_request_id: 'eeeeeeee-0000-4000-8000-000000000001', p_user_id: u, p_tracking_key: u, p_ip_address: '10.0.0.9', p_tool_id: 'ocr', p_ai_pages: 1, p_operations: 0, p_page_count: 1 });
   ok('usage: authenticated reserve (non-null user_id) resolves plan without SQL ambiguity', r.json[0] && r.json[0].allowed === true && r.json[0].plan === 'pro', JSON.stringify(r.json).slice(0, 200));
 }
@@ -154,6 +174,7 @@ const uid = (n) => `11111111-0000-4000-8000-${String(n).padStart(12, '0')}`;
   await del(SR, 'billing_subscriptions', `subscription_id=eq.${sub}`);
   await del(SR, 'billing_events', `subscription_id=eq.${sub}`);
   await del(SR, 'billing_payments', `subscription_id=eq.${sub}`);
+  await del(SR, 'billing_payment_refunds', `payment_id=eq.${sale}`);
   const link = await rpc(SR, 'begin_paypal_subscription', { p_user_id: user, p_subscription_id: sub, p_plan_id: plan });
   ok('billing: server-side user↔subscription link persisted', link.status === 200, JSON.stringify(link.json).slice(0, 120));
   const ev = (id, type, resource) => rpc(SR, 'apply_paypal_event', { p_event_id: id, p_event_type: type, p_resource: resource });

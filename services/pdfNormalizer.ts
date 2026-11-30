@@ -1,4 +1,4 @@
-import { loadPdfForRebuild } from '@/shared/pdf/loadGuard';
+import { openForRebuild } from './pdf/intake';
 
 export interface NormalizationResult {
   file: File;
@@ -17,7 +17,7 @@ export interface NormalizationResult {
  */
 export async function normalizePdfBytes(bytes: ArrayBuffer): Promise<{ data: ArrayBuffer; issues: string[] }> {
   const issues: string[] = [];
-  const pdfDoc = await loadPdfForRebuild(bytes, 'Normalize');
+  const pdfDoc = (await openForRebuild(bytes, { operation: 'Normalize' })).pdf;
 
   // Strategy 1: Save without object streams (maximum compatibility)
   try {

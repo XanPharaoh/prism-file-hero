@@ -8,6 +8,8 @@
  * This matches production 845a6c92 behavior where FNB worked without validation.
  */
 
+import { withReadDocument } from './pdf/intake';
+
 // pdfjs-dist requires Promise.withResolvers (Node 22+ / modern browsers)
 if (typeof (Promise as any).withResolvers !== 'function') {
   (Promise as any).withResolvers = function withResolvers<T>() {
@@ -40,12 +42,8 @@ export async function validatePDF(file: File): Promise<PDFValidationResult> {
   const issues: string[] = [];
 
   try {
-    const pdfjsLib = await import('pdfjs-dist');
-    const arrayBuffer = await file.arrayBuffer();
-    const pdf = await pdfjsLib.getDocument({
-      data: arrayBuffer,
-      verbosity: 0,
-    }).promise;
+    return await withReadDocument(await file.arrayBuffer(), { operation: 'PDF validation' }, async (opened) => {
+    const pdf = opened.pdf;
 
     if (pdf.numPages === 0) {
       return {
@@ -219,6 +217,7 @@ export async function validatePDF(file: File): Promise<PDFValidationResult> {
       canExtract: true,
       suggestedAction: undefined,
     };
+    });
   } catch (error: any) {
     console.error('[PDF Validator] Validation error:', error);
     const errorMessage = error?.message || 'Unknown error';
@@ -280,14 +279,9 @@ export async function hasCompressionIssues(file: File): Promise<boolean> {
       return true;
     }
 
-    const pdfjsLib = await import('pdfjs-dist');
-    const loadingTask = pdfjsLib.getDocument({
-      data: arrayBuffer,
-      verbosity: 0,
-    });
-
+    return await withReadDocument(arrayBuffer, { operation: 'Compression check' }, async (opened) => {
+    const pdf = opened.pdf;
     try {
-      const pdf = await loadingTask.promise;
 
       // If text layer is extractable, compression is not a hard blocker for text extractors
       try {
@@ -337,6 +331,7 @@ export async function hasCompressionIssues(file: File): Promise<boolean> {
         message.includes('FormatError')
       );
     }
+    });
   } catch {
     return true;
   }

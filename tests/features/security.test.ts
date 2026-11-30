@@ -406,7 +406,7 @@ describe('1. protect — "Encrypt files with a password."', () => {
     expect(m.ownerOnly.inputHasEncrypt).toBe(false);
     expect(ownerRefusal).toBe('');
 
-    record('protect', 'encrypted-input contract (fixed 2026-10-19 by shared/pdf/loadGuard.ts)',
+    record('protect', 'encrypted-input contract (fixed 2026-10-19, now owned by services/pdf/intake.ts)',
       Object.entries(m).filter(([k]) => k !== 'ownerOnly')
         .map(([k, v]: any) => `${k}: Encrypted="${v.before?.enc}" readable_chars=${v.before?.textChars} -> "${v.refusal}"`).join(' ; ') +
       ` ; owner-only input (empty user password) readable_chars=${String(m.ownerOnly?.before).trim().length} -> "${m.ownerOnly?.refusal}"`,

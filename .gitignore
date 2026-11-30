@@ -54,6 +54,12 @@ supabase/.local/
 # assembled release artifact (node scripts/build-release.mjs)
 /deploy/
 
+# Local audit/source dumps can contain credentials copied from historical workspaces.
+/docs/CODEBASE-DUMP.md
+/2026-*-subagent-codebase-check.txt
+/file hero revamp.txt
+/Prism File Hero Qwen developments.txt
+
 # App OCR bundle (node scripts/vendor-ocr-assets.mjs --app): ~11.7 MB copied out of the installed
 # tesseract packages. Reproducible from node_modules, hashed in shared/ocr/app-assets.lock.json.
 /public/ocr/

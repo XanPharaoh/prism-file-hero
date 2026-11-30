@@ -10,10 +10,8 @@
    toggle that adds .dark to <html>. Bind the variant to the class the app actually sets. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* prismfilehero.com renders the site's "minimal theme": flat white surfaces, one red accent,
-   hairline borders, no gradients or shadows. These are that theme's measured values, taken from
-   getComputedStyle on the live pages (ground/surface #ffffff, ink #10151d, accent #c8102e,
-   line rgba(16,21,29,.10), slab also white, body font = system sans, headings = Geist). */
+/* The local marketing pages and the app share one visual shell: a dark slab and floating nav
+   over a flat white workspace, one red accent, hairline borders, and self-hosted Geist headings. */
 
 :root {
   --ground: #ffffff;
@@ -24,16 +22,16 @@
   --line: rgba(16, 21, 29, 0.1);
   --accent: #c8102e;
   --credit: #177245;
-  --slab: #ffffff;
-  --slab-ink: #10151d;
-  --slab-muted: #5b6472;
-  --slab-line: rgba(16, 21, 29, 0.1);
+  --slab: #0b0f16;
+  --slab-ink: #f2f4f8;
+  --slab-muted: #b6bfcb;
+  --slab-line: rgba(242, 244, 248, 0.16);
   --shadow-card: none;
   --shadow-float: none;
-  --nav-bg: rgba(255, 255, 255, 0.85);
-  --nav-ink: var(--ink);
-  --nav-muted: var(--muted);
-  --nav-line: var(--line);
+  --nav-bg: rgba(11, 15, 22, 0.88);
+  --nav-ink: #f2f4f8;
+  --nav-muted: #9aa4b2;
+  --nav-line: rgba(242, 244, 248, 0.16);
   --wash: none;
 }
 

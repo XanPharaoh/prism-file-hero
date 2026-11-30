@@ -283,21 +283,10 @@ async function runPipeline() {
   console.log(`  ✅  Categorized: ${highConf} high-confidence, ${needsReview} need accountant review`);
 
   // ── Print summary table ────────────────────────────────────────────────────
-  banner('Transaction Summary (first 20)');
-  const preview = categorized.slice(0, 20);
-  prettyTable(
-    preview.map((t) => ({
-      date:        t.date,
-      description: t.description.slice(0, 40),
-      amount:      parseFloat(t.debit) > 0 ? `-R${t.debit}` : `+R${t.credit}`,
-      account:     t.account ?? '—',
-      category:    (t.accountName ?? '—').slice(0, 22),
-      conf:        ((t.confidence ?? 0) * 100).toFixed(0) + '%',
-      vat:         t.vatAmount !== '0.00' ? `R${t.vatAmount}` : '—',
-    })),
-    ['date', 'description', 'amount', 'account', 'category', 'conf', 'vat']
-  );
-  if (categorized.length > 20) console.log(`  … and ${categorized.length - 20} more`);
+  banner('Transaction Summary');
+  console.log(`  Extracted rows: ${categorized.length}`);
+  console.log(`  High confidence: ${highConf}`);
+  console.log(`  Needs accountant review: ${needsReview}`);
 
   // ── Write output JSON ──────────────────────────────────────────────────────
   const result = {

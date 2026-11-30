@@ -11,14 +11,17 @@ function authHeaders(env: SupabaseEnv): Record<string, string> {
   };
 }
 
-/** Returns an effective plan: cancelled or inactive paid subscriptions are free. */
+/** Returns the effective plan from current allowlisted payment coverage. */
 export async function getUserPlan(env: SupabaseEnv, userId: string): Promise<'free' | 'pro' | 'business'> {
-  const params = new URLSearchParams({ user_id: `eq.${userId}`, select: 'plan,subscription_status', limit: '1' });
-  const response = await fetch(`${env.SUPABASE_URL}/rest/v1/user_plans?${params}`, { headers: authHeaders(env) });
+  const response = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/get_user_entitlement`, {
+    method: 'POST',
+    headers: authHeaders(env),
+    body: JSON.stringify({ p_user_id: userId }),
+  });
   if (!response.ok) throw new Error(`getUserPlan failed: ${response.status} ${await response.text()}`);
-  const row = (await response.json() as Array<{ plan: string; subscription_status: string | null }>)[0];
-  if (row?.plan !== 'pro' && row?.plan !== 'business') return 'free';
-  return row.subscription_status === 'active' || row.subscription_status === 'trialing' ? row.plan : 'free';
+  const payload = await response.json();
+  const row = Array.isArray(payload) ? payload[0] : payload;
+  return row?.entitled === true && (row.plan === 'pro' || row.plan === 'business') ? row.plan : 'free';
 }
 
 export async function updateUserPlan(

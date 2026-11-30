@@ -1,4 +1,4 @@
-import { pdfjsLib } from './pdfjsClient';
+import { withReadDocument } from './pdf/intake';
 import { moneyToNumber } from '../shared/finance/locale';
 
 /**
@@ -430,35 +430,38 @@ export async function extractInvestmentStatement(
     ? new Uint8Array(file)
     : new Uint8Array(await file.arrayBuffer());
 
-  const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
-  const pageCount = pdf.numPages;
-  const lines: string[] = [];
+  const { lines, pageCount } = await withReadDocument(bytes, {}, async ({ pdf }) => {
+    const pageCount = pdf.numPages;
+    const lines: string[] = [];
 
-  for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
-    const page = await pdf.getPage(pageNumber);
-    const content = await page.getTextContent();
-    const items = content.items as any[];
+    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      const content = await page.getTextContent();
+      const items = content.items as any[];
 
-    // Group items by Y coordinate
-    const linesMap = new Map<number, any[]>();
-    for (const item of items) {
-      if (item.str?.trim()) {
-        const y = Math.round(item.transform[5] / 3) * 3;
-        linesMap.set(y, [...(linesMap.get(y) ?? []), item]);
+      // Group items by Y coordinate
+      const linesMap = new Map<number, any[]>();
+      for (const item of items) {
+        if (item.str?.trim()) {
+          const y = Math.round(item.transform[5] / 3) * 3;
+          linesMap.set(y, [...(linesMap.get(y) ?? []), item]);
+        }
       }
+
+      const sortedLines = [...linesMap.entries()]
+        .sort((a, b) => b[0] - a[0])
+        .map(([, lineItems]) =>
+          lineItems
+            .sort((a, b) => a.transform[4] - b.transform[4])
+            .map((item) => item.str.trim())
+            .join(' ')
+        );
+
+      lines.push(...sortedLines);
     }
 
-    const sortedLines = [...linesMap.entries()]
-      .sort((a, b) => b[0] - a[0])
-      .map(([, lineItems]) =>
-        lineItems
-          .sort((a, b) => a.transform[4] - b.transform[4])
-          .map((item) => item.str.trim())
-          .join(' ')
-      );
-
-    lines.push(...sortedLines);
-  }
+    return { lines, pageCount };
+  });
 
   const fullText = lines.join('\n');
   return extractInvestmentStatementFromText(fullText, pageCount);
@@ -513,19 +516,20 @@ export async function isInvestmentStatement(file: File | string): Promise<boolea
       return /old\s+mutual|sanlam|glacier|allan\s+gray|coronation|ninety\s+one|stanlib|portfolio\s+valuation|unit\s+trust/i.test(file);
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
-    const page = await pdf.getPage(1);
-    const content = await page.getTextContent();
-    const text = content.items.map((i: any) => i.str).join(' ').toLowerCase();
-    return (
-      text.includes('old mutual') ||
-      text.includes('sanlam') ||
-      text.includes('glacier') ||
-      text.includes('allan gray') ||
-      text.includes('coronation') ||
-      text.includes('portfolio valuation') ||
-      text.includes('investment horizon')
-    );
+    return await withReadDocument(bytes, {}, async ({ pdf }) => {
+      const page = await pdf.getPage(1);
+      const content = await page.getTextContent();
+      const text = content.items.map((i: any) => i.str).join(' ').toLowerCase();
+      return (
+        text.includes('old mutual') ||
+        text.includes('sanlam') ||
+        text.includes('glacier') ||
+        text.includes('allan gray') ||
+        text.includes('coronation') ||
+        text.includes('portfolio valuation') ||
+        text.includes('investment horizon')
+      );
+    });
   } catch {
     return false;
   }

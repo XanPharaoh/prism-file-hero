@@ -137,7 +137,7 @@ describe('geminiService (concurrent batch processing)', () => {
         choices: [{
           message: {
             content: JSON.stringify({
-              regions: [{ page: 1, text: 'John', category: 'name' }],
+              regions: [{ page: 1, text: 'John', category: 'name', x: 1, y: 2, width: 3, height: 4 }],
             }),
           },
         }],

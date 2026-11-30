@@ -1,0 +1,19 @@
+name = "prism-web"
+main = "deploy/_worker.js"
+compatibility_date = "2026-11-30"
+workers_dev = true
+
+[assets]
+directory = "deploy"
+binding = "ASSETS"
+run_worker_first = true
+not_found_handling = "none"
+html_handling = "auto-trailing-slash"
+
+[[routes]]
+pattern = "prismfilehero.com"
+custom_domain = true
+
+[[routes]]
+pattern = "www.prismfilehero.com"
+custom_domain = true

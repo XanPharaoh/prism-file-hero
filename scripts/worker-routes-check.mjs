@@ -10,7 +10,7 @@
  * Requires running: local supabase stack, scripts/local-jwks.mjs (JWKS_PORT 8799), and
  * `wrangler dev` (port 8787) in worker/ with worker/.dev.vars.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 
 const WORKER = process.env.WORKER_URL || 'http://127.0.0.1:8788';   // `--env localtest`: the stand-in-JWKS Worker this suite authenticates against
@@ -86,7 +86,11 @@ async function ins(table, rows) { return (await fetch(`${REST}/${table}`, { meth
   const after = await q('user_plans', `user_id=eq.${user}&select=plan`);
   ok('paypal webhook: unverified event granted nothing', Array.isArray(after) && after.length === 0, JSON.stringify(after));
   const t = await bearer(user);
-  const hasPayPalCreds = /PAYPAL_CLIENT_ID=\S/.test(readFileSync('worker/.dev.vars', 'utf8'));
+  const devVars = ['worker/.dev.vars', 'worker/.dev.vars.localtest']
+    .filter((p) => existsSync(p))
+    .map((p) => readFileSync(p, 'utf8'))
+    .join('\n');
+  const hasPayPalCreds = /PAYPAL_CLIENT_ID=\S/.test(devVars);
   const allowCreate = process.env.PRISM_ALLOW_SANDBOX_SUBSCRIBE === '1';
   const badPlan = await fetch(`${WORKER}/api/billing/paypal/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ plan: 'gold', cycle: 'monthly' }) });
   ok('paypal subscribe: a plan outside pro|business is rejected before any PayPal call', badPlan.status === 400, `status=${badPlan.status}`);

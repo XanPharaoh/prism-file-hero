@@ -1,4 +1,5 @@
-import * as pdfjs from 'pdfjs-dist';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { withReadDocument } from './pdf/intake';
 
 /**
  * Nedbank Bank Statement Extractor
@@ -11,7 +12,6 @@ import * as pdfjs from 'pdfjs-dist';
  * - Each transaction is on a SINGLE line with items at fixed x-positions
  * - Debits/fees in column at x~370-380, credits at x~440-450
  * - Fee amounts have * suffix (e.g., "15.60 *")
-import * as pdfjs from 'pdfjs-dist';
 
 /**
  * Nedbank Bank Statement Extractor
@@ -165,9 +165,24 @@ export async function extractNedbankStatement(file: File): Promise<{
     };
 }> {
     const bytes = await file.arrayBuffer();
-    // @ts-ignore
-    const loadingTask = pdfjs.getDocument({ data: bytes });
-    const pdf = await loadingTask.promise;
+    return withReadDocument(bytes, {}, ({ pdf }) => extractNedbankStatementFromPdf(pdf));
+}
+
+async function extractNedbankStatementFromPdf(pdf: PDFDocumentProxy): Promise<{
+    transactions: NedbankTransaction[];
+    openingBalance: string;
+    closingBalance: string;
+    metadata: {
+        pageCount: number;
+        rowCount: number;
+        bankCode: 'NEDBANK_SA';
+        bankName: string;
+        openingBalance: number | null;
+        closingBalance: number | null;
+        reconciles: boolean;
+        method: 'nedbank-multiline-extraction';
+    };
+}> {
     const pageCount = Math.min(pdf.numPages, 50);
 
     const allTransactions: NedbankTransaction[] = [];
@@ -405,12 +420,12 @@ export function convertNedbankToExcelRows(transactions: NedbankTransaction[]): R
 export async function isNedbankStatement(file: File): Promise<boolean> {
     try {
         const bytes = await file.arrayBuffer();
-        // @ts-ignore
-        const pdf = await pdfjs.getDocument({ data: bytes }).promise;
-        const page = await pdf.getPage(1);
-        const content = await page.getTextContent();
-        const text = content.items.map((i: any) => i.str).join(' ').toLowerCase();
-        return text.includes('nedbank');
+        return await withReadDocument(bytes, {}, async ({ pdf }) => {
+            const page = await pdf.getPage(1);
+            const content = await page.getTextContent();
+            const text = content.items.map((i: any) => i.str).join(' ').toLowerCase();
+            return text.includes('nedbank');
+        });
     } catch {
         return false;
     }

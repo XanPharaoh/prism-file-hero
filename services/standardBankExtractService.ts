@@ -1,4 +1,4 @@
-import { pdfjsLib } from './pdfjsClient';
+import { withReadDocument } from './pdf/intake';
 import { moneyToNumber } from '../shared/finance/locale';
 
 /**
@@ -302,76 +302,78 @@ export async function extractStandardBankStatement(
     ? new Uint8Array(file)
     : new Uint8Array(await file.arrayBuffer());
 
-  const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
-  const pageCount = pdf.numPages;
+  const { transactions, extractedTextParts, pageCount } = await withReadDocument(bytes, {}, async ({ pdf }) => {
+    const pageCount = pdf.numPages;
+    const transactions: StandardBankTransaction[] = [];
+    let pending: StandardBankTransaction | null = null;
+    let extractedTextParts: string[] = [];
 
-  const transactions: StandardBankTransaction[] = [];
-  let pending: StandardBankTransaction | null = null;
-  let extractedTextParts: string[] = [];
+    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      const content = await page.getTextContent();
+      const items = content.items as any[];
 
-  for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
-    const page = await pdf.getPage(pageNumber);
-    const content = await page.getTextContent();
-    const items = content.items as any[];
-
-    // Group items into lines by Y position (3px tolerance snap)
-    const linesMap = new Map<number, any[]>();
-    for (const item of items) {
-      if (item.str?.trim()) {
-        const y = Math.round(item.transform[5] / 3) * 3;
-        linesMap.set(y, [...(linesMap.get(y) ?? []), item]);
+      // Group items into lines by Y position (3px tolerance snap)
+      const linesMap = new Map<number, any[]>();
+      for (const item of items) {
+        if (item.str?.trim()) {
+          const y = Math.round(item.transform[5] / 3) * 3;
+          linesMap.set(y, [...(linesMap.get(y) ?? []), item]);
+        }
       }
-    }
 
-    // Sort lines top-to-bottom, items left-to-right
-    const sortedLines = [...linesMap.entries()]
-      .sort((a, b) => b[0] - a[0])
-      .map(([, lineItems]) =>
-        lineItems
-          .sort((a, b) => a.transform[4] - b.transform[4])
-          .map((item) => item.str.trim())
-          .join(' ')
-      );
-
-    extractedTextParts.push(...sortedLines);
-
-    for (const line of sortedLines) {
-      const match = line.match(SBSA_DATE_RE);
-      if (match) {
-        const money = [...line.matchAll(/-?[\d,]+\.\d{2}/g)].map((value) =>
-          Number(value[0].replace(/,/g, ''))
+      // Sort lines top-to-bottom, items left-to-right
+      const sortedLines = [...linesMap.entries()]
+        .sort((a, b) => b[0] - a[0])
+        .map(([, lineItems]) =>
+          lineItems
+            .sort((a, b) => a.transform[4] - b.transform[4])
+            .map((item) => item.str.trim())
+            .join(' ')
         );
-        if (money.length < 2) continue;
 
-        const [, day, month, year, descriptionWithMoney] = match;
-        const description = descriptionWithMoney.replace(/-?[\d,]+\.\d{2}/g, '').trim();
-        const amount = money[money.length - 2];
-        const balance = money[money.length - 1];
+      extractedTextParts.push(...sortedLines);
 
-        const isoDate = parseStandardBankDate(day, month, year);
+      for (const line of sortedLines) {
+        const match = line.match(SBSA_DATE_RE);
+        if (match) {
+          const money = [...line.matchAll(/-?[\d,]+\.\d{2}/g)].map((value) =>
+            Number(value[0].replace(/,/g, ''))
+          );
+          if (money.length < 2) continue;
 
-        pending = {
-          Date: isoDate,
-          Description: description,
-          Debit: amount < 0 ? Math.abs(amount) : null,
-          Credit: amount >= 0 ? amount : null,
-          Amount: amount,
-          Balance: balance,
-          Direction: amount < 0 ? 'DEBIT' : 'CREDIT',
-          Confidence: 0.95,
-          _raw: line,
-          _page: pageNumber,
-        };
-        transactions.push(pending);
-      } else if (
-        pending &&
-        !isNoiseLine(line) &&
-        !/^-?[\d,]+\.\d{2}$/.test(line)
-      ) {
-        pending.Description = `${pending.Description} ${line}`.trim();
+          const [, day, month, year, descriptionWithMoney] = match;
+          const description = descriptionWithMoney.replace(/-?[\d,]+\.\d{2}/g, '').trim();
+          const amount = money[money.length - 2];
+          const balance = money[money.length - 1];
+
+          const isoDate = parseStandardBankDate(day, month, year);
+
+          pending = {
+            Date: isoDate,
+            Description: description,
+            Debit: amount < 0 ? Math.abs(amount) : null,
+            Credit: amount >= 0 ? amount : null,
+            Amount: amount,
+            Balance: balance,
+            Direction: amount < 0 ? 'DEBIT' : 'CREDIT',
+            Confidence: 0.95,
+            _raw: line,
+            _page: pageNumber,
+          };
+          transactions.push(pending);
+        } else if (
+          pending &&
+          !isNoiseLine(line) &&
+          !/^-?[\d,]+\.\d{2}$/.test(line)
+        ) {
+          pending.Description = `${pending.Description} ${line}`.trim();
+        }
       }
     }
-  }
+
+    return { transactions, extractedTextParts, pageCount };
+  });
 
   for (const tx of transactions) {
     tx.Description = cleanStandardBankDescription(tx.Description);
@@ -442,11 +444,12 @@ export async function isStandardBankStatement(file: File | string): Promise<bool
       return /standard\s+bank|\bsbsa\b/i.test(file);
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
-    const page = await pdf.getPage(1);
-    const content = await page.getTextContent();
-    const text = content.items.map((i: any) => i.str).join(' ').toLowerCase();
-    return text.includes('standard bank') || text.includes('sbsa');
+    return await withReadDocument(bytes, {}, async ({ pdf }) => {
+      const page = await pdf.getPage(1);
+      const content = await page.getTextContent();
+      const text = content.items.map((i: any) => i.str).join(' ').toLowerCase();
+      return text.includes('standard bank') || text.includes('sbsa');
+    });
   } catch {
     return false;
   }

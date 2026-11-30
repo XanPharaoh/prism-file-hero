@@ -12,7 +12,6 @@ interface UpgradeModalProps {
 export default function UpgradeModal({ onClose, defaultPlan = 'pro' }: UpgradeModalProps) {
   const s = useAppStore();
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
-  const [currency, setCurrency] = useState<'ZAR' | 'USD'>('ZAR');
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [pendingPlan, setPendingPlan] = useState<'pro' | 'business' | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -41,18 +40,13 @@ export default function UpgradeModal({ onClose, defaultPlan = 'pro' }: UpgradeMo
 
   const isAnnual = billingCycle === 'annual';
 
+  // PayPal bills these plans in USD, so USD is the only currency the UI may show.
+  // The annual figures are per-month rates; the yearly charge is annualTotals.
   const prices = {
-    pro: {
-      ZAR: isAnnual ? 239 : 299,
-      USD: isAnnual ? 15 : 19,
-    },
-    business: {
-      ZAR: isAnnual ? 639 : 799,
-      USD: isAnnual ? 39 : 49,
-    },
+    pro: { monthly: 10, annual: 7.99 },
+    business: { monthly: 20, annual: 18.99 },
   };
-
-  const currencySymbol = currency === 'ZAR' ? 'R' : '$';
+  const annualTotals = { pro: 95.88, business: 227.88 };
 
   const handleSubscribe = async (planId: 'pro' | 'business') => {
     setLoadingPlan(planId);
@@ -158,36 +152,11 @@ export default function UpgradeModal({ onClose, defaultPlan = 'pro' }: UpgradeMo
               >
                 <span>Annual</span>
                 <span className="px-1 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono font-bold">
-                  Save 20%
+                  Save up to 20%
                 </span>
               </button>
             </div>
 
-            {/* Currency Toggle */}
-            <div className="inline-flex rounded-md border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 p-0.5">
-              <button
-                type="button"
-                onClick={() => setCurrency('ZAR')}
-                className={`px-2.5 py-1 font-mono font-semibold rounded text-xs transition-colors duration-100 ${
-                  currency === 'ZAR'
-                    ? 'bg-surface text-slate-900 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
-                }`}
-              >
-                ZAR (R)
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrency('USD')}
-                className={`px-2.5 py-1 font-mono font-semibold rounded text-xs transition-colors duration-100 ${
-                  currency === 'USD'
-                    ? 'bg-surface text-slate-900 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
-                }`}
-              >
-                USD ($)
-              </button>
-            </div>
           </div>
         </div>
 
@@ -202,7 +171,7 @@ export default function UpgradeModal({ onClose, defaultPlan = 'pro' }: UpgradeMo
                 </span>
                 <div className="mt-2 flex items-baseline gap-1">
                   <span className="text-2xl font-bold text-slate-900 ">
-                    {currencySymbol}0
+                    $0
                   </span>
                   <span className="text-xs text-slate-500 dark:text-slate-400">/ forever</span>
                 </div>
@@ -255,10 +224,15 @@ export default function UpgradeModal({ onClose, defaultPlan = 'pro' }: UpgradeMo
                 </span>
                 <div className="mt-2 flex items-baseline gap-1">
                   <span className="text-3xl font-bold text-slate-900 ">
-                    {currencySymbol}{prices.pro[currency]}
+                    {`$${prices.pro[isAnnual ? 'annual' : 'monthly'].toFixed(2)}`}
                   </span>
                   <span className="text-xs text-slate-500 dark:text-slate-400">/ month</span>
                 </div>
+                {isAnnual && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    billed {`$${annualTotals.pro.toFixed(2)}`} once a year
+                  </p>
+                )}
                 <p className="mt-2 text-xs text-slate-600 leading-relaxed">
                   Ideal for accountants, financial advisors, SME owners, and power users.
                 </p>
@@ -320,10 +294,15 @@ export default function UpgradeModal({ onClose, defaultPlan = 'pro' }: UpgradeMo
                 </span>
                 <div className="mt-2 flex items-baseline gap-1">
                   <span className="text-2xl font-bold text-slate-900 ">
-                    {currencySymbol}{prices.business[currency]}
+                    {`$${prices.business[isAnnual ? 'annual' : 'monthly'].toFixed(2)}`}
                   </span>
                   <span className="text-xs text-slate-500 dark:text-slate-400">/ month</span>
                 </div>
+                {isAnnual && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    billed {`$${annualTotals.business.toFixed(2)}`} once a year
+                  </p>
+                )}
                 <p className="mt-2 text-xs text-slate-500 leading-relaxed">
                   For accounting practices, legal firms, and corporate audit teams.
                 </p>

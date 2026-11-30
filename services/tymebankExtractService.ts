@@ -12,6 +12,7 @@
  */
 
 import { moneyToNumber } from '../shared/finance/locale';
+import { withReadDocument } from './pdf/intake';
 
 export interface TymeBankTransaction {
   date: string;
@@ -401,41 +402,40 @@ export function convertTymeBankToExcelRows(
  * For scanned PDFs, prefer extractTymeBankStatementFromText with OCR text.
  */
 export async function extractTymeBankStatementFromFile(file: File): Promise<TymeBankExtractResult> {
-  const pdfjs = await import('pdfjs-dist');
   const bytes = await file.arrayBuffer();
-  // @ts-ignore
-  const pdf = await pdfjs.getDocument({ data: bytes }).promise;
-  const pageCount = Math.min(pdf.numPages, 50);
-  const pageTexts: string[] = [];
+  return withReadDocument(bytes, {}, async ({ pdf }) => {
+    const pageCount = Math.min(pdf.numPages, 50);
+    const pageTexts: string[] = [];
 
-  for (let p = 1; p <= pageCount; p++) {
-    const page = await pdf.getPage(p);
-    const content = await page.getTextContent();
-    const items = (content.items as Array<{ str?: string; transform?: number[] }>)
-      .filter((i) => i.str && i.str.trim())
-      .map((i) => ({
-        str: i.str!.trim(),
-        x: i.transform?.[4] ?? 0,
-        y: Math.round((i.transform?.[5] ?? 0) / 3) * 3,
-      }));
+    for (let p = 1; p <= pageCount; p++) {
+      const page = await pdf.getPage(p);
+      const content = await page.getTextContent();
+      const items = (content.items as Array<{ str?: string; transform?: number[] }>)
+        .filter((i) => i.str && i.str.trim())
+        .map((i) => ({
+          str: i.str!.trim(),
+          x: i.transform?.[4] ?? 0,
+          y: Math.round((i.transform?.[5] ?? 0) / 3) * 3,
+        }));
 
-    const lineMap = new Map<number, Array<{ str: string; x: number }>>();
-    for (const it of items) {
-      if (!lineMap.has(it.y)) lineMap.set(it.y, []);
-      lineMap.get(it.y)!.push({ str: it.str, x: it.x });
+      const lineMap = new Map<number, Array<{ str: string; x: number }>>();
+      for (const it of items) {
+        if (!lineMap.has(it.y)) lineMap.set(it.y, []);
+        lineMap.get(it.y)!.push({ str: it.str, x: it.x });
+      }
+      const sortedY = Array.from(lineMap.keys()).sort((a, b) => b - a);
+      const lines = sortedY.map((y) =>
+        lineMap
+          .get(y)!
+          .sort((a, b) => a.x - b.x)
+          .map((t) => t.str)
+          .join(' ')
+      );
+      pageTexts.push(lines.join('\n'));
     }
-    const sortedY = Array.from(lineMap.keys()).sort((a, b) => b - a);
-    const lines = sortedY.map((y) =>
-      lineMap
-        .get(y)!
-        .sort((a, b) => a.x - b.x)
-        .map((t) => t.str)
-        .join(' ')
-    );
-    pageTexts.push(lines.join('\n'));
-  }
 
-  return extractTymeBankStatementFromText(pageTexts.join('\n\n---PAGE BREAK---\n\n'), pageCount);
+    return extractTymeBankStatementFromText(pageTexts.join('\n\n---PAGE BREAK---\n\n'), pageCount);
+  });
 }
 
 /**

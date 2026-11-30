@@ -54,7 +54,7 @@ export const BrandHeader: React.FC<{
   variant?: 'horizontal' | 'stacked';
   size?: 'sm' | 'md' | 'lg';
 }> = ({ className = '' }) => (
-  <span className={`font-display font-semibold tracking-tight text-sm text-ink ${className}`}>
+  <span className={`font-display font-semibold tracking-tight text-sm text-[var(--nav-ink)] ${className}`}>
     Prism File Hero
   </span>
 );

@@ -28,11 +28,15 @@ async function getAiHeaders(): Promise<Record<string, string>> {
 }
 
 export async function parseMatrixWithLLM(
-  matrix: string[][], 
+  matrix: string[][],
   headers: string[],
-  docType: DocumentType
+  docType: DocumentType,
+  options: { allowCloudAI?: boolean } = {}
 ): Promise<Record<string, any>[]> {
   if (matrix.length === 0) return [];
+  if (options.allowCloudAI !== true) {
+    return mapMatrixOffline(matrix, headers, docType);
+  }
 
   const allParsedRows: Record<string, any>[] = [];
   const schema = getTargetSchema(docType);
@@ -233,7 +237,7 @@ function isDateCell(cell: string): boolean {
 
 function parseMoneyOffline(raw: string): { value: number | null; raw: string } {
   if (!raw) return { value: null, raw };
-  let clean = String(raw).trim().replace(/\*/g, '').replace(/^R\s*/i, '');
+  let clean = String(raw).trim().replace(/\*/g, '').replace(/^R\s*/i, '').replace(/\s/g, '');
   if (!clean) return { value: null, raw };
 
   let isNegative = false;

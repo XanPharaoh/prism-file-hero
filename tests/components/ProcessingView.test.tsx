@@ -16,7 +16,7 @@ const transaction = {
 
 const tool = {
   id: 'pdf-to-excel',
-  name: 'PDF to Excel',
+  name: 'Bank Statement Extraction',
   category: 'Convert',
   color: 'bg-indigo-500',
   icon: 'FileText',
@@ -56,6 +56,7 @@ describe('ProcessingView', () => {
     });
 
     renderProcessingView();
+    expect(screen.getByRole('heading', { level: 1, name: 'Bank Statement Extraction' })).toBeDefined();
     expect(screen.getByText('1 Transactions')).toBeDefined();
     expect(screen.getByText('Queue (1)')).toBeDefined();
 
