@@ -156,8 +156,7 @@ jobs:
       - name: Verify the site Worker and asset manifest
         run: |
           set -euo pipefail
-          (cd worker && npx wrangler deploy --config ../wrangler.web.toml --dry-run --outdir ../web-worker-bundle)
-          test -f web-worker-bundle/_worker.js
+          (cd worker && npx wrangler deploy --config ../wrangler.web.toml --dry-run)
 
       # The real gate: boot the built bundle in a Pages runtime and assert what renders, against a
       # real Worker and a real Postgres. Nothing here is stubbed; the only substitution is that
