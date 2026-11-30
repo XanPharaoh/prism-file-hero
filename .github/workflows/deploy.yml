@@ -203,6 +203,7 @@ jobs:
             deploy
             worker-bundle
             wrangler.web.toml
+          include-hidden-files: true
           retention-days: 7
 
   deploy:
