@@ -2289,8 +2289,25 @@ built bundle rather than the live site: `npm run build` succeeds and neither `Sw
 — so the search is proven to be able to find these strings when they are present.
 
 
-**Not yet true:** none of this is live. Production still serves the previous artifact, which contains
-`/app`, until this is pushed and `.github/workflows/deploy.yml` runs. `scripts/staging-probe.mjs` and the
-CI structure assertions were updated to the new contract in the same pass, so a deploy that still carried
-`deploy/app` would fail the gate rather than pass it.
+**Deployed and verified live, 2026-11-30 21:10 UTC.** Commit `f54b8ef` was pushed to `main`; workflow run
+[46512635259](https://github.com/XanPharaoh/prism-file-hero/actions/runs/46512635259) passed both jobs
+(`Build and verify the artifact`, `Deploy API + site Workers`). Probed against production afterwards:
+
+| Live probe | Result |
+| :-- | :-- |
+| `/app`, `/app/`, `/app/merge-pdf`, `/app/bank-statement-to-excel` | `301` with `location: /` |
+| `/app` headers | still carry CSP, HSTS, X-Frame-Options, restricted CORS — the redirect is wrapped by `withSecurity` |
+| `/` | `200 text/html`; `assets/site.js?v=8a77d2e49b` |
+| deployed `site.js` | SHA-256 `8a77d2e4…46e7`, byte-identical to the artifact that passed `check:release` and the light/dark panel screenshots |
+| `/app/assets/index-DURh5PyW.js` (old app bundle) | `301 → /` — no app document is reachable |
+| `/_worker.js`, `/_headers`, `/definitely-not-here.html` | `404` — routing files stay unpublished, a missing path stays missing |
+| `/api/health` on the site origin | `404`; API Worker health at `prism-worker.prismfilehero.workers.dev` answers `{"status":"ok"}` |
+| TLS 1.2 + `AES128-SHA` | still refused (protocol-version alert); TLS 1.3 connects, certificate verifies |
+
+Not verified live, and not claimed: a real signed-in entitlement answer in the new root panel (no
+production session was used), and an end-to-end PayPal checkout returning to the root (no live payment
+was made). The panel's server path is covered by the jsdom tests and the artifact gate, both of which
+answer from a real local Worker and Postgres; the live confirmation remains unproven until a real
+purchase returns.
+
 
