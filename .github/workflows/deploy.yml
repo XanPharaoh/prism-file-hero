@@ -134,7 +134,7 @@ jobs:
           set -euo pipefail
           (cd worker && npx wrangler deploy --dry-run --env="" --outdir ../worker-bundle)
           test -f worker-bundle/index.js
-          sha256sum worker-bundle/index.js > worker-bundle/SHA256SUMS
+          (cd worker-bundle && sha256sum index.js > SHA256SUMS)
 
       # A 200 that contains the marketing homepage is not an app deployment, so assert the artifact
       # actually holds both halves before anything reaches Cloudflare.
