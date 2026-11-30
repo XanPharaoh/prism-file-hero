@@ -2413,7 +2413,7 @@ export async function scannerEffect(
       canvas.height = Math.max(1, Math.round(viewport.height));
 
       if (allowTilt) {
-        const angle = (Math.random() * 0.01 - 0.005); // Subtle ±0.3° tilt
+        const angle = (i % 2 === 0 ? 1 : -1) * 0.004;
         ctx.translate(canvas.width / 2, canvas.height / 2);
         ctx.rotate(angle);
         ctx.translate(-canvas.width / 2, -canvas.height / 2);
