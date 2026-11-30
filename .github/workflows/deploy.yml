@@ -1,9 +1,8 @@
 name: Deploy Production (API + Site Workers)
 
-# One Worker Static Assets deployment serves BOTH halves of prismfilehero.com:
-#   /      the no-build marketing/tools site in ./site
-#   /app   the built React application (vite base '/app/', assembled into ./deploy by
-#          scripts/build-release.mjs, with a Worker providing the SPA fallback)
+# One Worker Static Assets deployment serves prismfilehero.com:
+#   /      the no-build marketing/tools site in ./site — the whole production surface
+#   /app   retired: the router 301s it to the root, because PayPal used to return buyers there
 # Pages custom domains cannot enforce a minimum TLS version or cipher policy, so the
 # production hostname belongs to the site Worker rather than the Pages project.
 #
@@ -126,7 +125,7 @@ jobs:
       - name: Verify the site's asset URLs match their bytes
         run: npm run check:asset-integrity
 
-      - name: Build the unified release artifact (site + /app + _worker.js)
+      - name: Build the release artifact (site + router)
         run: npm run release:build
 
       - name: Build the exact Worker bundle that will be deployed
@@ -136,18 +135,17 @@ jobs:
           test -f worker-bundle/index.js
           (cd worker-bundle && sha256sum index.js > SHA256SUMS)
 
-      # A 200 that contains the marketing homepage is not an app deployment, so assert the artifact
-      # actually holds both halves before anything reaches Cloudflare.
+      # The site is the only published surface, so assert the artifact holds exactly that: a root
+      # document, the router that wraps every response, and no second React app under /app.
       - name: Verify the artifact structure
         run: |
           set -euo pipefail
           test -f deploy/index.html                       # marketing root
-          test -f deploy/app/index.html                   # app document
-          grep -q '/app/assets/' deploy/app/index.html    # assets are mounted under /app
-          test -f deploy/_worker.js                       # router that serves /app deep links
+          test -f deploy/_worker.js                       # router: headers + the /app redirect
           grep -q 'content-security-policy' deploy/_worker.js
+          grep -q '301' deploy/_worker.js                 # /app is retired, not left to rot
           grep -q 'Strict-Transport-Security' deploy/_headers
-          ls deploy/app/assets/index-*.js >/dev/null
+          test ! -e deploy/app                            # no published workspace app
           # The release must not be able to trust locally minted tokens: no stand-in issuer, no
           # local Worker port, no localtest environment anywhere in what gets published.
           ! grep -rIq -e '8799' -e 'localtest' -e '127\.0\.0\.1:878' -e 'localhost:878' deploy

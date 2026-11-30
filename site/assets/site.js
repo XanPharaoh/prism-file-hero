@@ -627,10 +627,97 @@
   }
 
 
+  /* ---------------- payment return: the root page confirms what the server says ---------------- */
+  // PayPal returns the buyer to /?checkout=… because production is this site alone: the React app is
+  // no longer published and /app only redirects back here. The parameter decides only WHICH MESSAGE is
+  // shown — the plan, the paid-through date and the cancellation all come from the Worker, so a
+  // reloaded or shared URL cannot assert an entitlement, and the parameter is dropped once read.
+  function mountCheckoutReturn() {
+    var q = new URLSearchParams(location.search);
+    var state = q.get("checkout");
+    if (state !== "success" && state !== "cancelled") return;
+    q.delete("checkout");
+    history.replaceState({}, "", location.pathname + (q.toString() ? "?" + q.toString() : "") + location.hash);
+
+    var card = document.createElement("div");
+    card.className = "pay-return";
+    card.setAttribute("role", "status");
+    card.setAttribute("aria-live", "polite");
+    var title = document.createElement("p"); title.className = "pay-return-title";
+    var bodyText = document.createElement("p"); bodyText.className = "pay-return-body";
+    var actions = document.createElement("div"); actions.className = "pay-return-actions";
+    card.appendChild(title); card.appendChild(bodyText); card.appendChild(actions);
+    document.body.appendChild(card);
+
+    function say(tone, t, b, action) {
+      card.className = "pay-return pay-return-" + tone;
+      title.textContent = t; bodyText.textContent = b;
+      actions.replaceChildren();
+      if (action) {
+        var a = document.createElement("a");
+        a.className = "pay-return-btn"; a.href = action.href; a.textContent = action.label;
+        actions.appendChild(a);
+      }
+    }
+
+    if (state === "cancelled") {
+      say("flat", "Checkout cancelled", "PayPal reported the checkout as cancelled. Your plan is whatever the server confirms for your account.");
+      return;
+    }
+
+    say("wait", "Confirming your payment with PayPal…", "This page only reports what PayPal has confirmed server-side — returning here does not unlock anything.");
+    var tries = 0;
+    function fmt(iso) {
+      try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); }
+      catch (e) { return null; }
+    }
+    function ask() {
+      var p = (window.PRFAuth && window.PRFAuth.getToken) ? window.PRFAuth.getToken() : Promise.resolve(null);
+      p.then(function (tok) {
+        if (!tok) return { unauthenticated: true };
+        return fetch((window.PRISM && window.PRISM.WORKER ? window.PRISM.WORKER : "") + "/api/billing/entitlement", {
+          headers: { authorization: "Bearer " + tok },
+        }).then(function (r) {
+          if (r.status === 401) return { unauthenticated: true };
+          if (!r.ok) throw new Error("entitlement " + r.status);
+          return r.json();
+        });
+      }).then(function (e) {
+        if (e.unauthenticated) {
+          say("flat", "Sign in to confirm your subscription",
+            "You returned from PayPal, but this browser has no session, so there is no account to check.",
+            { href: BASE + "account.html", label: "Sign in" });
+          return;
+        }
+        if (e.entitled) {
+          var through = e.paid_until ? fmt(e.paid_until) : null;
+          say("ok", (e.plan || "pro") + " is active",
+            (through ? "Paid through " + through + ". " : "") + "Access is granted by the server from a verified payment, so it survives refresh and sign-out.");
+          return;
+        }
+        tries += 1;
+        if (tries >= 6) {
+          say("warn", "Not confirmed yet",
+            "PayPal has not confirmed a payment covering this period yet" +
+            (e.subscription_status ? " (subscription: " + e.subscription_status + ")" : "") +
+            ". If you paid, check again in a minute — the confirmation arrives with PayPal's webhook.");
+          return;
+        }
+        window.setTimeout(ask, 2000);
+      }).catch(function () {
+        tries += 1;
+        if (tries >= 6) say("warn", "Not confirmed yet", "The payment check could not reach the server. Try again shortly.");
+        else window.setTimeout(ask, 2000);
+      });
+    }
+    ask();
+  }
+
+
   /* ---------------- boot ---------------- */
   function boot() {
     if (window.PRISM) window.PRISM.ALL.forEach(function (f) { FEATURE[f.name] = f.slug; });
-    mountNav(); mountFooter(); mountTicker(); mountTools(); mountFinBand(); mountBilling(); mountDemo(); mountAuth(); motion();
+    mountNav(); mountFooter(); mountTicker(); mountTools(); mountFinBand(); mountBilling(); mountDemo(); mountAuth(); mountCheckoutReturn(); motion();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

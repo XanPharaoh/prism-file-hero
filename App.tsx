@@ -3,10 +3,9 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { useAuth, useUser, useClerk } from '@clerk/react';
 import {
-  Layers, Search, X, Menu, History, UploadCloud, Icon,
+  Layers, Search, X, Menu, UploadCloud, Icon,
   CheckCircle, XCircle, AlertTriangle, Info,
 } from './src/components/ui/Icon';
-import { Sun, Moon } from 'lucide-react';
 import { BrandHeader } from './src/components/ui/Brand';
 import { ProcessStatus, type ToolID } from './src/types';
 import { getToolById } from './src/registry/toolRegistry';
@@ -563,31 +562,6 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
 
             {/* Right: state and account */}
             <div className="flex items-center gap-2">
-              <button
-                onClick={s.toggleDarkMode}
-                aria-label={s.isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-                title={s.isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-                className="p-2 rounded-full border border-[var(--nav-line)] text-[var(--nav-muted)] hover:text-[var(--nav-ink)] transition-colors"
-              >
-                {s.isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-              </button>
-
-              {!internalDesktop && s.user && (
-                <button
-                  onClick={() => { s.setShowHistory(true); s.setSelectedTool(null); }}
-                  aria-label="View processing history"
-                  title="History"
-                  aria-current={s.showHistory ? 'page' : undefined}
-                  className={`hidden sm:inline-flex p-2 rounded-full border transition-colors ${
-                    s.showHistory
-                      ? 'bg-accent border-accent text-white'
-                      : 'border-[var(--nav-line)] text-[var(--nav-muted)] hover:text-[var(--nav-ink)]'
-                  }`}
-                >
-                  <History className="w-4 h-4" />
-                </button>
-              )}
-
               {internalDesktop ? (
                 <span className="text-xs font-bold text-[var(--nav-muted)]">Pro</span>
               ) : s.user ? (

@@ -37,6 +37,8 @@ Every item was verified by querying the running local stack or reading the file,
 
 | R23 | Production remains on a Pages custom domain | Cloudflare documents that Pages hostnames cannot enforce minimum TLS version or cipher suites; ARTEX reproduced TLS 1.2/`AES128-SHA` on the apex | Production now uses the `prism-web` Worker Static Assets custom domains for `prismfilehero.com` and `www.prismfilehero.com`, with zone-level TLS 1.3 enforced. The Pages project remains only as a deployment archive/rollback surface. |
 
+| R24 | Production serves two product designs — marketing at `/`, the React workspace app at `/app` | `worker/src/billing/urls.ts` sent PayPal buyers to `${FRONTEND_URL}/app?checkout=success`, and `grep -rn checkout site/` proved the marketing site had no payment confirmation surface at all | Production is the marketing/tools design alone. `build-release.mjs` stopped building and copying `dist/` into `deploy/app`; the router `301`s `/app` and `/app/*` to `/`; `checkoutTargets()` returns `${base}/?checkout=success`; and `site/assets/site.js` now confirms the payment from `/api/billing/entitlement` on the root. The React app stays in the repo for the desktop builds. Measured: `check:release` 37/37, `npm test` 1,047 passed / 6 skipped. **Live only after the next deploy.** |
+
 ## 1. Baseline vs. target
 
 | Surface | Measured baseline (`main` @ `bcb8607`) | Target |

@@ -16,8 +16,12 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 
 import { join } from 'node:path';
 import { spawn, execSync } from 'node:child_process';
 
+// The published artifact stopped carrying /app on 2026-11-30 (production is the marketing design
+// alone), so this audit runs against the dev server:
+//   vite --port 5173 &  PRISM_APP_URL=http://127.0.0.1:5173 node scripts/feature-audit/ui-feature-audit.mjs
+const EXTERNAL = process.env.PRISM_APP_URL || '';
 const PORT = Number(process.env.PAGES_PORT || 8790);
-const PAGES = `http://127.0.0.1:${PORT}`;
+const PAGES = EXTERNAL || `http://127.0.0.1:${PORT}`;
 const LOCAL_WORKER = 'http://127.0.0.1:8787';
 const PROD_WORKER_RE = /prism-worker\.prismfilehero\.workers\.dev/;
 const EV = 'evidence/features/ui';
@@ -86,10 +90,10 @@ async function aiUsage() {
 const aiBefore = await aiUsage();
 
 // ================= start the Pages runtime over the artifact =================
-const server = spawn('npx', ['--yes', 'wrangler', 'pages', 'dev', 'deploy', '--port', String(PORT), '--ip', '127.0.0.1'], {
+const server = EXTERNAL ? null : spawn('npx', ['--yes', 'wrangler', 'pages', 'dev', 'deploy', '--port', String(PORT), '--ip', '127.0.0.1'], {
   cwd: process.cwd(), stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
 });
-const stop = () => { try { server.kill('SIGTERM'); } catch {} };
+const stop = () => { try { server?.kill('SIGTERM'); } catch {} };
 process.on('exit', stop);
 process.on('SIGINT', () => { stop(); process.exit(130); });
 { let up = false; for (let i = 0; i < 90; i++) { await new Promise((r) => setTimeout(r, 1000)); try { const r = await fetch(`${PAGES}/app/`, { redirect: 'manual' }); if (r.status < 500) { up = true; break; } } catch {} } if (!up) { console.error('FATAL Pages did not come up'); stop(); process.exit(2); } }

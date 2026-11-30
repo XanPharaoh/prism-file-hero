@@ -14,14 +14,14 @@ afterEach(() => vi.unstubAllGlobals());
 describe('checkout return targets', () => {
   it('builds both targets under an explicit frontend origin', () => {
     expect(checkoutTargets('https://prism.app')).toEqual({
-      returnUrl: 'https://prism.app/app?checkout=success',
-      cancelUrl: 'https://prism.app/app?checkout=cancelled',
+      returnUrl: 'https://prism.app/?checkout=success',
+      cancelUrl: 'https://prism.app/?checkout=cancelled',
     });
   });
 
   it('keeps a base path and a trailing slash without doubling it', () => {
-    expect(checkoutTargets('http://127.0.0.1:5173/')!.returnUrl).toBe('http://127.0.0.1:5173/app?checkout=success');
-    expect(checkoutTargets('https://cdn.example.com/app/')!.returnUrl).toBe('https://cdn.example.com/app/app?checkout=success');
+    expect(checkoutTargets('http://127.0.0.1:5173/')!.returnUrl).toBe('http://127.0.0.1:5173/?checkout=success');
+    expect(checkoutTargets('https://cdn.example.com/app/')!.returnUrl).toBe('https://cdn.example.com/app/?checkout=success');
   });
 
   it('refuses to construct a target when the frontend is not configured', () => {

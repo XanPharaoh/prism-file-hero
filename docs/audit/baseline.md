@@ -2226,3 +2226,71 @@ project remains only as an archive/rollback surface.
 of deploying the production hostname to Pages. `wrangler.web.toml` is the durable routing source of
 truth, and `deploy/.assetsignore` prevents `_worker.js`, `_headers`, `_redirects`, and itself from
 being published as static assets.
+
+## One production design: `/app` retired — 2026-11-30
+
+The release artifact had carried two product surfaces: the marketing/tools site at `/` and the React
+workspace app at `/app`. They are different designs of the same product, and the owner chose to ship
+one: **production is `prismfilehero.com` alone**. `scripts/build-release.mjs` no longer builds or copies
+`dist/` into `deploy/app`; the React source stays in the repository for the desktop builds and
+`npm run dev`, and `npm run release:build:staging` no longer runs `vite build` at all.
+
+Retiring a published route is not the same as deleting it, so the router now answers every
+`/app` and `/app/*` GET/HEAD with `301 → /` instead of leaving bookmarks, shared links and PayPal's
+return target to rot into 404s.
+
+That last one was the reason this could not be a pure deletion: `worker/src/billing/urls.ts` built the
+PayPal `return_url` as `${FRONTEND_URL}/app?checkout=success`, and the marketing site had no payment
+confirmation surface at all — `grep -rn "checkout" site/` returned nothing. A buyer would have come back
+to a page that said nothing about the payment they had just made. So:
+
+- `checkoutTargets()` now returns `${base}/?checkout=success` and `${base}/?checkout=cancelled`
+  (`tests/checkoutUrls.test.ts` was edited first and measured failing: 2 failed → then green);
+- `site/assets/site.js` gained `mountCheckoutReturn()`, which renders a `role="status"` panel on the
+  root, reads the plan and paid-through date from `/api/billing/entitlement`, and drops `?checkout=`
+  from the URL once read — the parameter chooses only the message, exactly as in `CheckoutStatus.tsx`.
+  Five new jsdom tests in `tests/siteCheckoutReturn.test.ts` pin that, including "says nothing when the
+  visitor did not come back from PayPal" and "reports a cancelled checkout without claiming anything
+  about a payment";
+- `site/financial.html`'s "Start with the engine" CTA moved from `/app` to
+  `features/bank-statement-to-xlsx.html`, the page that actually runs the statement tool in the browser
+  (`tests/e2e/site-visibility.mjs` pinned the old `/app` href and was updated to the new contract);
+- the landing page's demo bullet promised that "Every other tool opens ready to drop in the full web
+  workspace" — a surface that no longer exists, so it now says every other tool has its own page;
+- `scripts/feature-audit/ui-feature-audit.mjs` and `uploader-check.mjs` drove the React app through the
+  published artifact, which is no longer possible. They now accept `PRISM_APP_URL` and skip booting
+  `./deploy` when it is set, instead of reporting twenty bogus failures against a redirect.
+
+Measured after the change, from a fresh `node scripts/build-release.mjs`:
+
+| Gate / probe | Result |
+| :-- | :-- |
+| `npx tsc --noEmit`, `npm run typecheck --prefix worker` | pass |
+| `npm test` | **1,047 passed, 6 skipped** (105 files passed, 1 skipped) |
+| `npm run release:build` + `check:release` | **37 passed, 0 failed** — including `/app`, `/app/`, `/app/merge-pdf` and `/app/bank-statement-to-excel` each answering `301` with `location: /`, `deploy/app` absent, `/?checkout=success` rendering the panel, and the parameter gone from the URL |
+| `npm run check:asset-integrity` | pass — 52 pages, 251 fingerprinted references, 208 SRI-pinned, after `generate-features.mjs` + `asset-version.mjs` re-ran for the edited `site.js`/`site.css` |
+| `npm run check:site-guard` | 4 passed, 0 failed |
+| `node tests/e2e/site-visibility.mjs` | pass — light, OS-dark and explicit-dark contrast plus the retargeted financial CTA |
+| artifact | 110 files, 27 MB — the marketing/tools site and nothing else |
+| panel rendered in a real browser | read from the booted artifact at `/?checkout=success`, screenshotted in light and dark: dark text on the light card and light text on the dark card both legible, "Sign in" affordance present, and the copy grants nothing |
+
+One gate defect surfaced while measuring this and is now fixed: `release-artifact-check.mjs` started its
+own `wrangler pages dev` on `:8790` but only probed "did something answer", so a leftover server from an
+earlier session silently supplied a *different* artifact — a `pages dev` started on Nov 27 was still
+holding `:8790` and serving the retired `/app` bundle. The script now refuses to run on a port that
+already answers. The stale server was stopped; nothing else was listening there.
+
+The two header controls the owner asked to remove — the light/dark toggle and the processing-history
+button — were deleted from `App.tsx` (with the now-unused `Sun`/`Moon`/`History` imports). History stays
+reachable through `ToolSidebar.tsx` and `MobileBottomNav.tsx`, which both already call
+`setShowHistory(true)`. Because `/app` is no longer a published surface, this was verified against the
+built bundle rather than the live site: `npm run build` succeeds and neither `Switch to Light Mode` nor
+`View processing history` survives into `dist/assets/*.js`, while a positive control (`Log In`) still does
+— so the search is proven to be able to find these strings when they are present.
+
+
+**Not yet true:** none of this is live. Production still serves the previous artifact, which contains
+`/app`, until this is pushed and `.github/workflows/deploy.yml` runs. `scripts/staging-probe.mjs` and the
+CI structure assertions were updated to the new contract in the same pass, so a deploy that still carried
+`deploy/app` would fail the gate rather than pass it.
+

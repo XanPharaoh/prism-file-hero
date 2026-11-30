@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
- * Verifies the ASSEMBLED release artifact (./deploy) the way Pages will serve it — not by checking
- * for a 200, but by booting the built bundle and asserting what actually renders.
+ * Verifies the ASSEMBLED release artifact (./deploy) the way the site Worker will serve it — not by
+ * checking for a 200, but by booting the built bundle and asserting what actually renders.
  *
  *   node scripts/build-release.mjs && node scripts/release-artifact-check.mjs
  *
- * The Pages server is started and stopped by this script. It used to assume one was already
- * listening on 8790, which meant a leftover `pages dev` from an earlier run could silently supply
- * a *different* artifact to the checks.
+ * The Pages server is started and stopped by this script, and it refuses to start on a port that
+ * already answers: a leftover `pages dev` from an earlier session silently supplied a *different*
+ * artifact to the checks (measured — a three-day-old server on :8790 served the retired /app bundle).
  *
  * The artifact is built for production, so its bundle calls the DEPLOYED Worker origin. To exercise
- * the real app logic against the local Worker + local database, every request to that origin is
+ * the real server logic against the local Worker + local database, every request to that origin is
  * re-pointed at http://127.0.0.1:8787 — the response still comes from the real Worker and real DB,
  * nothing is stubbed. That is the only substitution made here, and it is reported as such.
  */
@@ -26,6 +26,17 @@ const PROD_WORKER_RE = /prism-worker\.prismfilehero\.workers\.dev/;
 
 let pass = 0, fail = 0;
 const ok = (n, c, e = '') => { c ? (pass++, console.log(`PASS ${n}`)) : (fail++, console.log(`FAIL ${n} ${e}`)); return c; };
+
+// Refuse to start on a busy port. A `pages dev` left over from an earlier session answers with the
+// artifact it was launched against, so the readiness probe below would report success while every
+// assertion ran against a stale build. (Measured: a three-day-old server on :8790 served the retired
+// /app bundle while the checks that were supposed to prove /app was gone reported on it.)
+try {
+  const preflight = await fetch(`${PAGES}/`, { signal: AbortSignal.timeout(3000) });
+  await preflight.body?.cancel?.();
+  console.error(`FATAL something already answers on ${PAGES} (status ${preflight.status}) — stop it before running this gate, or set PAGES_PORT to a free port.`);
+  process.exit(2);
+} catch { /* free, as it should be */ }
 
 // Start the Pages runtime over the artifact, and make sure it dies with this run.
 const server = spawn('npx', ['--yes', 'wrangler', 'pages', 'dev', 'deploy', '--port', String(PORT), '--ip', '127.0.0.1'], {
@@ -89,10 +100,18 @@ const doc = async (path) => {
 const home = await doc('/');
 ok('marketing site still owns /', !home.isApp && /document|PDF|Prism/i.test(home.text), `appDoc=${home.isApp}`);
 
-// 2. the app is really served and really boots at /app
-const app = await doc('/app/');
-ok('/app serves the built React document', app.isApp, '');
-ok('/app actually mounts (not an empty shell)', app.mounted, `children=${app.mounted}`);
+// 2. the React app is not published: production is the marketing design alone, and /app only
+//    redirects back to it. A stale deploy/app directory would be a second, divergent product UI.
+ok('the artifact carries no /app directory', !existsSync(join('deploy', 'app')), '');
+for (const gone of ['/app', '/app/', '/app/merge-pdf', '/app/bank-statement-to-excel']) {
+  const r = await fetch(`${PAGES}${gone}`, { redirect: 'manual' });
+  const location = r.headers.get('location') || '';
+  const followed = await fetch(`${PAGES}${gone}`, { redirect: 'follow' });
+  const landed = new URL(followed.url).pathname;
+  await followed.body?.cancel?.();
+  ok(`${gone} redirects to the site root instead of serving an app document`,
+    r.status === 301 && location === '/' && landed === '/', `status=${r.status} location=${location} landed=${landed}`);
+}
 
 // 2b. Browser hardening is served by the artifact, not merely present in source.
 const REQUIRED_HEADERS = [
@@ -103,7 +122,7 @@ const REQUIRED_HEADERS = [
   'referrer-policy',
   'permissions-policy',
 ];
-for (const path of ['/', '/app/', '/assets/site.js']) {
+for (const path of ['/', '/pricing.html', '/assets/site.js']) {
   const response = await fetch(`${PAGES}${path}`);
   const missing = REQUIRED_HEADERS.filter((name) => !response.headers.has(name));
   const cors = response.headers.get('access-control-allow-origin');
@@ -114,52 +133,38 @@ for (const path of ['/', '/app/', '/assets/site.js']) {
   ok(`${path} permits the Cloudflare Insights beacon`, /script-src[^;]*https:\/\/static\.cloudflareinsights\.com/.test(csp), csp.slice(0, 180));
   await response.body?.cancel?.();
 }
-for (const path of ['/app/merge-pdf', '/app/ocr-pdf', '/app/bank-statement-to-excel']) {
+for (const path of ['/features/merge-pdf.html', '/features/bank-statement-to-xlsx.html', '/tools.html']) {
   const d = await doc(path);
-  ok(`deep link ${path} serves the app document`, d.isApp, '');
-  ok(`deep link ${path} renders app UI after boot`, d.mounted && /PDF|tool|bank|statement|Prism/i.test(d.text), d.text.slice(0, 60));
+  ok(`tool page ${path} serves the marketing document`, !d.isApp && /PDF|tool|statement|Prism/i.test(d.text), d.text.slice(0, 60));
 }
-await page.goto(`${PAGES}/app/merge-pdf`, { waitUntil: 'load' });
-await page.reload({ waitUntil: 'load' });
-await page.waitForTimeout(2500);
-const reloaded = await page.evaluate(() => (document.getElementById('root')?.childElementCount ?? 0) > 0);
-ok('refresh on a deep link keeps the app (no marketing fallback, no 404)', reloaded, '');
 
-// 4. checkout return query reaches the app and asks the server
-await page.goto(`${PAGES}/app/?checkout=success`, { waitUntil: 'load' });
+// 4. the PayPal return lands on the site root, where the panel asks the Worker rather than asserting
+//    a plan from the URL. The headless browser has no Clerk session on an http origin, so the honest
+//    answer is "sign in to confirm" — never a claim that a payment went through.
+await page.goto(`${PAGES}/?checkout=success`, { waitUntil: 'load' });
 await page.waitForTimeout(4000);
 const panel = await page.getByRole('status').textContent().catch(() => '');
-ok('?checkout=success renders the return panel from the app document', /Confirming your payment|Sign in to confirm/i.test(panel ?? ''), JSON.stringify(panel).slice(0, 140));
-ok('the panel asks the Worker (re-pointed locally), not Pages', !/Page not found/.test(panel ?? ''), '');
+ok('/?checkout=success renders the payment-confirmation panel', /Confirming your payment|Sign in to confirm/i.test(panel ?? ''), JSON.stringify(panel).slice(0, 160));
+ok('the panel grants nothing it did not read from the server', !/is active/i.test(panel ?? ''), JSON.stringify(panel).slice(0, 120));
+ok('the checkout parameter is dropped so a reload cannot re-assert it', !/checkout=/.test(page.url()), page.url());
 
 // 5. API routing stays separate from the Pages project
 const apiOnPages = await fetch(`${PAGES}/api/health`).then((r) => r.status).catch(() => 0);
 ok('Pages does not serve /api/* (Worker origin stays separate)', apiOnPages === 404, `status=${apiOnPages}`);
 
-// 6. A missing asset is an error, not the app document (the failure mode a naive SPA fallback creates)
-for (const missing of ['/app/assets/does-not-exist.js', '/app/assets/does-not-exist.css', '/definitely-not-here.html']) {
+// 6. A missing file is an error, not some other page (the failure mode a naive SPA fallback creates)
+for (const missing of ['/assets/does-not-exist.js', '/assets/does-not-exist.css', '/definitely-not-here.html']) {
   const r = await fetch(`${PAGES}${missing}`);
   const body = await r.text();
   const isAppDoc = /id="root"/.test(body) && /\/app\/assets\/index-/.test(body);
-  ok(`missing file ${missing} returns an error, not the app document`, r.status === 404 && !isAppDoc, `status=${r.status} appDoc=${isAppDoc}`);
-}
-
-// 6b. The app's offline OCR bundle ships inside the artifact. `services/ocrService.ts` asks
-//     tesseract.js for /app/ocr/*; if those files are absent the app's "runs on your device" claim
-//     is false in production, and a SPA fallback would quietly answer with the app document.
-for (const [asset, kind] of [['/app/ocr/tesseract-worker.min.js', 'javascript'],
-                             ['/app/ocr/core/tesseract-core-simd-lstm.wasm.js', 'javascript'],
-                             ['/app/ocr/langdata/eng.traineddata.gz', 'gzip']]) {
-  const r = await fetch(`${PAGES}${asset}`);
-  const type = r.headers.get('content-type') || '';
-  ok(`${asset} ships in the artifact as ${kind}`, r.status === 200 && !/text\/html/.test(type), `status=${r.status} type=${type}`);
-  await r.body?.cancel?.();
+  ok(`missing file ${missing} returns an error, not another page`, r.status === 404 && !isAppDoc, `status=${r.status} appDoc=${isAppDoc}`);
 }
 
 // 7. The router travels inside the artifact (a deploy/functions directory is resolved relative to
 //    the CLI's working directory and silently disappears from a repo-root `pages deploy deploy`).
 const routerSrc = existsSync('deploy/_worker.js') ? readFileSync('deploy/_worker.js', 'utf8') : '';
-ok('artifact carries its own router at deploy/_worker.js', routerSrc.includes('/app/index.html') && routerSrc.includes('ASSETS'), '');
+ok('artifact carries its own router at deploy/_worker.js', routerSrc.includes('ASSETS') && routerSrc.includes('SECURITY_HEADERS'), '');
+ok('the router sends /app back to the root', /\/app/.test(routerSrc) && /301/.test(routerSrc), '');
 ok('no stray functions/ directory that CI could fail to detect', !existsSync('deploy/functions'), '');
 const webConfig = existsSync('wrangler.web.toml') ? readFileSync('wrangler.web.toml', 'utf8') : '';
 ok('site Worker config serves assets through the security router', /run_worker_first\s*=\s*true/.test(webConfig) && /binding\s*=\s*"ASSETS"/.test(webConfig), '');

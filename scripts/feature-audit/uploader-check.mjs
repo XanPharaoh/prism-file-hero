@@ -18,8 +18,12 @@ import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 
+// The published artifact stopped carrying /app on 2026-11-30 (production is the marketing design
+// alone), so this audit runs against the dev server:
+//   vite --port 5173 &  PRISM_APP_URL=http://127.0.0.1:5173 node scripts/feature-audit/uploader-check.mjs
+const EXTERNAL = process.env.PRISM_APP_URL || '';
 const PORT = Number(process.env.PAGES_PORT || 8794);
-const PAGES = `http://127.0.0.1:${PORT}`;
+const PAGES = EXTERNAL || `http://127.0.0.1:${PORT}`;
 const LOCAL_WORKER = process.env.WORKER_URL || 'http://127.0.0.1:8787';
 const PROD_WORKER_RE = /prism-worker\.prismfilehero\.workers\.dev/;
 const EV = 'evidence/features/uploader';
@@ -43,10 +47,10 @@ async function makePdf(name, pages) {
 const A = await makePdf('up-A', 3);
 const B = await makePdf('up-B', 3);
 
-const server = spawn('npx', ['--yes', 'wrangler', 'pages', 'dev', 'deploy', '--port', String(PORT), '--ip', '127.0.0.1'], {
+const server = EXTERNAL ? null : spawn('npx', ['--yes', 'wrangler', 'pages', 'dev', 'deploy', '--port', String(PORT), '--ip', '127.0.0.1'], {
   cwd: process.cwd(), stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
 });
-const stop = () => { try { server.kill('SIGTERM'); } catch { /* gone */ } };
+const stop = () => { try { server?.kill('SIGTERM'); } catch { /* gone */ } };
 process.on('exit', stop);
 process.on('SIGINT', () => { stop(); process.exit(130); });
 

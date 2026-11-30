@@ -137,8 +137,8 @@ try {
   await page.goto(sitePage('financial.html'));
   assert.equal(
     await page.getByRole('link', { name: 'Start with the engine' }).getAttribute('href'),
-    '/app',
-    'financial CTA must open the app for the guest try',
+    'features/bank-statement-to-xlsx.html',
+    'financial CTA must open the statement tool page — /app is retired and the site is the product',
   );
   await page.close();
   console.log('site visibility: light, OS-dark, explicit-dark, and financial CTA passed');

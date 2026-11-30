@@ -88,19 +88,20 @@ else {
   await browser.close();
 }
 
-// ── 4. Staging Pages: routes, noindex, and the app document ───────────────────────────────
+// ── 4. Staging site: routes, noindex, and the retired /app namespace ──────────────────────
 {
-  const head = async (p) => { const r = await fetch(`${PAGES}${p}`, { redirect: 'manual' }); return { status: r.status, robots: r.headers.get('x-robots-tag'), type: r.headers.get('content-type') }; };
+  const head = async (p) => { const r = await fetch(`${PAGES}${p}`, { redirect: 'manual' }); return { status: r.status, location: r.headers.get('location'), robots: r.headers.get('x-robots-tag'), type: r.headers.get('content-type') }; };
   const home = await head('/');
   ok('staging homepage serves', home.status === 200, JSON.stringify(home));
   ok('staging is not indexable (homepage)', /noindex/.test(home.robots || ''), JSON.stringify(home));
-  const app = await head('/app/');
-  ok('/app serves the app document on staging', app.status === 200 && /text\/html/.test(app.type || ''), JSON.stringify(app));
-  ok('staging is not indexable (/app)', /noindex/.test(app.robots || ''), JSON.stringify(app));
+  const gone = await head('/app/');
+  ok('/app redirects to the site root on staging', gone.status === 301 && gone.location === '/', JSON.stringify(gone));
   const deep = await head('/app/merge-pdf');
-  ok('a deep link serves the app document (refresh-safe)', deep.status === 200 && /text\/html/.test(deep.type || ''), JSON.stringify(deep));
-  const missing = await head('/app/assets/definitely-missing.js');
-  ok('a missing app asset is a real 404, not the HTML document', missing.status === 404, JSON.stringify(missing));
+  ok('an /app deep link redirects too (no stale app document)', deep.status === 301 && deep.location === '/', JSON.stringify(deep));
+  const tool = await head('/features/merge-pdf.html');
+  ok('a tool page serves HTML and is not indexable on staging', tool.status === 200 && /text\/html/.test(tool.type || '') && /noindex/.test(tool.robots || ''), JSON.stringify(tool));
+  const missing = await head('/assets/definitely-missing.js');
+  ok('a missing asset is a real 404, not the homepage', missing.status === 404, JSON.stringify(missing));
   const robotsTxt = await (await fetch(`${PAGES}/robots.txt`)).text();
   ok('robots.txt disallows everything on staging', /Disallow: \/\/?/.test(robotsTxt), robotsTxt.slice(0, 40));
 }
