@@ -188,6 +188,21 @@ ok('site Worker config serves assets through the security router', /run_worker_f
 ok('site Worker owns both production custom domains', /pattern\s*=\s*"prismfilehero\.com"/.test(webConfig) && /pattern\s*=\s*"www\.prismfilehero\.com"/.test(webConfig), '');
 const assetsIgnore = existsSync('deploy/.assetsignore') ? readFileSync('deploy/.assetsignore', 'utf8') : '';
 ok('Worker asset upload excludes Pages-only routing files', /^_worker\.js$/m.test(assetsIgnore) && /^_headers$/m.test(assetsIgnore) && /^_redirects$/m.test(assetsIgnore), '');
+// A missing lazy chunk is exactly how sign-in broke in production on 2026-12-01: the bundle loaded,
+// the sign-in card never did. The lock and the published files must agree.
+{
+  const vendorDir = join('deploy', 'assets', 'vendor');
+  const lock = existsSync(join(vendorDir, 'clerk.lock.json'))
+    ? JSON.parse(readFileSync(join(vendorDir, 'clerk.lock.json'), 'utf8'))
+    : {};
+  const locked = Object.keys(lock.chunks ?? {});
+  const missing = locked.filter((name) => !existsSync(join(vendorDir, name)));
+  ok(
+    'the published Clerk bundle carries every lazy chunk it requests',
+    locked.length >= 50 && missing.length === 0,
+    `locked=${locked.length} missing=${missing.slice(0, 4).join(',')}`,
+  );
+}
 
 // 8. Synthetic authentication cannot be present in what gets published
 const SYNTHETIC_MARKERS = ['127.0.0.1:8799', 'localhost:8799', '127.0.0.1:8787', '127.0.0.1:8788', 'localhost:8787', 'localhost:8788', '127.0.0.1:5173', '127.0.0.1:5174', 'localtest', '/mint?sub='];

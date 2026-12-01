@@ -2518,3 +2518,34 @@ is the deployed staging site — which is up (200) but does not yet carry this b
 `https://prism-file-hero-staging.pages.dev` once this artifact is deployed there, or on production
 after the nine-commit push. Neither happened in this pass: deploying staging is a shared-resource
 change and was not authorized, and nothing was pushed.
+
+## 2026-12-01 — sign-in was broken in production: the vendored Clerk bundle had no chunks
+
+Found while testing the owner's "I cannot now just click sign in": the vendored
+`site/assets/vendor/clerk.browser.js` (locked 2026-11-26 at 5.128.3) is a webpack entry that loads its
+UI lazily. The 54 `*_clerk.browser_7f6f7c_5.128.3.js` chunks were never vendored, so `mountSignIn`
+died with `ChunkLoadError` / 404 and every sign-in attempt fell back to "Sign-in couldn't load".
+**Measured live on prismfilehero.com before the fix:** `vendors_clerk.browser_7f6f7c_5.128.3.js` →
+404, mount empty, fallback shown. This predates this branch — the chunk set simply never travelled
+with the bundle — and no gate covered it, which is why it shipped.
+
+**Fix:** all 54 chunks downloaded from the same pinned package (`@clerk/clerk-js@5.128.3`, jsDelivr)
+into `site/assets/vendor/`, each recorded with sha256 + size in a new `chunks` map in
+`clerk.lock.json`. `tests/clerkVendor.test.ts` now checks every locked chunk's bytes, the absence of
+strays, and that every chunk filename carries the build hash + version the bundle itself embeds
+(`i.h=()=>"7f6f7c51c173f2db"`). `check:release` gained assertion 44: the published artifact must carry
+at least 50 locked chunks with none missing.
+
+**Measured after the fix**
+
+| Gate | Result |
+| :-- | :-- |
+| `tests/clerkVendor.test.ts` | 4 passed; hiding one chunk fails two of them (mutation run) |
+| `npm test` | **1,095 passed, 6 skipped** |
+| `check:release` | **44 passed, 0 failed** (was 43; the chunk assertion is the new one) |
+| staging (dev Clerk instance) redeployed | `/account` mounts the real card: GitHub, Google, email + password — `mountHtmlLen=10443`, 0 console errors, 0 chunk 404s |
+| production before fix | 404 on `vendors_clerk.browser_…js`, mount empty (measured this day) |
+
+**Not proven yet:** a completed sign-in. No credentials were entered anywhere; the card's rendering and
+its Google/GitHub buttons are verified, the OAuth round trip is the owner's to perform. Production is
+fixed by the same commit and is exercised after the deploy that follows this entry.
