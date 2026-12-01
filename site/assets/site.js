@@ -741,7 +741,6 @@
     if (p.email) who.appendChild(acctEl("p", "acct-email", p.email));
     identity.appendChild(avatar); identity.appendChild(who);
     profile.appendChild(identity);
-    profile.appendChild(acctEl("p", "acct-note", "Picture, username, password and two-factor are managed by Clerk's secure profile."));
     var edit = acctBtn("acct-btn-accent", "Edit profile");
     edit.addEventListener("click", function () {
       try { if (typeof clerk.openUserProfile === "function") clerk.openUserProfile({}); } catch (e) { /* modal unavailable */ }

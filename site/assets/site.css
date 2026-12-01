@@ -361,7 +361,6 @@ footer a:hover{color:var(--slab-ink) !important;}
 .acct-avatar img{width:100%;height:100%;object-fit:cover;display:block;}
 .acct-handle{font-family:'Outfit',ui-sans-serif,sans-serif;font-size:1.25rem;font-weight:600;line-height:1.25;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .acct-email{margin-top:.25rem;font-size:13px;color:var(--slab-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.acct-note{margin-top:1.25rem;font-size:13px;line-height:1.6;color:var(--slab-muted);}
 .acct-actions{margin-top:1.25rem;display:flex;flex-wrap:wrap;gap:.5rem;}
 .acct-btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;padding:.55rem 1.05rem;border-radius:9999px;font-size:13px;font-weight:600;line-height:1;text-decoration:none;cursor:pointer;transition:background .2s ease,border-color .2s ease,color .2s ease;border:1px solid transparent;font-family:inherit;}
 .acct-btn-accent{background:var(--accent);color:var(--on-accent);}
