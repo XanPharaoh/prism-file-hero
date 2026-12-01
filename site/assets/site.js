@@ -618,12 +618,21 @@
   }
 
   /* ---------------- Clerk headless auth bridge (lazy; powers AI session tokens) ---------------- */
-  // Clerk needs a real, secure origin to run its cookie/handshake flow. On a file:// preview (or any
-  // non-https origin) the live key can never establish a session, so loading it just spins and gets
-  // rate-limited ("too many requests"). There the bridge disables itself and the pages fall back.
+  // Clerk needs a real session origin. The production key is bound to prismfilehero.com and cannot
+  // establish a session anywhere else, so the bridge disables itself off-https — loading it would
+  // just spin and get rate-limited ("too many requests"), as measured on a file:// preview. The one
+  // exception is an explicit one: a DEVELOPMENT key (pk_test_) on loopback http, which is exactly
+  // what Clerk builds for local testing. A live key never enables off https, wherever it is served.
   window.PRFAuth = (function () {
     function pk() { return (window.PRISM && window.PRISM.AUTH && window.PRISM.AUTH.clerkPublishableKey) || ""; }
-    function originAllowed() { try { return window.location.protocol === "https:"; } catch (e) { return false; } }
+    function testKey() { return pk().indexOf("pk_test_") === 0; }
+    function originAllowed() {
+      try {
+        if (window.location.protocol === "https:") return true;
+        var host = window.location.hostname;
+        return testKey() && (host === "localhost" || host === "127.0.0.1");
+      } catch (e) { return false; }
+    }
     var inst = null, loading = null, listeners = [];
     function clerkDomain() { var k = pk(); try { return atob(k.split("_")[2]).slice(0, -1); } catch (e) { return "clerk.prismfilehero.com"; } }
     function loadScript(src) { return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = src; s.async = true; s.crossOrigin = "anonymous"; s.onload = res; s.onerror = function () { rej(new Error("Clerk script failed: " + src)); }; document.head.appendChild(s); }); }

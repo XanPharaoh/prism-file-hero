@@ -2489,3 +2489,32 @@ like that just drop the gradient".
   no username and the pill falls back to email. Nothing in this repo can flip that setting.
 - No live PayPal cancellation was performed; the cancel path is exercised against intercepted 200/409
   responses and the Worker's own ownership checks, not a real subscription.
+
+## 2026-12-01 — what local sign-in can and cannot do (measured)
+
+Owner, looking at `http://127.0.0.1:8790/account`: "I cannot now just click sign in and create a
+username and sign in even with google oauth and manage my stuff." The dashboard is built and committed
+(`1ee0798`); what follows is the auth half of the question, decided by measurement, not by reading
+config.
+
+**The bridge change (kept, with tests).** `PRFAuth` used to refuse every non-https origin. That also
+refused Clerk *development* keys, which exist precisely for local testing. The rule is now explicit:
+https anywhere; **http only on `localhost`/`127.0.0.1` and only for a `pk_test_` key**. A live key
+still never enables off https. Tests: 18 in `siteAuthNav.test.ts` (3 new, watched failing first); the
+mutation that makes the gate always-allow fails the file://, production-on-loopback and LAN-origin
+tests. The stale fallback copy ("…or use the desktop app") is replaced with "Sign-in couldn't load.
+Refresh to try again." — the desktop app it pointed at has not been downloadable since the download
+surface was retired.
+
+**What the measurement found.** The staging Clerk development instance (`innocent-manatee-90`)
+**refuses every local origin**, on http and https, as 127.0.0.1 and as localhost — no
+`Access-Control-Allow-Origin` on `/v1/dev_browser` in all four cases. It grants exactly one origin:
+`https://prism-file-hero-staging.pages.dev` (ACAO measured). So no change to this repo can make real
+sign-in work on `127.0.0.1`; the origin allowlist lives in Clerk, and the only local-ish test surface
+is the deployed staging site — which is up (200) but does not yet carry this build.
+
+**Consequence, stated plainly:** the signed-in UI is testable at `https://localhost:8791/account`
+(fake session, sample data, badged as such). Real sign-in + real plan data is testable on
+`https://prism-file-hero-staging.pages.dev` once this artifact is deployed there, or on production
+after the nine-commit push. Neither happened in this pass: deploying staging is a shared-resource
+change and was not authorized, and nothing was pushed.

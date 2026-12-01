@@ -135,7 +135,7 @@ describe('marketing navigation greets the signed-in person by name', () => {
   });
 });
 
-function bootBridge(url: string) {
+function bootBridge(url: string, key = 'pk_live_Y2xlcmsucHJpc21maWxlaGVyby5jb20k') {
   const dom = new JSDOM('<body data-page="account"><div id="nav-root"></div><div id="clerk-auth-root"></div></body>', {
     url,
     runScripts: 'outside-only',
@@ -149,7 +149,7 @@ function bootBridge(url: string) {
     else addEventListener(type, listener, options);
   }) as any;
   window.matchMedia = () => ({ matches: true }) as any;
-  window.PRISM = { ALL: [], AUTH: { clerkPublishableKey: 'pk_live_Y2xlcmsucHJpc21maWxlaGVyby5jb20k' } } as any;
+  window.PRISM = { ALL: [], AUTH: { clerkPublishableKey: key } } as any;
   window.eval(script);
   return { window, domReady: () => readyListeners.forEach((listener) => listener()) };
 }
@@ -176,6 +176,26 @@ describe('Clerk auth bridge origin gate', () => {
   it('stays enabled on the real https origin', () => {
     const { window } = bootBridge('https://prismfilehero.com/');
     expect((window as any).PRFAuth.enabled).toBe(true);
+    window.close();
+  });
+
+  it('enables a development key on loopback http so local sign-in can be tested', () => {
+    for (const url of ['http://localhost:8792/account', 'http://127.0.0.1:8792/account']) {
+      const { window } = bootBridge(url, 'pk_test_ZWZtZXIuY2xlcmsuYWNjb3VudHMuZGV2JA==');
+      expect((window as any).PRFAuth.enabled, url).toBe(true);
+      window.close();
+    }
+  });
+
+  it('keeps a production key disabled off https, even on loopback', () => {
+    const { window } = bootBridge('http://127.0.0.1:8790/account');
+    expect((window as any).PRFAuth.enabled).toBe(false);
+    window.close();
+  });
+
+  it('keeps a development key disabled on a non-loopback http origin', () => {
+    const { window } = bootBridge('http://192.168.1.210:8792/account', 'pk_test_ZWZtZXIuY2xlcmsuYWNjb3VudHMuZGV2JA==');
+    expect((window as any).PRFAuth.enabled).toBe(false);
     window.close();
   });
 });
