@@ -77,6 +77,18 @@ h1,h2,h3{text-wrap:balance;}
 .nav-link:hover{color:#fff;}
 .nav-link[aria-current="page"]{color:#fff;}
 .nav-link[aria-current="page"]::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:2px;border-radius:2px;background:var(--accent);}
+/* Narrower than lg the same destinations live behind this button instead of vanishing. */
+.nav-menu-btn{display:inline-flex;align-items:center;justify-content:center;width:2rem;height:2rem;border-radius:9999px;border:1px solid var(--nav-line);background:transparent;color:var(--nav-ink);cursor:pointer;transition:background .2s ease;}
+.nav-menu-btn:hover{background:color-mix(in srgb, var(--nav-ink) 8%, transparent);}
+.nav-menu-btn[aria-expanded="true"]{border-color:var(--accent);color:var(--accent);}
+.nav-drawer{position:absolute;left:0;right:0;top:calc(100% + .6rem);display:flex;flex-direction:column;padding:.45rem;border:1px solid var(--nav-line);border-radius:1rem;background:var(--slab);box-shadow:0 30px 70px -30px rgba(0,0,0,.6);}
+.nav-drawer[hidden]{display:none;}
+.nav-drawer-link{padding:.75rem .9rem;border-radius:.65rem;font-family:'Outfit',ui-sans-serif,sans-serif;font-size:14px;font-weight:600;color:var(--nav-muted);text-decoration:none;transition:background .2s ease,color .2s ease;}
+.nav-drawer-link:hover,.nav-drawer-link:focus-visible{background:color-mix(in srgb, var(--nav-ink) 8%, transparent);color:var(--nav-ink);}
+.nav-drawer-link[aria-current="page"]{color:var(--accent);}
+@media (min-width:1024px){
+  .nav-menu-btn,.nav-drawer{display:none;}
+}
 
 /* keyboard focus */
 a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px;}
@@ -119,7 +131,13 @@ details[open] .faq-plus{transform:rotate(45deg);}
 .demo-tab[aria-selected="true"]{color:#fff;background:rgba(255,255,255,.07);border-color:var(--slab-line);}
 .demo-scene{opacity:0;visibility:hidden;}
 .demo-scene.is-live{opacity:1;visibility:visible;}
-#drop-zone{cursor:pointer;transition:background .25s ease;}
+/* The drop column and the job panel stack on phones: the divider follows the stacking direction,
+   and only the drop target keeps a minimum height. A min-height on the whole grid stretched both
+   auto rows (align-content: stretch), leaving ~300px of empty card between them. */
+#drop-zone{cursor:pointer;transition:background .25s ease;border-bottom:1px solid var(--slab-line);}
+@media (min-width:768px){
+  #drop-zone{border-bottom:0;border-right:1px solid var(--slab-line);}
+}
 #drop-zone:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
 .drop-frame{border:1.5px dashed var(--slab-line);transition:border-color .25s ease,background .25s ease;}
 #drop-zone.is-drop .drop-frame{border-color:var(--accent);background:rgba(200,16,46,.07);}

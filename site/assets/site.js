@@ -107,19 +107,52 @@
       var cur = l.k === page ? ' aria-current="page"' : "";
       return '<a href="' + l.href + '" class="nav-link" data-nav="' + l.k + '"' + cur + ">" + l.t + "</a>";
     }).join("");
+    // The same destinations, at every width. Below lg they live in the drawer behind the menu
+    // button instead of disappearing; the account action is never hidden either.
+    var drawerHtml = links.map(function (l) {
+      var cur = l.k === page ? ' aria-current="page"' : "";
+      return '<a href="' + l.href + '" class="nav-drawer-link" data-nav="' + l.k + '"' + cur + ">" + l.t + "</a>";
+    }).join("");
     root.innerHTML =
       '<a href="#main" class="skip-link">Skip to content</a>' +
       '<header class="fixed top-4 inset-x-0 z-50 px-4 pointer-events-none">' +
-        '<nav class="pointer-events-auto mx-auto max-w-5xl flex items-center justify-between gap-4 rounded-full border px-5 py-2.5 backdrop-blur-md shadow-lg shadow-black/20" ' +
+        '<nav class="relative pointer-events-auto mx-auto max-w-5xl flex items-center justify-between gap-4 rounded-full border px-5 py-2.5 backdrop-blur-md shadow-lg shadow-black/20" ' +
           'style="border-color:var(--nav-line);background:var(--nav-bg);color:var(--nav-ink);">' +
           '<a href="' + BASE + 'index.html" class="font-display font-semibold tracking-tight text-sm">Prism File Hero</a>' +
           '<div class="hidden lg:flex items-center gap-7 text-xs tracking-wide" style="color:var(--nav-muted);">' + linkHtml + "</div>" +
           '<div class="flex items-center gap-2">' +
-            '<span id="nav-auth" class="hidden sm:inline-block">' + navAuthHtml(false) + "</span>" +
+            '<span id="nav-auth" class="inline-block">' + navAuthHtml(false) + "</span>" +
+            '<button type="button" id="nav-menu-btn" class="nav-menu-btn" aria-expanded="false" aria-controls="nav-drawer" aria-label="Open menu">' +
+              '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg>' +
+            "</button>" +
           "</div>" +
+          '<div id="nav-drawer" class="nav-drawer" hidden>' + drawerHtml + "</div>" +
         "</nav>" +
       "</header>";
+    bindNavMenu(root);
     mountNavAuth();
+  }
+
+  function bindNavMenu(root) {
+    var btn = root.querySelector("#nav-menu-btn");
+    var drawer = root.querySelector("#nav-drawer");
+    if (!btn || !drawer) return;
+    function setOpen(open) {
+      btn.setAttribute("aria-expanded", String(open));
+      btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+      if (open) drawer.removeAttribute("hidden"); else drawer.setAttribute("hidden", "");
+    }
+    btn.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(btn.getAttribute("aria-expanded") !== "true");
+    });
+    document.addEventListener("click", function (e) { if (!root.contains(e.target)) setOpen(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") setOpen(false); });
+    window.addEventListener("resize", function () { if (window.innerWidth >= 1024) setOpen(false); });
+    drawer.addEventListener("click", function (e) {
+      if (e.target && e.target.closest && e.target.closest("a")) setOpen(false);
+    });
   }
 
   /* ---------------- footer ---------------- */
@@ -270,6 +303,7 @@
     if (!buttons.length) return;
     var prices = Array.prototype.slice.call(document.querySelectorAll("[data-price]"));
     var notes = Array.prototype.slice.call(document.querySelectorAll("[data-bill-note]"));
+    var ctas = Array.prototype.slice.call(document.querySelectorAll("a[data-plan]"));
     function apply(mode) {
       prices.forEach(function (elx) {
         elx.textContent = "$" + (mode === "monthly" ? elx.getAttribute("data-monthly") : elx.getAttribute("data-annual"));
@@ -279,6 +313,11 @@
       });
       buttons.forEach(function (b) {
         b.setAttribute("aria-pressed", b.getAttribute("data-bill") === mode ? "true" : "false");
+      });
+      // The cycle the visitor is looking at is the cycle they buy. Carrying it in the link means the
+      // checkout page never has to guess, and a monthly shopper is never silently sold an annual plan.
+      ctas.forEach(function (a) {
+        a.setAttribute("href", "upgrade.html?plan=" + a.getAttribute("data-plan") + "&cycle=" + mode);
       });
     }
     buttons.forEach(function (b) {

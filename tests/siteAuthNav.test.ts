@@ -116,3 +116,69 @@ describe('Clerk auth bridge origin gate', () => {
     window.close();
   });
 });
+
+function mountNavDom() {
+  const { window, domReady } = createNav(false);
+  domReady();
+  const doc = window.document;
+  const btn = doc.getElementById('nav-menu-btn');
+  const drawer = doc.getElementById('nav-drawer');
+  const click = (target: Element) => target.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  const key = (k: string) => doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true }));
+  return { window, doc, btn, drawer, click, key };
+}
+
+/**
+ * The mobile header used to drop every destination: links were `hidden lg:flex` and the account
+ * action was `hidden sm:inline-block`, so a phone saw only the brand. The bar must offer the same
+ * destinations at every width — the same three links, the same account action — with the smaller
+ * widths reaching them through a menu button rather than losing them.
+ */
+describe('marketing navigation carries the same destinations at every width', () => {
+  it('renders the account action with no small-screen hiding class', () => {
+    const { window, doc } = mountNavDom();
+    const slot = doc.getElementById('nav-auth');
+    expect(slot).toBeTruthy();
+    expect(slot!.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    window.close();
+  });
+
+  it('renders a menu button that is not hidden on small screens', () => {
+    const { window, btn } = mountNavDom();
+    expect(btn).toBeTruthy();
+    expect(btn!.getAttribute('aria-expanded')).toBe('false');
+    expect(btn!.getAttribute('aria-controls')).toBe('nav-drawer');
+    expect(btn!.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    window.close();
+  });
+
+  it('opens the same three destinations, in the same order, in the drawer', () => {
+    const { window, btn, drawer, click } = mountNavDom();
+    expect(drawer!.hasAttribute('hidden')).toBe(true);
+    click(btn!);
+    expect(btn!.getAttribute('aria-expanded')).toBe('true');
+    expect(drawer!.hasAttribute('hidden')).toBe(false);
+    const links = [...drawer!.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.textContent]);
+    expect(links).toEqual([
+      ['tools.html', 'Tools'],
+      ['financial.html', 'Financial Engine'],
+      ['pricing.html', 'Pricing'],
+    ]);
+    window.close();
+  });
+
+  it('closes on Escape and on a click outside the nav', () => {
+    const outside = mountNavDom();
+    outside.click(outside.btn!);
+    outside.key('Escape');
+    expect(outside.drawer!.hasAttribute('hidden')).toBe(true);
+    expect(outside.btn!.getAttribute('aria-expanded')).toBe('false');
+    outside.window.close();
+
+    const away = mountNavDom();
+    away.click(away.btn!);
+    away.click(away.doc.body);
+    expect(away.drawer!.hasAttribute('hidden')).toBe(true);
+    away.window.close();
+  });
+});

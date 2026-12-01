@@ -2310,4 +2310,30 @@ was made). The panel's server path is covered by the jsdom tests and the artifac
 answer from a real local Worker and Postgres; the live confirmation remains unproven until a real
 purchase returns.
 
+## Mobile layout and a single nav at every width — 2026-11-30
+
+Two defects reported from the live site on a phone.
+
+**Empty gap in the demo card.** `.demo-body` carried `min-h-[560px]` on the whole grid. Once the grid
+collapses to one column, CSS grid's default `align-content: stretch` distributes the min-height across
+auto rows, so the 260px drop target and the text panel were each inflated and ~300px of empty card sat
+between them. The min-height moved onto `#drop-zone` only (260px), the divider moved from a right border
+to a bottom border below 768px, and the panel now sizes to its content. Measured in Chromium:
+390px → drop 260, panel 224, gap **0**; 768px and 1440px unchanged at 360px side by side.
+
+**The header dropped every destination below 1024px.** The three links were `hidden lg:flex` and the
+account action was `hidden sm:inline-block`, so a phone saw only the brand — no route to Tools,
+Financial Engine, Pricing, or sign-in. The bar now carries the same three destinations at every width:
+the desktop row at `lg`, and below it the same links, same labels, same order in a drawer behind a menu
+button (`aria-expanded`/`aria-controls`, closes on Escape, outside click, link click, and resize past
+1024px). The account action is never hidden. Verified at 390/768/1440 (`menuBtn` and `auth` visible,
+drawer opens with all three links at 390 and 768; desktop row visible and the button hidden at 1440),
+and on `features/merge-pdf.html` the drawer links resolve with their `../` base.
+
+Gates: `npm test` **1,051 passed / 6 skipped** (four new nav tests in `tests/siteAuthNav.test.ts`, kept
+red-then-green), `check:release` **37/37**, asset integrity (after `generate-features.mjs` +
+`asset-version.mjs` — skipping the first left 46 stale fingerprints and the integrity check caught it),
+site-guard 4/4, and the light/OS-dark/explicit-dark e2e. Not deployed at the time of writing.
+
+
 
