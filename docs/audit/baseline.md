@@ -2549,3 +2549,20 @@ at least 50 locked chunks with none missing.
 **Not proven yet:** a completed sign-in. No credentials were entered anywhere; the card's rendering and
 its Google/GitHub buttons are verified, the OAuth round trip is the owner's to perform. Production is
 fixed by the same commit and is exercised after the deploy that follows this entry.
+
+**Deployed 2026-12-01 (same day).** Commit `75b6e43` pushed; run
+[46646761521](https://github.com/XanPharaoh/prism-file-hero/actions/runs/46646761521) completed
+success. Live measurements after the deploy, from Chromium against production:
+
+- `https://prismfilehero.com/account` — Clerk loads, `mountHtmlLen=8116`, the card reads "Sign in to
+  Prism File Hero … Email address … Password … Continue … Sign up". **No Google/GitHub buttons**: the
+  production Clerk instance has social providers switched off (the development instance has both).
+- `/app` → 301 `/`, `/download.html` → 301 `/pricing.html`, `/upgrade` → 200, the account page serves
+  the `renderAccount` bundle (`site.js?v=b8972af369`).
+- The only console noise is Cloudflare's own analytics beacon (`static.cloudflareinsights.com`,
+  connection refused) — not the app.
+
+Staging (`https://prism-file-hero-staging.pages.dev`, dev Clerk) shows GitHub, Google and
+email/password on the same card. What is still the owner's: a completed sign-in on either origin
+(no credentials were entered by automation), Google/GitHub on the production instance, and the
+username toggle on each instance they intend to test.
