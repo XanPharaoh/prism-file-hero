@@ -138,9 +138,26 @@ for (const path of ['/features/merge-pdf.html', '/features/bank-statement-to-xls
   ok(`tool page ${path} serves the marketing document`, !d.isApp && /PDF|tool|statement|Prism/i.test(d.text), d.text.slice(0, 60));
 }
 
-// 4. the PayPal return lands on the site root, where the panel asks the Worker rather than asserting
-//    a plan from the URL. The headless browser has no Clerk session on an http origin, so the honest
-//    answer is "sign in to confirm" — never a claim that a payment went through.
+// 3. the checkout page is published, reached from pricing, and never indexed
+//    followed, not manual: html_handling answers /upgrade.html with a 308 to /upgrade/, exactly as it
+//    does for every other page on this site, and a browser follows it.
+const up = await fetch(`${PAGES}/upgrade.html`, { redirect: 'follow' });
+const upBody = await up.text();
+ok('the checkout page is published with its mount points', up.status === 200 && /id="up-summary"/.test(upBody) && /assets\/upgrade\.js/.test(upBody), `status=${up.status} url=${up.url}`);
+ok('the checkout page tells robots to stay away', /name="robots" content="noindex"/i.test(upBody), '');
+{
+  const pricing = await (await fetch(`${PAGES}/pricing.html`)).text();
+  ok('pricing hands the plan and cycle to the checkout page',
+    /upgrade\.html\?plan=pro&cycle=(annual|monthly)/.test(pricing) && /upgrade\.html\?plan=business&cycle=(annual|monthly)/.test(pricing), '');
+  ok('pricing no longer sends a buyer to an installer', !/href="download\.html"/.test(pricing), '');
+}
+const retired = await fetch(`${PAGES}/download.html`, { redirect: 'manual' });
+ok('/download.html redirects to pricing instead of 404ing at the door',
+  retired.status === 301 && (retired.headers.get('location') || '') === '/pricing.html',
+  `status=${retired.status} location=${retired.headers.get('location')}`);
+await retired.body?.cancel?.();
+
+// 4. checkout return query reaches the site root, which confirms from the Worker
 await page.goto(`${PAGES}/?checkout=success`, { waitUntil: 'load' });
 await page.waitForTimeout(4000);
 const panel = await page.getByRole('status').textContent().catch(() => '');
@@ -175,6 +192,11 @@ ok('Worker asset upload excludes Pages-only routing files', /^_worker\.js$/m.tes
 // 8. Synthetic authentication cannot be present in what gets published
 const SYNTHETIC_MARKERS = ['127.0.0.1:8799', 'localhost:8799', '127.0.0.1:8787', '127.0.0.1:8788', 'localhost:8787', 'localhost:8788', '127.0.0.1:5173', '127.0.0.1:5174', 'localtest', '/mint?sub='];
 const offenders = [];
+// A page can be deleted while the links to it survive in 43 generated files. Anything still pointing
+// at the retired download page is reported here rather than left for a visitor to click. The router is
+// excluded because naming the path is exactly how it issues the 301 — that is a redirect rule, not a
+// link, and a check that cannot tell the two apart gets disabled instead of corrected.
+const deadLinks = [];
 const scan = (dir) => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, entry.name);
@@ -186,11 +208,13 @@ const scan = (dir) => {
       for (const marker of SYNTHETIC_MARKERS) {
         if (s.includes(marker)) offenders.push(`${p} contains ${marker}`);
       }
+      if (p !== join('deploy', '_worker.js') && !/vendor\//.test(p) && /\bdownload\.html\b/.test(s)) deadLinks.push(p);
     }
   }
 };
 scan('deploy');
 ok('no stand-in JWKS, localtest env or local Worker origin anywhere in the artifact', offenders.length === 0, offenders.slice(0, 3).join(' | '));
+ok('nothing in the artifact still links to the retired download page', deadLinks.length === 0 && !existsSync('deploy/download.html'), deadLinks.slice(0, 3).join(' | '));
 
 // 8b. A staging artifact must carry no production binding at all. The first staging build shipped
 // with the live Worker host and a pk_live Clerk key baked in, because the release build reads

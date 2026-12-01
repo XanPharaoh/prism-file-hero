@@ -9,8 +9,9 @@
  *   node scripts/build-release.mjs --noindex    # staging: never indexable, staging bindings
  *
  * Rules this enforces, because they are the failure modes that matter:
- *  - /app is retired, not left to rot: every /app and /app/* path 301s to the root, because PayPal
- *    used to return buyers there and old links and bookmarks still exist;
+ *  - retired routes are redirected, not left to rot: `/app` and `/app/*` 301 to the root (PayPal used
+ *    to return buyers there, and bookmarks exist), and `/download.html` 301s to `/pricing.html`
+ *    because every upgrade CTA pointed at it until the checkout page replaced it;
  *  - the security headers are applied by the router to EVERY response, because a header set only in
  *    _headers was measured missing on the paths the router itself answered;
  *  - /api/* is NOT routed here: the site calls the Worker by absolute origin, so the hosting project
@@ -69,6 +70,11 @@ writeFileSync(join(DEPLOY, '_worker.js'), [
   '    // target all move to the root, which carries the payment confirmation itself.',
   '    if ((url.pathname === "/app" || url.pathname.startsWith("/app/")) && (method === "GET" || method === "HEAD")) {',
   '      return withSecurity(new Response(null, { status: 301, headers: { location: "/" } }));',
+  '    }',
+  '    // The download page was the destination of every upgrade CTA while offering installers that',
+  '    // publish nothing. It is gone; its traffic goes to the page that actually sells something.',
+  '    if (url.pathname === "/download.html" && (method === "GET" || method === "HEAD")) {',
+  '      return withSecurity(new Response(null, { status: 301, headers: { location: "/pricing.html" } }));',
   '    }',
   '    // Everything else — pages, assets, genuinely missing files — is the asset store, so a missing',
   '    // .js/.css answers 404 instead of receiving the homepage.',
