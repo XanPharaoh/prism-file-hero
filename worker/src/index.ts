@@ -4,7 +4,7 @@ import { isAiTool, isFreeTool } from '../../services/usageConfig';
 import { activationCodeMatches, issueDeviceToken, revokeDeviceToken, sha256Base64Url, verifyDeviceToken } from './deviceTokens';
 import { validateClerkClaims } from './jwtValidation';
 import {
-  createSubscription, activateSubscription, getSubscription, cancelSubscription, verifyWebhook,
+  createSubscription, activateSubscription, getSubscription, cancelSubscription, suspendSubscription, verifyWebhook,
   resolveSubscriptionId, coverageWindow, canBindWindow, BillingNotConfigured, type PayPalEnv,
 } from './billing/paypalApi';
 import { checkoutTargets } from './billing/urls';
@@ -912,6 +912,70 @@ export default {
           if (err instanceof BillingNotConfigured) return Response.json({ error: err.message, configured: false }, { status: 503, headers: cors });
           console.error('[paypal/cancel]', err);
           return Response.json({ error: 'cancel failed' }, { status: 502, headers: cors });
+        }
+      }
+
+      // POST /api/billing/paypal/suspend — pause billing on the CALLER'S OWN subscription. Access
+      // continues to the paid-through date; `resume` re-activates it. Ownership is the server mapping.
+      if (url.pathname === '/api/billing/paypal/suspend' && request.method === 'POST') {
+        const token = bearer(request);
+        if (!token) return Response.json({ error: 'Authentication required' }, { status: 401, headers: cors });
+        const jp = await verifyJWT(token, env);
+        if (!jp) return Response.json({ error: 'Invalid token' }, { status: 401, headers: cors });
+        const body = await readBoundedJson(request, 4096);
+        const subId = String((body as any)?.subscriptionId ?? '');
+        if (!subId) return Response.json({ error: 'subscriptionId required' }, { status: 400, headers: cors });
+        const owned = await pgSelectOne(env, 'billing_subscriptions', `subscription_id=eq.${encodeURIComponent(subId)}&user_id=eq.${encodeURIComponent(jp.sub)}&select=subscription_id`);
+        if (!owned) return Response.json({ error: 'not your subscription' }, { status: 403, headers: cors });
+        try {
+          const current = await getSubscription(env, subId);
+          if (current.status >= 400) return Response.json({ error: 'could not read subscription state', detail: (current.json as any)?.message }, { status: 502, headers: cors });
+          const state = String((current.json as any)?.status ?? '');
+          if (state === 'SUSPENDED') return Response.json({ status: 'suspended' }, { headers: cors });
+          if (state !== 'ACTIVE') {
+            const detail = state === 'APPROVAL_PENDING'
+              ? 'This subscription is still awaiting buyer approval and grants nothing.'
+              : `A ${state.toLowerCase()} subscription cannot be paused.`;
+            return Response.json({ error: 'cannot pause', status: state, detail }, { status: 409, headers: cors });
+          }
+          const s = await suspendSubscription(env, subId);
+          if (s.status >= 400) return Response.json({ error: 'pause failed', detail: s.json?.message }, { status: 502, headers: cors });
+          await pgRpc(env, 'apply_paypal_event', { p_event_id: `manual-suspend-${subId}`, p_event_type: 'BILLING.SUBSCRIPTION.SUSPENDED', p_resource: { id: subId, status: 'SUSPENDED' } });
+          return Response.json({ status: 'suspended' }, { headers: cors });
+        } catch (err: any) {
+          if (err instanceof BillingNotConfigured) return Response.json({ error: err.message, configured: false }, { status: 503, headers: cors });
+          console.error('[paypal/suspend]', err);
+          return Response.json({ error: 'pause failed' }, { status: 502, headers: cors });
+        }
+      }
+
+      // POST /api/billing/paypal/resume — re-activate the CALLER'S OWN suspended subscription.
+      if (url.pathname === '/api/billing/paypal/resume' && request.method === 'POST') {
+        const token = bearer(request);
+        if (!token) return Response.json({ error: 'Authentication required' }, { status: 401, headers: cors });
+        const jp = await verifyJWT(token, env);
+        if (!jp) return Response.json({ error: 'Invalid token' }, { status: 401, headers: cors });
+        const body = await readBoundedJson(request, 4096);
+        const subId = String((body as any)?.subscriptionId ?? '');
+        if (!subId) return Response.json({ error: 'subscriptionId required' }, { status: 400, headers: cors });
+        const owned = await pgSelectOne(env, 'billing_subscriptions', `subscription_id=eq.${encodeURIComponent(subId)}&user_id=eq.${encodeURIComponent(jp.sub)}&select=subscription_id`);
+        if (!owned) return Response.json({ error: 'not your subscription' }, { status: 403, headers: cors });
+        try {
+          const current = await getSubscription(env, subId);
+          if (current.status >= 400) return Response.json({ error: 'could not read subscription state', detail: (current.json as any)?.message }, { status: 502, headers: cors });
+          const state = String((current.json as any)?.status ?? '');
+          if (state === 'ACTIVE') return Response.json({ status: 'active' }, { headers: cors });
+          if (state !== 'SUSPENDED') {
+            return Response.json({ error: 'cannot resume', status: state, detail: `A ${state.toLowerCase()} subscription cannot be resumed.` }, { status: 409, headers: cors });
+          }
+          const a = await activateSubscription(env, subId);
+          if (a.status >= 400) return Response.json({ error: 'resume failed', detail: a.json?.message }, { status: 502, headers: cors });
+          await pgRpc(env, 'apply_paypal_event', { p_event_id: `manual-resume-${subId}`, p_event_type: 'BILLING.SUBSCRIPTION.ACTIVATED', p_resource: { id: subId, status: 'ACTIVE' } });
+          return Response.json({ status: 'active' }, { headers: cors });
+        } catch (err: any) {
+          if (err instanceof BillingNotConfigured) return Response.json({ error: err.message, configured: false }, { status: 503, headers: cors });
+          console.error('[paypal/resume]', err);
+          return Response.json({ error: 'resume failed' }, { status: 502, headers: cors });
         }
       }
 

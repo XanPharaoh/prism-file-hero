@@ -2566,3 +2566,38 @@ Staging (`https://prism-file-hero-staging.pages.dev`, dev Clerk) shows GitHub, G
 email/password on the same card. What is still the owner's: a completed sign-in on either origin
 (no credentials were entered by automation), Google/GitHub on the production instance, and the
 username toggle on each instance they intend to test.
+
+## 2026-12-01 — the plan card manages membership: pause, resume, stop renewal
+
+Owner annotations on the account dashboard: drop the "Cancel on PayPal? …" confirmation sentence,
+rename the destructive button, and make the second one actually stop renewal. The panel is now two
+real PayPal operations with no prose: **Pause membership** and **Stop renewal**. A paused subscription
+renders as `Paused` with **Resume membership**, because a pause without a resume would be a trap.
+
+**Worker** — two new ownership-checked routes, mirroring cancel: `POST /api/billing/paypal/suspend`
+(PayPal `/suspend`; refuses anything not ACTIVE with a 409 and a reason; applies
+`BILLING.SUBSCRIPTION.SUSPENDED` through the existing ledger RPC) and `POST /api/billing/paypal/resume`
+(`/activate`; only SUSPENDED; applies `BILLING.SUBSCRIPTION.ACTIVATED`). `activateSubscription` already
+existed; `suspendSubscription` is new. Cancel's existing refusal to cancel a SUSPENDED subscription is
+unchanged — the paused card therefore offers resume, not stop-renewal.
+
+**UI** — `renderActive` / `renderPaused` / `buildManagePanel` replace `buildCancelConfirm`; the panel
+has buttons only; a successful pause flips the card in place; resume flips it back. Footer line
+changed per annotation to "The complete document management tool."
+
+**Measured**
+
+| Gate | Result |
+| :-- | :-- |
+| `tests/accountPage.test.ts` | 13 passed; 5 failed first on the new contract; mutations: pause→cancel route swap fails 2 tests, disabling the SUSPENDED branch fails 1 |
+| local stack: `check:worker` | **22 passed** — includes suspend/resume foreign-subscription 403s |
+| `check:backend` / `check:privilege` / `check:quota` / `check:auth-isolation` | 35/35 · 29/29 · 38/38 · 13/13 |
+| `npx tsc --noEmit`, worker typecheck | pass |
+| `npm test` | **1,098 passed, 6 skipped** |
+| `check:release` | 44 passed, 0 failed |
+| preview in Chromium | panel [Pause membership, Stop renewal], sentence gone; pause → Paused + paid-through + Resume; resume → Active; 0 console errors |
+
+**Not proven, and not claimed:** no live PayPal suspend/activate round trip — the PayPal calls are
+exercised against the local Worker and intercepted responses, exactly like cancel before them. The
+routes' ownership and state guards are measured; PayPal's own acceptance of a suspend on a real
+subscription is not.

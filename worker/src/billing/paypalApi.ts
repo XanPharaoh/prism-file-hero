@@ -88,6 +88,9 @@ export function getSubscription(env: PayPalEnv, subscriptionId: string) {
 export function cancelSubscription(env: PayPalEnv, subscriptionId: string, reason = 'customer request') {
   return call(env, `/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) });
 }
+export function suspendSubscription(env: PayPalEnv, subscriptionId: string, reason = 'customer request') {
+  return call(env, `/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}/suspend`, { method: 'POST', body: JSON.stringify({ reason }) });
+}
 
 /**
  * Paid-through window for a subscription, read from PayPal's authoritative subscription object.

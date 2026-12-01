@@ -96,6 +96,10 @@ async function ins(table, rows) { return (await fetch(`${REST}/${table}`, { meth
   ok('paypal subscribe: a plan outside pro|business is rejected before any PayPal call', badPlan.status === 400, `status=${badPlan.status}`);
   const foreign = await fetch(`${WORKER}/api/billing/paypal/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ subscriptionId: 'I-NOT-YOURS' }) });
   ok('paypal cancel: a subscription the caller does not own is refused (403, server mapping)', foreign.status === 403, `status=${foreign.status}`);
+  const foreignPause = await fetch(`${WORKER}/api/billing/paypal/suspend`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ subscriptionId: 'I-NOT-YOURS' }) });
+  ok('paypal suspend: a subscription the caller does not own is refused (403, server mapping)', foreignPause.status === 403, `status=${foreignPause.status}`);
+  const foreignResume = await fetch(`${WORKER}/api/billing/paypal/resume`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ subscriptionId: 'I-NOT-YOURS' }) });
+  ok('paypal resume: a subscription the caller does not own is refused (403, server mapping)', foreignResume.status === 403, `status=${foreignResume.status}`);
   if (!hasPayPalCreds) {
     const sj = await (await fetch(`${WORKER}/api/billing/paypal/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ plan: 'pro', cycle: 'monthly' }) })).json().catch(() => ({}));
     ok('paypal subscribe: without credentials → 503 configured:false (never grants)', sj.configured === false, JSON.stringify(sj));

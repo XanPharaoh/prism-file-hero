@@ -188,7 +188,7 @@
           '<div class="flex flex-col md:flex-row md:items-start justify-between gap-10">' +
             "<div>" +
               '<p class="font-display font-semibold tracking-tight text-lg">Prism File Hero</p>' +
-              '<p class="mt-2 text-sm max-w-xs" style="color:var(--slab-muted);">Local-first document suite.</p>' +
+              '<p class="mt-2 text-sm max-w-xs" style="color:var(--slab-muted);">The complete document management tool.</p>' +
             "</div>" +
             '<div class="grid grid-cols-2 gap-x-16 gap-y-2 text-sm" style="color:var(--slab-muted);">' +
               '<a href="' + BASE + 'tools.html" class="hover:text-white transition-colors">Tools</a>' +
@@ -822,13 +822,18 @@
     var through = ent.paid_until ? acctDate(ent.paid_until) : null;
     var statusKey = String(ent.subscription_status || "").toUpperCase();
     ui.name.textContent = label;
-    ui.badge.textContent = entitled ? "Active" : label;
-    if (entitled) ui.badge.removeAttribute("data-kind"); else ui.badge.setAttribute("data-kind", "muted");
+    ui.confirm.hidden = true;
+    ui.confirm.replaceChildren();
+    ui.actions.replaceChildren();
 
     if (entitled) {
-      ui.status.textContent = through ? "Paid through " + through + "." : "Active subscription on file.";
-      ui.status.setAttribute("data-kind", "ok");
-    } else if (statusKey === "APPROVAL_PENDING") {
+      if (statusKey === "SUSPENDED") renderPaused(ui, ent, label, through, W);
+      else renderActive(ui, ent, label, through, W);
+      return;
+    }
+    ui.badge.textContent = plan === "free" ? label : plan === "" ? "Free" : "Inactive";
+    ui.badge.setAttribute("data-kind", "muted");
+    if (statusKey === "APPROVAL_PENDING") {
       ui.status.textContent = "A payment is still awaiting confirmation from PayPal. Nothing is charged twice; this page updates when the confirmation lands.";
       ui.status.setAttribute("data-kind", "warn");
     } else if (plan !== "free") {
@@ -837,79 +842,128 @@
     } else {
       ui.status.textContent = "Your account is on the Free plan.";
     }
+    var up = acctEl("a", "acct-btn acct-btn-accent", "Upgrade to Pro");
+    up.setAttribute("href", BASE + "upgrade.html?plan=pro&cycle=annual");
+    ui.actions.appendChild(up);
+    ui.actions.appendChild(acctCompareLink());
+  }
 
+  function acctCompareLink() {
     var compare = acctEl("a", "acct-btn acct-btn-ghost", "Compare plans");
     compare.setAttribute("href", BASE + "pricing.html");
+    return compare;
+  }
+
+  function renderActive(ui, ent, label, through, W) {
+    ui.badge.textContent = "Active";
+    ui.badge.removeAttribute("data-kind");
+    ui.status.textContent = through ? "Paid through " + through + "." : "Active subscription on file.";
+    ui.status.setAttribute("data-kind", "ok");
     ui.actions.replaceChildren();
-    if (entitled) {
-      if (ent.activeSubscriptionId) {
-        ui.manage = acctBtn("acct-btn-ghost", "Manage subscription");
-        ui.manage.addEventListener("click", function () { ui.confirm.hidden = !ui.confirm.hidden; });
-        ui.actions.appendChild(ui.manage);
-        buildCancelConfirm(ui, ent, label, through, W);
-      }
-      ui.actions.appendChild(compare);
+    if (ent.activeSubscriptionId) {
+      ui.manage = acctBtn("acct-btn-ghost", "Manage subscription");
+      ui.manage.addEventListener("click", function () { ui.confirm.hidden = !ui.confirm.hidden; });
+      ui.actions.appendChild(ui.manage);
+      buildManagePanel(ui, ent, label, through, W);
+    }
+    ui.actions.appendChild(acctCompareLink());
+  }
+
+  function renderPaused(ui, ent, label, through, W) {
+    ui.badge.textContent = "Paused";
+    ui.badge.setAttribute("data-kind", "muted");
+    ui.status.textContent = "Billing is paused." + (through ? " " + label + " stays active until " + through + "." : "") + " Resume membership any time.";
+    ui.status.setAttribute("data-kind", "warn");
+    ui.confirm.hidden = true;
+    ui.confirm.replaceChildren();
+    ui.actions.replaceChildren();
+    var resume = acctBtn("acct-btn-accent", "Resume membership");
+    resume.addEventListener("click", function () {
+      if (resume.disabled) return;
+      resume.disabled = true;
+      resume.textContent = "Resuming…";
+      billingPost(W, "/api/billing/paypal/resume", ent.activeSubscriptionId).then(function (r) {
+        if (r.ok) { renderActive(ui, ent, label, through, W); return; }
+        return r.json().catch(function () { return {}; }).then(function (body) { billingFail(ui, r.status, body, "resume"); });
+      }).catch(function () { billingFail(ui, 0, null, "resume"); }).then(function () {
+        if (resume.isConnected) { resume.disabled = false; resume.textContent = "Resume membership"; }
+      });
+    });
+    ui.actions.appendChild(resume);
+    ui.actions.appendChild(acctCompareLink());
+  }
+
+  function billingPost(W, path, subscriptionId) {
+    return window.PRFAuth.getToken().then(function (token) {
+      if (!token) throw new Error("no-token");
+      return fetch(W + path, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ subscriptionId: subscriptionId }),
+      });
+    });
+  }
+
+  function billingFail(ui, status, body, verb) {
+    if (status === 401) {
+      ui.status.textContent = "Sign in again to " + verb + ".";
+      ui.status.setAttribute("data-kind", "error");
+    } else if (status === 409) {
+      ui.status.textContent = (body && body.detail) || "That action is not available for this subscription.";
+      ui.status.setAttribute("data-kind", "warn");
     } else {
-      var up = acctEl("a", "acct-btn acct-btn-accent", "Upgrade to Pro");
-      up.setAttribute("href", BASE + "upgrade.html?plan=pro&cycle=annual");
-      ui.actions.appendChild(up);
-      ui.actions.appendChild(compare);
+      ui.status.textContent = body && body.detail ? "PayPal refused: " + body.detail : "We couldn't " + verb + " right now. Nothing changed.";
+      ui.status.setAttribute("data-kind", "error");
     }
   }
 
-  function buildCancelConfirm(ui, ent, label, through, W) {
+  function buildManagePanel(ui, ent, label, through, W) {
     ui.confirm.replaceChildren();
     ui.confirm.hidden = true;
-    var stays = label + " stays active" + (through ? " until " + through : "") + ", then the account moves to Free.";
-    ui.confirm.appendChild(acctEl("p", null, "Cancel on PayPal? " + stays));
     var row = acctEl("div", "acct-actions");
-    var yes = acctBtn("acct-btn-accent", "Yes, cancel");
-    var keep = acctBtn("acct-btn-ghost", "Keep " + label);
-    keep.addEventListener("click", function () { ui.confirm.hidden = true; });
-    yes.addEventListener("click", function () {
-      if (yes.disabled) return;
-      yes.disabled = true;
-      yes.textContent = "Cancelling…";
-      window.PRFAuth.getToken().then(function (token) {
-        if (!token) throw new Error("no-token");
-        return fetch(W + "/api/billing/paypal/cancel", {
-          method: "POST",
-          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-          body: JSON.stringify({ subscriptionId: ent.activeSubscriptionId }),
-        }).then(function (r) {
-          if (r.ok) {
-            ui.confirm.hidden = true;
-            ui.badge.textContent = "Cancelled";
-            ui.badge.setAttribute("data-kind", "muted");
-            ui.status.textContent = "Cancelled. " + stays;
-            ui.status.setAttribute("data-kind", "ok");
-            if (ui.manage && ui.manage.parentNode) ui.manage.parentNode.removeChild(ui.manage);
-            return;
-          }
-          return r.json().catch(function () { return {}; }).then(function (body) {
-            if (r.status === 409) {
-              ui.status.textContent = body.detail || "This subscription can't be cancelled from here.";
-              ui.status.setAttribute("data-kind", "warn");
-            } else if (r.status === 401) {
-              ui.status.textContent = "Sign in again to cancel.";
-              ui.status.setAttribute("data-kind", "error");
-            } else {
-              ui.status.textContent = body.detail ? "PayPal refused the cancellation: " + body.detail : "We couldn't cancel right now. Nothing changed.";
-              ui.status.setAttribute("data-kind", "error");
-            }
-          });
-        });
+    var pause = acctBtn("acct-btn-accent", "Pause membership");
+    var stop = acctBtn("acct-btn-ghost", "Stop renewal");
+
+    pause.addEventListener("click", function () {
+      if (pause.disabled) return;
+      pause.disabled = true;
+      pause.textContent = "Pausing…";
+      billingPost(W, "/api/billing/paypal/suspend", ent.activeSubscriptionId).then(function (r) {
+        if (r.ok) { renderPaused(ui, ent, label, through, W); return; }
+        return r.json().catch(function () { return {}; }).then(function (body) { billingFail(ui, r.status, body, "pause"); });
       }).catch(function (err) {
-        ui.status.textContent = String(err && err.message) === "no-token"
-          ? "Sign in again to cancel."
-          : "We couldn't reach the server. Nothing changed.";
-        ui.status.setAttribute("data-kind", "error");
+        billingFail(ui, String(err && err.message) === "no-token" ? 401 : 0, null, "pause");
       }).then(function () {
-        yes.disabled = false;
-        yes.textContent = "Yes, cancel";
+        if (pause.isConnected) { pause.disabled = false; pause.textContent = "Pause membership"; }
       });
     });
-    row.appendChild(yes); row.appendChild(keep);
+
+    stop.addEventListener("click", function () {
+      if (stop.disabled) return;
+      stop.disabled = true;
+      stop.textContent = "Stopping…";
+      var stays = label + " stays active" + (through ? " until " + through : "") + ", then the account moves to Free.";
+      billingPost(W, "/api/billing/paypal/cancel", ent.activeSubscriptionId).then(function (r) {
+        if (r.ok) {
+          ui.confirm.hidden = true;
+          ui.badge.textContent = "Cancelled";
+          ui.badge.setAttribute("data-kind", "muted");
+          ui.status.textContent = "Renewal stopped. " + stays;
+          ui.status.setAttribute("data-kind", "ok");
+          if (ui.manage && ui.manage.parentNode) ui.manage.parentNode.removeChild(ui.manage);
+          return;
+        }
+        return r.json().catch(function () { return {}; }).then(function (body) { billingFail(ui, r.status, body, "stop the renewal"); });
+      }).catch(function (err) {
+        billingFail(ui, String(err && err.message) === "no-token" ? 401 : 0, null, "stop the renewal");
+      }).then(function () {
+        stop.disabled = false;
+        stop.textContent = "Stop renewal";
+      });
+    });
+
+    row.appendChild(pause);
+    row.appendChild(stop);
     ui.confirm.appendChild(row);
   }
 

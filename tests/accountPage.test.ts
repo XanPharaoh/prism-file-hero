@@ -10,6 +10,8 @@ interface BootOptions {
   entitlement?: Record<string, unknown> | { httpStatus: number };
   usage?: Record<string, unknown> | { httpStatus: number };
   cancel?: { httpStatus: number; body?: Record<string, unknown> };
+  suspend?: { httpStatus: number; body?: Record<string, unknown> };
+  resume?: { httpStatus: number; body?: Record<string, unknown> };
   token?: string | null;
 }
 
@@ -59,6 +61,14 @@ function boot(opts: BootOptions) {
     }
     if (String(url).includes('/api/billing/paypal/cancel')) {
       const c = opts.cancel ?? { httpStatus: 200, body: { status: 'canceled' } };
+      return Promise.resolve(json(c.httpStatus, c.body ?? {}));
+    }
+    if (String(url).includes('/api/billing/paypal/suspend')) {
+      const c = opts.suspend ?? { httpStatus: 200, body: { status: 'suspended' } };
+      return Promise.resolve(json(c.httpStatus, c.body ?? {}));
+    }
+    if (String(url).includes('/api/billing/paypal/resume')) {
+      const c = opts.resume ?? { httpStatus: 200, body: { status: 'active' } };
       return Promise.resolve(json(c.httpStatus, c.body ?? {}));
     }
     return Promise.resolve(json(404, { error: 'not found' }));
@@ -160,7 +170,7 @@ describe('the signed-in account page', () => {
     app.window.close();
   });
 
-  it('quotes the plan and paid-through date from the server and cancels only after confirmation', async () => {
+  it('offers pause and stop-renewal in the management panel, and stops renewal only after confirmation', async () => {
     const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: busyUsage });
     await app.ready();
     expect(app.$('.acct-plan-name')?.textContent).toBe('Pro');
@@ -171,11 +181,12 @@ describe('the signed-in account page', () => {
     manage.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
     const confirm = app.$('.acct-confirm') as HTMLElement;
     expect(confirm.hidden).toBe(false);
-    expect(confirm.textContent).toContain('Pro stays active until 12 December 2026');
+    expect(confirm.textContent).not.toContain('Cancel on PayPal');
+    expect([...confirm.querySelectorAll('.acct-btn')].map((b) => b.textContent)).toEqual(['Pause membership', 'Stop renewal']);
     expect(app.calls.some((c) => c.url.includes('/cancel'))).toBe(false);
 
-    const yes = [...confirm.querySelectorAll('.acct-btn')].find((b) => b.textContent === 'Yes, cancel') as HTMLElement;
-    yes.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    const stop = [...confirm.querySelectorAll('.acct-btn')].find((b) => b.textContent === 'Stop renewal') as HTMLElement;
+    stop.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
     await flush();
     const cancelCall = app.calls.find((c) => c.url.includes('/cancel'));
     expect(cancelCall?.url).toBe('/api/billing/paypal/cancel');
@@ -187,6 +198,45 @@ describe('the signed-in account page', () => {
     app.window.close();
   });
 
+  it('pauses membership through the suspend route and offers resume afterwards', async () => {
+    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: busyUsage });
+    await app.ready();
+    [...app.$$('.acct-btn')].find((b) => b.textContent === 'Manage subscription')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    const pause = [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Pause membership') as HTMLElement;
+    pause.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    await flush();
+    const call = app.calls.find((c) => c.url.includes('/suspend'));
+    expect(call?.url).toBe('/api/billing/paypal/suspend');
+    expect(JSON.parse(String(call?.init?.body))).toEqual({ subscriptionId: 'I-ABC123' });
+    expect(app.calls.some((c) => c.url.includes('/cancel'))).toBe(false);
+    expect(app.$('.acct-badge')?.textContent).toBe('Paused');
+    expect(app.$('.acct-status')?.textContent).toContain('Billing is paused');
+    expect(app.$('.acct-status')?.textContent).toContain('12 December 2026');
+    expect([...app.$$('.acct-btn')].some((b) => b.textContent === 'Resume membership')).toBe(true);
+    app.window.close();
+  });
+
+  it('renders a suspended subscription as paused and resumes it through the resume route', async () => {
+    const app = boot({
+      user: { username: 'fiscal-fox' },
+      entitlement: { ...proEntitlement, subscription_status: 'SUSPENDED' },
+      usage: busyUsage,
+    });
+    await app.ready();
+    expect(app.$('.acct-badge')?.textContent).toBe('Paused');
+    expect([...app.$$('.acct-btn')].some((b) => b.textContent === 'Manage subscription')).toBe(false);
+    const resume = [...app.$$('.acct-btn')].find((b) => b.textContent === 'Resume membership') as HTMLElement;
+    resume.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    await flush();
+    const call = app.calls.find((c) => c.url.includes('/resume'));
+    expect(call?.url).toBe('/api/billing/paypal/resume');
+    expect(JSON.parse(String(call?.init?.body))).toEqual({ subscriptionId: 'I-ABC123' });
+    expect(app.$('.acct-badge')?.textContent).toBe('Active');
+    expect(app.$('.acct-status')?.textContent).toContain('Paid through 12 December 2026');
+    expect([...app.$$('.acct-btn')].some((b) => b.textContent === 'Manage subscription')).toBe(true);
+    app.window.close();
+  });
+
   it('reports an approval-pending subscription instead of pretending the cancel worked', async () => {
     const app = boot({
       user: { username: 'fiscal-fox' },
@@ -195,14 +245,31 @@ describe('the signed-in account page', () => {
     });
     await app.ready();
     [...app.$$('.acct-btn')].find((b) => b.textContent === 'Manage subscription')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
-    const yes = [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Yes, cancel') as HTMLButtonElement;
-    yes.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    const stop = [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Stop renewal') as HTMLButtonElement;
+    stop.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
     await flush();
     const status = app.$('.acct-status') as HTMLElement;
     expect(status.textContent).toContain('awaiting buyer approval');
     expect(status.getAttribute('data-kind')).toBe('warn');
-    expect(yes.disabled).toBe(false);
+    expect(stop.disabled).toBe(false);
     expect((app.$('.acct-confirm') as HTMLElement).hidden).toBe(false);
+    app.window.close();
+  });
+
+  it('reports a refused pause instead of pretending billing stopped', async () => {
+    const app = boot({
+      user: { username: 'fiscal-fox' },
+      entitlement: proEntitlement,
+      suspend: { httpStatus: 409, body: { error: 'cannot pause', detail: 'A cancelled subscription cannot be paused.' } },
+    });
+    await app.ready();
+    [...app.$$('.acct-btn')].find((b) => b.textContent === 'Manage subscription')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    const pause = [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Pause membership') as HTMLButtonElement;
+    pause.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    await flush();
+    expect(app.$('.acct-status')?.textContent).toContain('cannot be paused');
+    expect(pause.disabled).toBe(false);
+    expect(app.$('.acct-badge')?.textContent).toBe('Active');
     app.window.close();
   });
 
