@@ -2335,5 +2335,70 @@ red-then-green), `check:release` **37/37**, asset integrity (after `generate-fea
 `asset-version.mjs` — skipping the first left 46 stale fingerprints and the integrity check caught it),
 site-guard 4/4, and the light/OS-dark/explicit-dark e2e. Not deployed at the time of writing.
 
+## The checkout page exists, the download dead end does not — 2026-12-01
+
+Design: [docs/superpowers/specs/2026-12-01-upgrade-page-design.md](../superpowers/specs/2026-12-01-upgrade-page-design.md) ·
+Plan: [docs/superpowers/plans/2026-12-01-upgrade-page.md](../superpowers/plans/2026-12-01-upgrade-page.md) ·
+Ledger: `.superpowers/sdd/2026-12-01-upgrade-page/progress.md`
+
+Every upgrade CTA on the site pointed at `download.html`, a page of installer buttons whose `href` is
+`#` and whose release URLs publish nothing. The owner's instruction was to remove the downloads stuff and
+put a page there that makes sense after someone clicks **Upgrade to Pro**.
+
+**Added** `site/upgrade.html` + `site/assets/upgrade.js`. The URL may name a plan; it grants nothing.
+`resolveParams` accepts only `pro|business` and `annual|monthly` and falls back to `pro/annual`. Whether
+the visitor already pays comes from `/api/billing/entitlement`, so an existing subscriber is told what
+they have and its paid-through date rather than being sold a second subscription. A signed-out visitor
+gets the Clerk card mounted inline; a page that cannot run Clerk at all (non-secure origin) gets a link
+saying where to sign in instead of an empty box. Subscribe failures each get their own sentence: 401,
+402, 429, 502 with PayPal's `detail`, 503 `configured:false`, network failure, and a 201 that carries no
+`approveUrl`. The double-click lock is the button's `disabled` attribute, set synchronously — PayPal
+creates a live subscription per request.
+
+**Removed** `site/download.html`, `PRISM.DOWNLOADS`, the sitemap entry, and the two download CTAs the
+generator emits into 43 feature pages ("Get the offline app", "Download for offline"), whose closing
+paragraph promised an offline app nobody can install. `tool.js`'s AI-only fallback now offers
+"Upgrade to Pro" rather than "Download the app". Also deleted: `appHref`/`APP_ID`/`APP_BASE`, the dead
+hand-off that built URLs into the retired `/app` SPA — nothing consumed `appHref` except a generator
+local that was never interpolated.
+
+**Redirected**: the router sends `/download.html` → `/pricing.html` (301), the same treatment `/app`
+already gets, because bookmarks and indexed traffic outlive a deleted file.
+
+**A pre-existing contrast defect surfaced by verifying the new page.** Every accent-filled control paired
+`background:var(--accent)` with white text, and in dark mode the accent is `#ff5266`, which measures
+**3.16:1** against white — under 4.5:1 on the primary CTA of pricing, support, tools and the feature
+pages, not merely on the new one. Added an `--on-accent` token (white on the deep red in light,
+near-black on the light coral in dark) across the three theme blocks and applied it to 7 CSS rules and
+4 inline elements. Measured after: **5.88:1 light, 5.64:1 dark** on the upgrade button, the pricing CTA
+and the "Most popular" badge.
+
+**Two gate assertions were wrong before they were right, and running them is what showed it.**
+`/upgrade.html` answers **308** to `/upgrade/` under `html_handling`, so asserting on a
+`redirect:'manual'` body was testing an empty response. And the new dead-link scan flagged
+`deploy/_worker.js`, which names `download.html` precisely because that is how it issues the redirect —
+a check that cannot distinguish a redirect rule from a link gets disabled rather than corrected, so the
+router is excluded by name in both the gate and CI, with the reason in the comment.
+
+Measured, all from a fresh `node scripts/build-release.mjs`:
+
+| Gate | Result |
+| :-- | :-- |
+| `npx tsc --noEmit`, `npm run typecheck --prefix worker` | pass |
+| `npm test` | **1,073 passed, 6 skipped** (107 files, 1 skipped) |
+| `check:release` | **43 passed, 0 failed** — 37 before this work; the five additions are the checkout page's mount points, its `noindex`, pricing handing over plan+cycle with no installer link, `/download.html → 301 /pricing.html`, and no surviving link to the retired page |
+| CI structure assertions | pass when run locally, including `test ! -e deploy/download.html` and the dead-link grep |
+| `check:asset-integrity` | pass — 52 pages, 252 fingerprinted references |
+| `check:site-guard` | 4 passed, 0 failed |
+| `site-visibility.mjs` | pass — light, OS-dark, explicit-dark, financial CTA |
+| checkout page in Chromium | 390/768/1440 × light/dark: no horizontal overflow; signed-out fires no subscribe request; the 502 path renders PayPal's own `detail` and re-enables the button |
+| jsdom checkout tests | 15, three mutation-checked (double-click lock, subscribe payload, sign-in fallback). The `pending`-flag mutation **passed**, which is what proved the original double-click test had been testing the disabled attribute all along; the test was then strengthened to assert that lock synchronously |
+
+**Not proven, and not claimed:** no real PayPal subscription was created to build or test this — every
+request in the tests is intercepted, and the only live route exercised is the Worker's own validation.
+The checkout page's *shape* is proven; its *end-to-end purchase* is not. Nobody has yet clicked through
+to PayPal on production and come back to `/?checkout=success`. Account-side plan management (cancel,
+change plan) remains the deliberate non-goal of this pass, and none of this is deployed yet.
+
 
 
