@@ -16,12 +16,13 @@ const PAGE = `<!doctype html><html><body>
  * and only the Worker's subscribe answer decides whether a checkout exists. A click must not be able
  * to create two subscriptions.
  */
-function boot({ search = '', token = 'jwt-1', entitlement, subscribe, mountSignIn }: {
+function boot({ search = '', token = 'jwt-1', entitlement, subscribe, mountSignIn, omitSignInMount }: {
   search?: string;
   token?: string | null;
   entitlement?: { status: number; body?: unknown } | 'network';
   subscribe?: { status: number; body?: unknown } | 'network';
   mountSignIn?: (el: Element) => Promise<void>;
+  omitSignInMount?: boolean;
 }) {
   const dom = new JSDOM(PAGE, { url: `https://prismfilehero.com/upgrade.html${search}`, runScripts: 'outside-only' });
   const { window } = dom;
@@ -38,11 +39,14 @@ function boot({ search = '', token = 'jwt-1', entitlement, subscribe, mountSignI
     return { ok: spec.status < 400, status: spec.status, json: async () => spec.body } as any;
   }) as any;
   window.eval(script);
+  const signInDep = omitSignInMount
+    ? {}
+    : { mountSignIn: mountSignIn ?? ((el: Element) => { el.textContent = 'CLERK_SIGN_IN_CARD'; return Promise.resolve(); }) };
   window.PrismUpgrade.boot({
     worker: 'https://worker.test',
     getToken: () => Promise.resolve(token),
     navigate: (href: string) => navigations.push(href),
-    mountSignIn: mountSignIn ?? ((el) => { el.textContent = 'CLERK_SIGN_IN_CARD'; return Promise.resolve(); }),
+    ...signInDep,
   });
   const text = (id: string) => window.document.getElementById(id)?.textContent ?? '';
   const flush = async () => { for (let i = 0; i < 25; i++) await Promise.resolve(); };
@@ -68,6 +72,17 @@ describe('states, in precedence order', () => {
     await r.flush();
     expect(r.text('up-auth')).toContain('CLERK_SIGN_IN_CARD');
     expect(r.calls.map((c) => c.url)).not.toContain('https://worker.test/api/billing/paypal/subscribe');
+    r.window.close();
+  });
+
+  it('a page that cannot run Clerk at all still says where to sign in', async () => {
+    // Clerk only works on a secure origin, so the real mountSignIn is unavailable rather than failing
+    // quietly. An empty box where a sign-in form should be is indistinguishable from a broken page.
+    const r = boot({ token: null, omitSignInMount: true });
+    await r.flush();
+    const link = r.doc.querySelector('#up-auth a');
+    expect(link?.getAttribute('href')).toBe('account.html');
+    expect(link?.textContent).toMatch(/sign in/i);
     r.window.close();
   });
 

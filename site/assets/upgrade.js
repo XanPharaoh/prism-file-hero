@@ -58,8 +58,14 @@
     };
     var navigate = deps.navigate || function (href) { g.location.href = href; };
     var mountSignIn = deps.mountSignIn || function (el) {
-      if (g.PRFAuth && g.PRFAuth.mountSignIn) return g.PRFAuth.mountSignIn(el);
-      el.textContent = "Sign-in is unavailable here. Open the account page to sign in, then come back.";
+      // Clerk only runs on a secure origin, so a page opened over plain http cannot mount a card.
+      // Say what to do instead of leaving an empty box where a sign-in form should be.
+      if (g.PRFAuth && g.PRFAuth.enabled && g.PRFAuth.mountSignIn) {
+        var slot = g.document.createElement("div");
+        el.appendChild(slot);
+        return g.PRFAuth.mountSignIn(slot);
+      }
+      el.innerHTML = '<a class="up-pay" href="account.html">Sign in to continue</a>';
       return Promise.resolve();
     };
     var fetchFn = deps.fetch || function (u, i) { return g.fetch(u, i); };
@@ -93,8 +99,7 @@
       var slot = byId("up-auth");
       if (!slot) return;
       slot.textContent = "";
-      slot.appendChild(g.document.createElement("div")).setAttribute("id", "up-clerk-sign-in");
-      mountSignIn(g.document.getElementById("up-clerk-sign-in"));
+      mountSignIn(slot);
     }
 
     function signedOut(why) {
@@ -115,7 +120,7 @@
       put("up-action", '<button type="button" class="up-pay">Continue to PayPal</button>');
       var btn = byId("up-action").querySelector("button");
       btn.addEventListener("click", function () { subscribe(btn); });
-      status("PayPal takes the payment. Prism grants access from what PayPal confirms server-side, so it survives refresh and sign-out.", "info");
+      status("You'll finish the payment with PayPal. Nothing is charged until you approve it there.", "info");
     }
 
     function subscribe(btn) {
