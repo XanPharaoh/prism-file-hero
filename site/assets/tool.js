@@ -703,12 +703,12 @@
     host.innerHTML = "";
     var desktopOnly = { "vat-ready-workbooks": 1, "per-client-rules-engine": 1, "industry-templates": 1 };
     var card = el("div", "tool-fallback");
-    card.appendChild(el("p", "tool-fb-title", name + " runs in the full app"));
+    card.appendChild(el("p", "tool-fb-title", name + " runs on the cloud engine"));
     card.appendChild(el("p", "tool-fb-body", desktopOnly[slug]
-      ? "This is a desktop pipeline job - it runs the offline engine against your local data on your machine, so it isn't available as a browser preview."
+      ? "This is a batch pipeline job - it runs against your own files and needs the plan that covers it, so it isn't available as a browser preview."
       : "This tool uses the AI models, which run server-side behind sign-in. It isn't wired to that backend on this preview page yet, so it can't run here in the browser."));
-    var a = el("a", "tool-fb-btn", "Download the app");
-    a.href = B + "download.html"; card.appendChild(a);
+    var a = el("a", "tool-fb-btn", "Upgrade to Pro");
+    a.href = B + "upgrade.html?plan=pro&cycle=annual"; card.appendChild(a);
     host.appendChild(card);
   }
 

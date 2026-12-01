@@ -13,7 +13,7 @@ const SITE = (process.env.PRF_SITE_URL || "https://prismfilehero.com").replace(/
 const here = dirname(fileURLToPath(import.meta.url));
 const today = new Date().toISOString().slice(0, 10);
 
-const CORE = ["", "tools", "financial", "pricing", "download", "account", "legal", "support"];
+const CORE = ["", "tools", "financial", "pricing", "account", "legal", "support"];
 const featureSlugs = (PRISM.ALL || []).map(f => f.slug).filter(Boolean);
 
 const urls = [];
