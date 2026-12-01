@@ -78,12 +78,35 @@
   }
 
   /* ---------------- nav ---------------- */
+  var NAV_AUTH_CLASS = "rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-white/10";
+  var NAV_AUTH_STYLE = "border-color:var(--nav-line);color:var(--nav-ink);";
   function navAuthHtml(signedIn) {
-    return '<a href="' + BASE + 'account.html" class="rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-white/10" style="border-color:var(--nav-line);color:var(--nav-ink);">' + (signedIn ? "Account" : "Sign in") + "</a>";
+    return '<a href="' + BASE + 'account.html" class="' + NAV_AUTH_CLASS + '" style="' + NAV_AUTH_STYLE + '">' + (signedIn ? "Account" : "Sign in") + "</a>";
+  }
+  // What a signed-in visitor recognises as themselves, in the order the account actually has it:
+  // the name they typed into Clerk at sign-up, then the address they signed up with, then nothing.
+  function navAuthLabel(clerk) {
+    var u = (clerk && clerk.user) || {};
+    var name = String(u.firstName || u.fullName || "").trim();
+    if (name) return { text: name, generic: false };
+    var email = "";
+    try { email = String((u.primaryEmailAddress && u.primaryEmailAddress.emailAddress) || "").trim(); } catch (e) { email = ""; }
+    if (email) return { text: email, generic: false };
+    return { text: "Account", generic: true };
   }
   function syncNavAuth(clerk) {
     var slot = document.getElementById("nav-auth");
-    if (slot) slot.innerHTML = navAuthHtml(!!(clerk && clerk.isSignedIn));
+    if (!slot) return;
+    if (!(clerk && clerk.isSignedIn)) { slot.innerHTML = navAuthHtml(false); return; }
+    var label = navAuthLabel(clerk);
+    var a = document.createElement("a");
+    a.setAttribute("href", BASE + "account.html");
+    a.setAttribute("class", NAV_AUTH_CLASS + (label.generic ? "" : " nav-auth-user"));
+    a.setAttribute("style", NAV_AUTH_STYLE);
+    // A name is typed by the visitor, so it is set as text and never interpolated into markup.
+    a.textContent = label.text;
+    if (!label.generic) a.setAttribute("aria-label", "Account, signed in as " + label.text);
+    slot.replaceChildren(a);
   }
   function mountNavAuth() {
     if (!(window.PRFAuth && window.PRFAuth.enabled)) return;

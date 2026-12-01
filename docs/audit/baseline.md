@@ -2402,3 +2402,38 @@ change plan) remains the deliberate non-goal of this pass, and none of this is d
 
 
 
+
+## 2026-12-01 — the signed-in nav greets you by name
+
+Annotated on the live `/account` header: the pill read **Account** for a signed-in visitor, which
+confirms nothing. It now reads the name Clerk collected at sign-up, and falls back in the order the
+account actually holds it: `firstName` → `fullName` → the primary email address → the old `Account`
+label when the session carries no name and no address at all.
+
+`syncNavAuth` used to interpolate the label into an `innerHTML` string. A name is typed by the
+visitor, so the signed-in pill is now built with `createElement`/`textContent` — the same reason the
+rest of the site sets file names and tool output with `textContent`. The link keeps pointing at
+`account.html`, keeps its classes, and gains `aria-label="Account, signed in as <name>"` so a screen
+reader still hears where the pill goes; the generic label gets no `aria-label`. Long names and emails
+truncate at 12ch (18ch from 640px) rather than pushing the brand or the menu button out of view, and
+because the pill is the one always-visible auth slot, the greeting is identical at every width.
+
+Measured, from a fresh `node scripts/build-release.mjs`:
+
+| Gate | Result |
+| :-- | :-- |
+| `npx tsc --noEmit`, `npm run typecheck --prefix worker` | pass |
+| `npm test` | **1,079 passed, 6 skipped** (107 files, 1 skipped) — 1,073 before this change |
+| `tests/siteAuthNav.test.ts` | 15 passed; the 6 new greeting tests were watched failing first (5 failed / 10 passed) |
+| mutation: `textContent` → `innerHTML` | the injection test fails (`expected '' to be '<img src=x onerror=alert(1)>'`) — the only proof that test can bite |
+| mutation: drop `firstName` from the label chain | 3 tests fail, including the exact-text and `aria-label` assertions |
+| `check:release` | **43 passed, 0 failed** |
+| `check:asset-integrity` | pass — 52 pages, 252 fingerprinted references, after both `generate-features.mjs` and `asset-version.mjs` re-ran |
+| `check:site-guard` | 4 passed, 0 failed |
+| `site-visibility.mjs` | pass — light, OS-dark, explicit-dark, financial CTA |
+| preview serving the change | `http://127.0.0.1:8790/` serves `site.js?v=e13cb85faf`, which contains the greeting |
+
+**Not proven, and not claimed:** no real Clerk session was rendered in a browser — the name comes from
+`clerk.user`, exercised through jsdom fakes, and the local preview cannot sign in at all because Clerk
+refuses non-https origins. The pill's *bytes* are verified in the artifact; a live signed-in header has
+not been looked at by a human. Not deployed.

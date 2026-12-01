@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 const script = readFileSync(resolve(process.cwd(), 'site/assets/site.js'), 'utf8');
 
-function createNav(isSignedIn: boolean) {
+function createNav(state: boolean | Record<string, unknown>) {
+  const clerkState = typeof state === 'boolean' ? { isSignedIn: state } : state;
   const dom = new JSDOM('<body data-page="home"><div id="nav-root"></div></body>', {
     url: 'https://prismfilehero.com/',
     runScripts: 'outside-only',
@@ -21,7 +22,7 @@ function createNav(isSignedIn: boolean) {
   window.matchMedia = () => ({ matches: true }) as any;
   window.PRISM = { ALL: [], AUTH: { clerkPublishableKey: 'pk_test_domain' } } as any;
   window.eval(script);
-  const clerk = { isSignedIn };
+  const clerk = clerkState;
   let ensureCalls = 0;
   window.PRFAuth = {
     enabled: true,
@@ -31,16 +32,25 @@ function createNav(isSignedIn: boolean) {
   return { window, ensureCalls: () => ensureCalls, domReady: () => readyListeners.forEach((listener) => listener()) };
 }
 
-async function renderNav(isSignedIn: boolean) {
-  const nav = createNav(isSignedIn);
+async function renderNav(state: boolean | Record<string, unknown>) {
+  const nav = createNav(state);
   nav.domReady();
   nav.window.dispatchEvent(new nav.window.Event('load'));
   await Promise.resolve();
   await Promise.resolve();
   const text = nav.window.document.getElementById('nav-root')?.textContent ?? '';
   const accountHref = nav.window.document.querySelector('#nav-root a[href$="account.html"]')?.getAttribute('href') ?? null;
+  const slot = nav.window.document.getElementById('nav-auth');
+  const anchor = slot?.querySelector('a') ?? null;
+  const captured = {
+    text,
+    accountHref,
+    authText: slot?.textContent ?? '',
+    authLabel: anchor?.getAttribute('aria-label') ?? null,
+    authChildTags: [...(slot?.querySelectorAll('*') ?? [])].map((el) => el.tagName),
+  };
   nav.window.close();
-  return { text, accountHref };
+  return captured;
 }
 
 describe('marketing navigation auth state', () => {
@@ -69,6 +79,53 @@ describe('marketing navigation auth state', () => {
     expect(nav.ensureCalls()).toBe(1);
     expect(nav.window.document.getElementById('nav-auth')?.textContent).toContain('Account');
     nav.window.close();
+  });
+});
+
+/**
+ * A signed-in visitor who sees only "Account" gets no confirmation that the session is theirs. The
+ * name Clerk collected at sign-up is the thing that confirms it, so the pill shows that name and
+ * still links to the account page. A name is data the visitor typed, never markup.
+ */
+describe('marketing navigation greets the signed-in person by name', () => {
+  it('shows the first name collected at sign-up instead of the generic Account label', async () => {
+    const nav = await renderNav({ isSignedIn: true, user: { firstName: 'Philander', fullName: 'Philander Pretorius' } });
+    expect(nav.authText).toBe('Philander');
+    expect(nav.authText).not.toContain('Account');
+    expect(nav.accountHref).toBe('account.html');
+  });
+
+  it('uses the full name when the session carries no first name', async () => {
+    const nav = await renderNav({ isSignedIn: true, user: { fullName: 'A. Pretorius' } });
+    expect(nav.authText).toBe('A. Pretorius');
+  });
+
+  it('falls back to the account email when the session carries no name at all', async () => {
+    const nav = await renderNav({
+      isSignedIn: true,
+      user: { primaryEmailAddress: { emailAddress: 'philander@example.co.za' } },
+    });
+    expect(nav.authText).toBe('philander@example.co.za');
+  });
+
+  it('keeps the Account label when the session carries neither a name nor an email', async () => {
+    const nav = await renderNav({ isSignedIn: true, user: {} });
+    expect(nav.authText).toBe('Account');
+    expect(nav.authLabel).toBe(null);
+  });
+
+  it('names the pill for a screen reader so the greeting still says where it goes', async () => {
+    const nav = await renderNav({ isSignedIn: true, user: { firstName: 'Philander' } });
+    expect(nav.authLabel).toBe('Account, signed in as Philander');
+  });
+
+  it('renders a name as text, never as markup', async () => {
+    const nav = await renderNav({
+      isSignedIn: true,
+      user: { firstName: '<img src=x onerror=alert(1)>' },
+    });
+    expect(nav.authText).toBe('<img src=x onerror=alert(1)>');
+    expect(nav.authChildTags).toEqual(['A']);
   });
 });
 

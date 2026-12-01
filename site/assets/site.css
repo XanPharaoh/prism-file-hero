@@ -95,6 +95,12 @@ h1,h2,h3{text-wrap:balance;}
 .nav-drawer-link{padding:.75rem .9rem;border-radius:.65rem;font-family:'Outfit',ui-sans-serif,sans-serif;font-size:14px;font-weight:600;color:var(--nav-muted);text-decoration:none;transition:background .2s ease,color .2s ease;}
 .nav-drawer-link:hover,.nav-drawer-link:focus-visible{background:color-mix(in srgb, var(--nav-ink) 8%, transparent);color:var(--nav-ink);}
 .nav-drawer-link[aria-current="page"]{color:var(--accent);}
+/* The signed-in pill greets the visitor with the name on their account. A long name or email
+   truncates instead of pushing the brand or the menu button out of view at narrow widths. */
+.nav-auth-user{display:inline-block;max-width:12ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:middle;}
+@media (min-width:640px){
+  .nav-auth-user{max-width:18ch;}
+}
 @media (min-width:1024px){
   .nav-menu-btn,.nav-drawer{display:none;}
 }
