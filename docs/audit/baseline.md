@@ -2437,3 +2437,55 @@ Measured, from a fresh `node scripts/build-release.mjs`:
 `clerk.user`, exercised through jsdom fakes, and the local preview cannot sign in at all because Clerk
 refuses non-https origins. The pill's *bytes* are verified in the artifact; a live signed-in header has
 not been looked at by a human. Not deployed.
+
+## 2026-12-01 — the account page is a dashboard, and the identity is a username
+
+Owner decision, from an annotation on the live `/account` header: the identity shown after sign-in is
+a **username**, not a first/last name ("the request should be username … first name and last name it
+does not matter"), and the signed-in account page should manage the subscription and the profile
+("manage subscription and change profile picture and change username … make it cool"), then: "exactly
+like that just drop the gradient".
+
+**What changed**
+
+- `navAuthLabel` (site.js) now reads `clerk.user.username` → `@username`; first/last name are never
+  consulted; email is the fallback, then the old `Account` label. Annotated away from the one-hour-old
+  first-name greeting, which is why that greeting no longer exists.
+- Signed in, `account.html`'s marketing column is replaced by the dashboard the owner approved:
+  profile (avatar, @username, email, Edit profile → Clerk's `openUserProfile`, Sign out), plan
+  (`/api/billing/entitlement`: plan, status, paid-through; Manage subscription → server-checked
+  `POST /api/billing/paypal/cancel`; free accounts see Upgrade to Pro), and this month's meters
+  (`/api/usage/summary`: AI pages, operations, top tools by metered units — labelled operations /
+  AI pages, never "runs").
+- The background radial gradient on the account section is gone, per "drop the gradient"; the
+  dashboard's surfaces, avatar and progress bars are flat accent. The **price line in the approved
+  mockup is not shipped**: entitlement carries no billing cycle, and quoting a cycle the server did
+  not send would be a ghost claim. Paid-through + status are the server's facts.
+- The mockup file (`site/account-mockup.html`) was design-scaffolding only and is deleted.
+
+**Measured**
+
+| Gate | Result |
+| :-- | :-- |
+| `tests/accountPage.test.ts` | 10 passed; were watched failing first (10 failed before `mountAuth` was rewritten) |
+| mutation: 409 approval-pending branch unreachable | the 409 test failed **only after** it was strengthened to assert `data-kind="warn"` — its first version passed both ways because the fallback sentence also contains PayPal's detail |
+| mutation: top tools slice(0,3) → slice(0,4) | the meters test failed |
+| `tests/siteAuthNav.test.ts` | 15 passed after the username switch (4 failed first) |
+| `npm test` | **1,089 passed, 6 skipped** (108 files + 1 skipped) |
+| `npx tsc --noEmit`, `npm run typecheck --prefix worker` | pass |
+| `check:release` | **43 passed, 0 failed** from a fresh artifact |
+| `check:asset-integrity` | pass — 52 pages, 252 fingerprinted references |
+| `check:site-guard` | 4 passed, 0 failed |
+| `site-visibility.mjs` | pass — light, OS-dark, explicit-dark |
+| real page in Chromium | https local server + fake Clerk global + intercepted entitlement/usage: 1440 dark (confirm open), 1440 light, 390 dark — 0px overflow, 0 console/page errors, nav pill "@fiscal-fox" full width at 390 (was truncating at 12ch because max-width counted the pill's padding) |
+
+**Not proven, and not claimed**
+
+- No real Clerk session exists in any environment I can reach (Clerk refuses non-https origins), so the
+  dashboard was rendered against a fake Clerk global — the same data shape `clerk.user` exposes, not a
+  live session.
+- **The username must still be switched on in the Clerk instance** (User & authentication → Username:
+  required; Personal information → first/last name off). Until the owner does that, new sign-ups have
+  no username and the pill falls back to email. Nothing in this repo can flip that setting.
+- No live PayPal cancellation was performed; the cancel path is exercised against intercepted 200/409
+  responses and the Worker's own ownership checks, not a real subscription.

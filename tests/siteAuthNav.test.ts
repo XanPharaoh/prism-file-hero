@@ -88,19 +88,25 @@ describe('marketing navigation auth state', () => {
  * still links to the account page. A name is data the visitor typed, never markup.
  */
 describe('marketing navigation greets the signed-in person by name', () => {
-  it('shows the first name collected at sign-up instead of the generic Account label', async () => {
-    const nav = await renderNav({ isSignedIn: true, user: { firstName: 'Philander', fullName: 'Philander Pretorius' } });
-    expect(nav.authText).toBe('Philander');
+  it('shows the username instead of the generic Account label', async () => {
+    const nav = await renderNav({
+      isSignedIn: true,
+      user: { username: 'fiscal-fox', firstName: 'Philander', fullName: 'Philander Pretorius' },
+    });
+    expect(nav.authText).toBe('@fiscal-fox');
     expect(nav.authText).not.toContain('Account');
     expect(nav.accountHref).toBe('account.html');
   });
 
-  it('uses the full name when the session carries no first name', async () => {
-    const nav = await renderNav({ isSignedIn: true, user: { fullName: 'A. Pretorius' } });
-    expect(nav.authText).toBe('A. Pretorius');
+  it('ignores first and last name when the account has no username', async () => {
+    const nav = await renderNav({
+      isSignedIn: true,
+      user: { firstName: 'Philander', fullName: 'Philander Pretorius', primaryEmailAddress: { emailAddress: 'philander@example.co.za' } },
+    });
+    expect(nav.authText).toBe('philander@example.co.za');
   });
 
-  it('falls back to the account email when the session carries no name at all', async () => {
+  it('falls back to the account email when the session carries no username', async () => {
     const nav = await renderNav({
       isSignedIn: true,
       user: { primaryEmailAddress: { emailAddress: 'philander@example.co.za' } },
@@ -108,23 +114,23 @@ describe('marketing navigation greets the signed-in person by name', () => {
     expect(nav.authText).toBe('philander@example.co.za');
   });
 
-  it('keeps the Account label when the session carries neither a name nor an email', async () => {
+  it('keeps the Account label when the session carries neither a username nor an email', async () => {
     const nav = await renderNav({ isSignedIn: true, user: {} });
     expect(nav.authText).toBe('Account');
     expect(nav.authLabel).toBe(null);
   });
 
   it('names the pill for a screen reader so the greeting still says where it goes', async () => {
-    const nav = await renderNav({ isSignedIn: true, user: { firstName: 'Philander' } });
-    expect(nav.authLabel).toBe('Account, signed in as Philander');
+    const nav = await renderNav({ isSignedIn: true, user: { username: 'fiscal-fox' } });
+    expect(nav.authLabel).toBe('Account, signed in as @fiscal-fox');
   });
 
-  it('renders a name as text, never as markup', async () => {
+  it('renders a username as text, never as markup', async () => {
     const nav = await renderNav({
       isSignedIn: true,
-      user: { firstName: '<img src=x onerror=alert(1)>' },
+      user: { username: '<img src=x onerror=alert(1)>' },
     });
-    expect(nav.authText).toBe('<img src=x onerror=alert(1)>');
+    expect(nav.authText).toBe('@<img src=x onerror=alert(1)>');
     expect(nav.authChildTags).toEqual(['A']);
   });
 });

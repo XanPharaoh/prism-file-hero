@@ -83,12 +83,12 @@
   function navAuthHtml(signedIn) {
     return '<a href="' + BASE + 'account.html" class="' + NAV_AUTH_CLASS + '" style="' + NAV_AUTH_STYLE + '">' + (signedIn ? "Account" : "Sign in") + "</a>";
   }
-  // What a signed-in visitor recognises as themselves, in the order the account actually has it:
-  // the name they typed into Clerk at sign-up, then the address they signed up with, then nothing.
+  // What a signed-in visitor recognises as themselves: the username chosen at sign-up, then the
+  // address they signed up with. First and last name are deliberately not consulted.
   function navAuthLabel(clerk) {
     var u = (clerk && clerk.user) || {};
-    var name = String(u.firstName || u.fullName || "").trim();
-    if (name) return { text: name, generic: false };
+    var username = String(u.username || "").trim();
+    if (username) return { text: "@" + username, generic: false };
     var email = "";
     try { email = String((u.primaryEmailAddress && u.primaryEmailAddress.emailAddress) || "").trim(); } catch (e) { email = ""; }
     if (email) return { text: email, generic: false };
@@ -661,7 +661,36 @@
     };
   })();
 
-  /* ---------------- account: sign in / create account (Clerk; UI shell fallback) ---------------- */
+  /* ---------------- account: sign in, then the signed-in dashboard ---------------- */
+  function acctEl(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function acctBtn(cls, label) {
+    var b = acctEl("button", "acct-btn " + cls, label);
+    b.type = "button";
+    return b;
+  }
+  function acctProfileOf(clerk) {
+    var u = (clerk && clerk.user) || {};
+    var username = String(u.username || "").trim();
+    var email = "";
+    try { email = String((u.primaryEmailAddress && u.primaryEmailAddress.emailAddress) || "").trim(); } catch (e) { email = ""; }
+    var image = "";
+    try { image = String(u.imageUrl || "").trim(); } catch (e) { image = ""; }
+    var initials = (username || email || "PF").replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "PF";
+    return { handle: username ? "@" + username : (email || "Your account"), email: email, image: image, initials: initials };
+  }
+  function acctDate(iso) {
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? null : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  }
+  function acctPlanLabel(plan) {
+    return plan === "pro" ? "Pro" : plan === "business" ? "Business" : plan === "free" ? "Free" : String(plan || "Free");
+  }
+
   function mountAuth() {
     var root = document.getElementById("clerk-auth-root");
     if (!root) return;
@@ -675,17 +704,275 @@
     }
     entry(); // render immediately; never a blank card
     window.PRFAuth.ensure().then(function (c) {
-      if (c && c.isSignedIn) {
-        var email = ""; try { email = (c.user && c.user.primaryEmailAddress && c.user.primaryEmailAddress.emailAddress) || ""; } catch (e) {}
-        root.replaceChildren();
-        var signed = document.createElement("p"); signed.className = "clerk-signed"; signed.textContent = "Signed in" + (email ? " as " + email : "") + ".";
-        var ub = document.createElement("div"); ub.id = "clerk-user-btn";
-        var so = document.createElement("button"); so.type = "button"; so.id = "clerk-signout"; so.className = "auth-cta2"; so.style.marginTop = ".8rem"; so.textContent = "Sign out";
-        so.addEventListener("click", function () { window.PRFAuth.signOut().then(function () { location.href = "/"; }); });
-        root.appendChild(signed); root.appendChild(ub); root.appendChild(so);
-        try { c.mountUserButton(ub); } catch (e) {}
-      }
+      if (c && c.isSignedIn) renderAccount(c);
     }).catch(function () { /* keep the entry buttons */ });
+  }
+
+  function renderAccount(clerk) {
+    var shell = document.getElementById("account-shell");
+    if (!shell) return;
+    var section = document.getElementById("top");
+    if (section) { section.style.display = "block"; section.style.minHeight = "0"; }
+    shell.style.paddingTop = "8rem";
+    document.title = "Your account | Prism File Hero";
+    var p = acctProfileOf(clerk);
+
+    var head = acctEl("div", "acct-head");
+    head.appendChild(acctEl("p", "acct-kicker", "Prism File Hero account"));
+    head.appendChild(acctEl("h1", "acct-title", "Hi, " + p.handle + "."));
+    head.appendChild(acctEl("p", "acct-lede", "Your plan, your profile and this month's limits — everything below is read from the server, not typed in by the page."));
+
+    var profile = acctEl("section", "acct-card acct-profile");
+    var identity = acctEl("div", "acct-identity");
+    var avatar = acctEl("div", "acct-avatar");
+    if (p.image) { var img = document.createElement("img"); img.src = p.image; img.alt = ""; avatar.appendChild(img); }
+    else avatar.textContent = p.initials;
+    var who = acctEl("div"); who.style.minWidth = "0";
+    who.appendChild(acctEl("p", "acct-handle", p.handle));
+    if (p.email) who.appendChild(acctEl("p", "acct-email", p.email));
+    identity.appendChild(avatar); identity.appendChild(who);
+    profile.appendChild(identity);
+    profile.appendChild(acctEl("p", "acct-note", "Picture, username, password and two-factor are managed by Clerk's secure profile."));
+    var edit = acctBtn("acct-btn-accent", "Edit profile");
+    edit.addEventListener("click", function () {
+      try { if (typeof clerk.openUserProfile === "function") clerk.openUserProfile({}); } catch (e) { /* modal unavailable */ }
+    });
+    var out = acctBtn("acct-btn-ghost", "Sign out");
+    out.addEventListener("click", function () { window.PRFAuth.signOut().then(function () { location.href = "/"; }); });
+    var profileActions = acctEl("div", "acct-actions");
+    profileActions.appendChild(edit); profileActions.appendChild(out);
+    profile.appendChild(profileActions);
+
+    var plan = acctEl("section", "acct-card acct-plan");
+
+    var usage = acctEl("section", "acct-card acct-usage");
+    var monthRow = acctEl("div", "acct-month-row");
+    var monthWrap = acctEl("div");
+    monthWrap.appendChild(acctEl("p", "acct-kicker", "This month"));
+    var monthEl = acctEl("p", "acct-month", "…");
+    monthWrap.appendChild(monthEl);
+    monthRow.appendChild(monthWrap);
+    monthRow.appendChild(acctEl("p", "acct-reset", "Resets at midnight SAST"));
+    usage.appendChild(monthRow);
+    var usageBody = acctEl("div");
+    usageBody.appendChild(acctEl("p", "acct-status", "Reading this month's usage from the server…"));
+    usage.appendChild(usageBody);
+
+    var grid = acctEl("div", "acct-grid");
+    grid.appendChild(profile); grid.appendChild(plan); grid.appendChild(usage);
+    shell.replaceChildren(head, grid);
+
+    loadAccountPlan(plan);
+    loadAccountUsage(usageBody, monthEl);
+  }
+
+  function loadAccountPlan(card) {
+    var W = (window.PRISM && window.PRISM.WORKER) || "";
+    card.replaceChildren();
+    var planHead = acctEl("div", "acct-plan-head");
+    var left = acctEl("div");
+    left.appendChild(acctEl("p", "acct-kicker", "Your plan"));
+    var name = acctEl("p", "acct-plan-name", "Checking…");
+    left.appendChild(name);
+    var badge = acctEl("span", "acct-badge", "…");
+    badge.setAttribute("data-kind", "muted");
+    planHead.appendChild(left); planHead.appendChild(badge);
+    var status = acctEl("p", "acct-status", "Reading your plan from the server…");
+    var actions = acctEl("div", "acct-actions");
+    var confirm = acctEl("div", "acct-confirm"); confirm.hidden = true;
+    card.appendChild(planHead); card.appendChild(status); card.appendChild(actions); card.appendChild(confirm);
+    var ui = { name: name, badge: badge, status: status, actions: actions, confirm: confirm, manage: null };
+
+    function fail(message, retry) {
+      ui.name.textContent = "—";
+      ui.badge.textContent = "Unavailable";
+      ui.badge.setAttribute("data-kind", "muted");
+      ui.status.textContent = message;
+      ui.status.setAttribute("data-kind", "error");
+      ui.actions.replaceChildren();
+      if (retry) {
+        var b = acctBtn("acct-btn-ghost", "Try again");
+        b.addEventListener("click", function () { loadAccountPlan(card); });
+        ui.actions.appendChild(b);
+      }
+    }
+    window.PRFAuth.getToken().then(function (token) {
+      if (!token) { fail("Sign in again to see your plan.", false); return null; }
+      return fetch(W + "/api/billing/entitlement", { headers: { Authorization: "Bearer " + token } }).then(function (r) {
+        if (r.status === 401) { fail("Sign in again to see your plan.", false); return null; }
+        if (!r.ok) { fail("We couldn't read your plan right now.", true); return null; }
+        return r.json().then(function (ent) { renderPlan(ui, ent, W); });
+      });
+    }).catch(function () { fail("We couldn't reach the server. Check your connection and try again.", true); });
+  }
+
+  function renderPlan(ui, ent, W) {
+    var plan = String(ent.plan || "free");
+    var label = acctPlanLabel(plan);
+    var entitled = !!ent.entitled;
+    var through = ent.paid_until ? acctDate(ent.paid_until) : null;
+    var statusKey = String(ent.subscription_status || "").toUpperCase();
+    ui.name.textContent = label;
+    ui.badge.textContent = entitled ? "Active" : label;
+    if (entitled) ui.badge.removeAttribute("data-kind"); else ui.badge.setAttribute("data-kind", "muted");
+
+    if (entitled) {
+      ui.status.textContent = through ? "Paid through " + through + "." : "Active subscription on file.";
+      ui.status.setAttribute("data-kind", "ok");
+    } else if (statusKey === "APPROVAL_PENDING") {
+      ui.status.textContent = "A payment is still awaiting confirmation from PayPal. Nothing is charged twice; this page updates when the confirmation lands.";
+      ui.status.setAttribute("data-kind", "warn");
+    } else if (plan !== "free") {
+      ui.status.textContent = "Your " + label + " subscription is not active right now.";
+      ui.status.setAttribute("data-kind", "warn");
+    } else {
+      ui.status.textContent = "Your account is on the Free plan.";
+    }
+
+    var compare = acctEl("a", "acct-btn acct-btn-ghost", "Compare plans");
+    compare.setAttribute("href", BASE + "pricing.html");
+    ui.actions.replaceChildren();
+    if (entitled) {
+      if (ent.activeSubscriptionId) {
+        ui.manage = acctBtn("acct-btn-ghost", "Manage subscription");
+        ui.manage.addEventListener("click", function () { ui.confirm.hidden = !ui.confirm.hidden; });
+        ui.actions.appendChild(ui.manage);
+        buildCancelConfirm(ui, ent, label, through, W);
+      }
+      ui.actions.appendChild(compare);
+    } else {
+      var up = acctEl("a", "acct-btn acct-btn-accent", "Upgrade to Pro");
+      up.setAttribute("href", BASE + "upgrade.html?plan=pro&cycle=annual");
+      ui.actions.appendChild(up);
+      ui.actions.appendChild(compare);
+    }
+  }
+
+  function buildCancelConfirm(ui, ent, label, through, W) {
+    ui.confirm.replaceChildren();
+    ui.confirm.hidden = true;
+    var stays = label + " stays active" + (through ? " until " + through : "") + ", then the account moves to Free.";
+    ui.confirm.appendChild(acctEl("p", null, "Cancel on PayPal? " + stays));
+    var row = acctEl("div", "acct-actions");
+    var yes = acctBtn("acct-btn-accent", "Yes, cancel");
+    var keep = acctBtn("acct-btn-ghost", "Keep " + label);
+    keep.addEventListener("click", function () { ui.confirm.hidden = true; });
+    yes.addEventListener("click", function () {
+      if (yes.disabled) return;
+      yes.disabled = true;
+      yes.textContent = "Cancelling…";
+      window.PRFAuth.getToken().then(function (token) {
+        if (!token) throw new Error("no-token");
+        return fetch(W + "/api/billing/paypal/cancel", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({ subscriptionId: ent.activeSubscriptionId }),
+        }).then(function (r) {
+          if (r.ok) {
+            ui.confirm.hidden = true;
+            ui.badge.textContent = "Cancelled";
+            ui.badge.setAttribute("data-kind", "muted");
+            ui.status.textContent = "Cancelled. " + stays;
+            ui.status.setAttribute("data-kind", "ok");
+            if (ui.manage && ui.manage.parentNode) ui.manage.parentNode.removeChild(ui.manage);
+            return;
+          }
+          return r.json().catch(function () { return {}; }).then(function (body) {
+            if (r.status === 409) {
+              ui.status.textContent = body.detail || "This subscription can't be cancelled from here.";
+              ui.status.setAttribute("data-kind", "warn");
+            } else if (r.status === 401) {
+              ui.status.textContent = "Sign in again to cancel.";
+              ui.status.setAttribute("data-kind", "error");
+            } else {
+              ui.status.textContent = body.detail ? "PayPal refused the cancellation: " + body.detail : "We couldn't cancel right now. Nothing changed.";
+              ui.status.setAttribute("data-kind", "error");
+            }
+          });
+        });
+      }).catch(function (err) {
+        ui.status.textContent = String(err && err.message) === "no-token"
+          ? "Sign in again to cancel."
+          : "We couldn't reach the server. Nothing changed.";
+        ui.status.setAttribute("data-kind", "error");
+      }).then(function () {
+        yes.disabled = false;
+        yes.textContent = "Yes, cancel";
+      });
+    });
+    row.appendChild(yes); row.appendChild(keep);
+    ui.confirm.appendChild(row);
+  }
+
+  function loadAccountUsage(body, monthEl) {
+    var W = (window.PRISM && window.PRISM.WORKER) || "";
+    body.replaceChildren(acctEl("p", "acct-status", "Reading this month's usage from the server…"));
+    window.PRFAuth.getToken().then(function (token) {
+      if (!token) { body.replaceChildren(acctEl("p", "acct-status", "Sign in again to see this month's usage.")); return null; }
+      return fetch(W + "/api/usage/summary", { headers: { Authorization: "Bearer " + token } }).then(function (r) {
+        if (!r.ok) { body.replaceChildren(acctEl("p", "acct-status", "We couldn't read this month's usage right now.")); return null; }
+        return r.json().then(function (s) { renderUsage(body, monthEl, s); });
+      });
+    }).catch(function () {
+      body.replaceChildren(acctEl("p", "acct-status", "We couldn't reach the server for this month's usage."));
+    });
+  }
+
+  function acctMeter(label, used, limit) {
+    var wrap = acctEl("div");
+    var labels = acctEl("div", "acct-meter-label");
+    labels.appendChild(acctEl("span", null, label));
+    var count = acctEl("span", "acct-meter-count");
+    count.appendChild(acctEl("strong", null, String(used)));
+    count.appendChild(document.createTextNode(" of " + (limit ? limit.toLocaleString("en-GB") : "—")));
+    labels.appendChild(count);
+    var bar = acctEl("div", "acct-bar");
+    var fill = acctEl("span");
+    fill.style.width = (limit ? Math.min(100, Math.round((used / limit) * 1000) / 10) : 0) + "%";
+    bar.appendChild(fill);
+    bar.setAttribute("role", "progressbar");
+    bar.setAttribute("aria-valuenow", String(used));
+    bar.setAttribute("aria-valuemin", "0");
+    bar.setAttribute("aria-valuemax", String(limit || 0));
+    bar.setAttribute("aria-label", label + " used this month");
+    wrap.appendChild(labels); wrap.appendChild(bar);
+    return wrap;
+  }
+
+  function renderUsage(body, monthEl, s) {
+    var m = /^(\d{4})-(\d{2})$/.exec(String(s.month || ""));
+    monthEl.textContent = m
+      ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })
+      : (String(s.month || "") || "This month");
+    var meters = acctEl("div", "acct-meters");
+    meters.appendChild(acctMeter("AI pages", Number(s.aiPagesUsed) || 0, Number(s.aiPagesLimit) || 0));
+    meters.appendChild(acctMeter("Operations", Number(s.operationsUsed) || 0, Number(s.operationsLimit) || 0));
+    body.replaceChildren(meters);
+
+    var byTool = s.byTool || {};
+    var rows = Object.keys(byTool).map(function (slug) {
+      var t = byTool[slug] || {};
+      return { slug: slug, operations: Number(t.operations) || 0, aiPages: Number(t.aiPages) || 0 };
+    }).filter(function (t) { return t.operations + t.aiPages > 0; })
+      .sort(function (a, b) { return (b.operations + b.aiPages) - (a.operations + a.aiPages); })
+      .slice(0, 3);
+    if (!rows.length) {
+      body.appendChild(acctEl("p", "acct-empty", "Nothing yet this month — run any tool and it shows up here."));
+      return;
+    }
+    body.appendChild(acctEl("p", "acct-kicker acct-tools-head", "Used most"));
+    var list = acctEl("div", "acct-tools");
+    rows.forEach(function (t) {
+      var row = acctEl("div", "acct-tool");
+      var tool = window.PRISM && window.PRISM.bySlug ? window.PRISM.bySlug(t.slug) : null;
+      row.appendChild(acctEl("span", null, tool && tool.name ? tool.name : t.slug));
+      var parts = [];
+      if (t.operations) parts.push(t.operations + (t.operations === 1 ? " operation" : " operations"));
+      if (t.aiPages) parts.push(t.aiPages + (t.aiPages === 1 ? " AI page" : " AI pages"));
+      row.appendChild(acctEl("span", "acct-tool-count", parts.join(" · ")));
+      list.appendChild(row);
+    });
+    body.appendChild(list);
   }
 
 

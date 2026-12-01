@@ -1,0 +1,246 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { JSDOM } from 'jsdom';
+import { describe, expect, it, vi } from 'vitest';
+
+const script = readFileSync(resolve(process.cwd(), 'site/assets/site.js'), 'utf8');
+
+interface BootOptions {
+  user?: Record<string, unknown>;
+  entitlement?: Record<string, unknown> | { httpStatus: number };
+  usage?: Record<string, unknown> | { httpStatus: number };
+  cancel?: { httpStatus: number; body?: Record<string, unknown> };
+  token?: string | null;
+}
+
+const flush = async () => {
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  await new Promise((r) => setTimeout(r, 0));
+};
+
+function boot(opts: BootOptions) {
+  const dom = new JSDOM(
+    `<body data-page="account">
+      <div id="nav-root"></div>
+      <div id="account-shell"><div class="grid"><p id="marketing-copy">Your tools, your files, everywhere you work.</p></div></div>
+      <div id="clerk-auth-root"></div>
+      <p id="auth-fallback" hidden></p>
+      <div id="footer-root"></div>
+    </body>`,
+    { url: 'https://prismfilehero.com/account.html', runScripts: 'outside-only' },
+  );
+  const { window } = dom;
+  Object.defineProperty(window.document, 'readyState', { value: 'loading', configurable: true });
+  const readyListeners: Array<() => void> = [];
+  const addEventListener = window.document.addEventListener.bind(window.document);
+  window.document.addEventListener = ((type: string, listener: any, options?: any) => {
+    if (type === 'DOMContentLoaded') readyListeners.push(listener);
+    else addEventListener(type, listener, options);
+  }) as any;
+  window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as any;
+  window.PRISM = {
+    ALL: [],
+    WORKER: '',
+    AUTH: { clerkPublishableKey: 'pk_live_Y2xlcmsucHJpc21maWxlaGVyby5jb20k' },
+    bySlug: (slug: string) => ({ name: `Tool ${slug}` }),
+  } as any;
+
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const json = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) });
+  window.fetch = ((url: string, init?: RequestInit) => {
+    calls.push({ url: String(url), init });
+    if (String(url).includes('/api/billing/entitlement')) {
+      const e = opts.entitlement ?? { entitled: false, plan: 'free' };
+      return Promise.resolve('httpStatus' in (e as any) ? json((e as any).httpStatus, { error: 'nope' }) : json(200, e));
+    }
+    if (String(url).includes('/api/usage/summary')) {
+      const u = opts.usage ?? { plan: 'free', month: '2026-12', aiPagesUsed: 0, aiPagesLimit: 50, operationsUsed: 0, operationsLimit: 100, byTool: {} };
+      return Promise.resolve('httpStatus' in (u as any) ? json((u as any).httpStatus, { error: 'nope' }) : json(200, u));
+    }
+    if (String(url).includes('/api/billing/paypal/cancel')) {
+      const c = opts.cancel ?? { httpStatus: 200, body: { status: 'canceled' } };
+      return Promise.resolve(json(c.httpStatus, c.body ?? {}));
+    }
+    return Promise.resolve(json(404, { error: 'not found' }));
+  }) as any;
+
+  window.eval(script);
+  const openUserProfile = vi.fn();
+  const signOut = vi.fn(() => Promise.resolve());
+  const clerk = { isSignedIn: true, user: opts.user ?? {}, openUserProfile, signOut };
+  window.PRFAuth = {
+    enabled: true,
+    ensure: () => Promise.resolve(clerk),
+    getToken: () => Promise.resolve(opts.token === undefined ? 'session-token' : opts.token),
+    onChange: () => {},
+    mountSignIn: () => Promise.resolve(),
+    signOut,
+  } as any;
+  return {
+    window,
+    calls,
+    openUserProfile,
+    signOut,
+    ready: async () => {
+      readyListeners.forEach((listener) => listener());
+      await flush();
+    },
+    $: (sel: string) => window.document.querySelector(sel),
+    $$: (sel: string) => [...window.document.querySelectorAll(sel)],
+  };
+}
+
+const proEntitlement = {
+  entitled: true,
+  plan: 'pro',
+  subscription_status: 'ACTIVE',
+  paid_until: '2026-12-12T00:00:00.000Z',
+  activeSubscriptionId: 'I-ABC123',
+  activePlanId: 'P-1',
+};
+
+const busyUsage = {
+  plan: 'pro',
+  month: '2026-12',
+  aiPagesUsed: 412,
+  aiPagesLimit: 1000,
+  operationsUsed: 38,
+  operationsLimit: 500,
+  byTool: {
+    'bank-statement-to-xlsx': { operations: 120, aiPages: 0, lastUsed: '' },
+    'merge-pdf': { operations: 41, aiPages: 0, lastUsed: '' },
+    'compress-pdf': { operations: 22, aiPages: 0, lastUsed: '' },
+    'other-tool': { operations: 1, aiPages: 0, lastUsed: '' },
+  },
+};
+
+describe('the signed-in account page', () => {
+  it('replaces the marketing copy with the dashboard and greets the username', async () => {
+    const app = boot({ user: { username: 'fiscal-fox', primaryEmailAddress: { emailAddress: 'philander@example.co.za' } } });
+    await app.ready();
+    expect(app.$('#marketing-copy')).toBe(null);
+    expect(app.$('.acct-title')?.textContent).toBe('Hi, @fiscal-fox.');
+    expect(app.$('.acct-handle')?.textContent).toBe('@fiscal-fox');
+    expect(app.$('.acct-email')?.textContent).toBe('philander@example.co.za');
+    expect(app.window.document.title).toBe('Your account | Prism File Hero');
+    app.window.close();
+  });
+
+  it('shows the profile picture when Clerk has one, and initials when it does not', async () => {
+    const withImg = boot({ user: { username: 'fiscal-fox', imageUrl: 'https://img.clerk.com/x.png' } });
+    await withImg.ready();
+    expect(withImg.$('.acct-avatar img')?.getAttribute('src')).toBe('https://img.clerk.com/x.png');
+    withImg.window.close();
+
+    const noImg = boot({ user: { username: 'fiscal-fox' } });
+    await noImg.ready();
+    expect(noImg.$('.acct-avatar img')).toBe(null);
+    expect(noImg.$('.acct-avatar')?.textContent).toBe('FI');
+    noImg.window.close();
+  });
+
+  it('opens the Clerk profile modal from Edit profile', async () => {
+    const app = boot({ user: { username: 'fiscal-fox' } });
+    await app.ready();
+    [...app.$$('.acct-btn')].find((b) => b.textContent === 'Edit profile')!.dispatchEvent(
+      new app.window.MouseEvent('click', { bubbles: true }),
+    );
+    expect(app.openUserProfile).toHaveBeenCalledTimes(1);
+    app.window.close();
+  });
+
+  it('offers the upgrade path, never a cancel, on the free plan', async () => {
+    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: { entitled: false, plan: 'free', subscription_status: 'inactive' } });
+    await app.ready();
+    expect(app.$('.acct-plan-name')?.textContent).toBe('Free');
+    const upgrade = [...app.$$('a.acct-btn')].find((a) => a.textContent === 'Upgrade to Pro');
+    expect(upgrade?.getAttribute('href')).toBe('upgrade.html?plan=pro&cycle=annual');
+    expect([...app.$$('.acct-btn')].some((b) => b.textContent === 'Manage subscription')).toBe(false);
+    expect(app.calls.some((c) => c.url.includes('/cancel'))).toBe(false);
+    app.window.close();
+  });
+
+  it('quotes the plan and paid-through date from the server and cancels only after confirmation', async () => {
+    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: busyUsage });
+    await app.ready();
+    expect(app.$('.acct-plan-name')?.textContent).toBe('Pro');
+    expect(app.$('.acct-status')?.textContent).toContain('Paid through 12 December 2026');
+    expect(app.calls.some((c) => c.url.includes('/cancel'))).toBe(false);
+
+    const manage = [...app.$$('.acct-btn')].find((b) => b.textContent === 'Manage subscription')!;
+    manage.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    const confirm = app.$('.acct-confirm') as HTMLElement;
+    expect(confirm.hidden).toBe(false);
+    expect(confirm.textContent).toContain('Pro stays active until 12 December 2026');
+    expect(app.calls.some((c) => c.url.includes('/cancel'))).toBe(false);
+
+    const yes = [...confirm.querySelectorAll('.acct-btn')].find((b) => b.textContent === 'Yes, cancel') as HTMLElement;
+    yes.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    await flush();
+    const cancelCall = app.calls.find((c) => c.url.includes('/cancel'));
+    expect(cancelCall?.url).toBe('/api/billing/paypal/cancel');
+    expect(cancelCall?.init?.method).toBe('POST');
+    expect((cancelCall?.init?.headers as Record<string, string>).Authorization).toBe('Bearer session-token');
+    expect(JSON.parse(String(cancelCall?.init?.body))).toEqual({ subscriptionId: 'I-ABC123' });
+    expect(confirm.hidden).toBe(true);
+    expect(app.$('.acct-status')?.textContent).toContain('stays active until 12 December 2026');
+    app.window.close();
+  });
+
+  it('reports an approval-pending subscription instead of pretending the cancel worked', async () => {
+    const app = boot({
+      user: { username: 'fiscal-fox' },
+      entitlement: proEntitlement,
+      cancel: { httpStatus: 409, body: { error: 'nothing to cancel', detail: 'This subscription is still awaiting buyer approval and grants nothing.' } },
+    });
+    await app.ready();
+    [...app.$$('.acct-btn')].find((b) => b.textContent === 'Manage subscription')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    const yes = [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Yes, cancel') as HTMLButtonElement;
+    yes.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    await flush();
+    const status = app.$('.acct-status') as HTMLElement;
+    expect(status.textContent).toContain('awaiting buyer approval');
+    expect(status.getAttribute('data-kind')).toBe('warn');
+    expect(yes.disabled).toBe(false);
+    expect((app.$('.acct-confirm') as HTMLElement).hidden).toBe(false);
+    app.window.close();
+  });
+
+  it('shows this month’s meters and the tools used most, not invented numbers', async () => {
+    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: busyUsage });
+    await app.ready();
+    expect(app.$('.acct-month')?.textContent).toBe('December 2026');
+    const meters = app.$$('.acct-meter-label').map((m) => m.textContent!.replace(/\s+/g, ' ').trim());
+    expect(meters[0]).toContain('412 of 1,000');
+    expect(meters[1]).toContain('38 of 500');
+    const tools = app.$$('.acct-tool').map((t) => t.textContent!.replace(/\s+/g, ' ').trim());
+    expect(tools).toHaveLength(3);
+    expect(tools[0]).toContain('Tool bank-statement-to-xlsx');
+    expect(tools[0]).toContain('120 operations');
+    app.window.close();
+  });
+
+  it('says so when nothing has run this month', async () => {
+    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: { ...busyUsage, aiPagesUsed: 0, operationsUsed: 0, byTool: {} } });
+    await app.ready();
+    expect(app.$('.acct-empty')?.textContent).toContain('Nothing yet this month');
+    app.window.close();
+  });
+
+  it('asks the visitor to sign in again when the plan read is refused', async () => {
+    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: { httpStatus: 401 } });
+    await app.ready();
+    expect(app.$('.acct-plan')?.textContent).toContain('Sign in again');
+    expect(app.$('.acct-plan-name')?.textContent).toBe('—');
+    app.window.close();
+  });
+
+  it('renders a username as text, never as markup', async () => {
+    const app = boot({ user: { username: '<img src=x onerror=alert(1)>' } });
+    await app.ready();
+    expect(app.$('.acct-handle')?.textContent).toBe('@<img src=x onerror=alert(1)>');
+    expect(app.$$('.acct-handle img')).toHaveLength(0);
+    expect(app.$('.acct-title')?.textContent).toBe('Hi, @<img src=x onerror=alert(1)>.');
+    app.window.close();
+  });
+});
