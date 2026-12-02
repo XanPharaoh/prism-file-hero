@@ -11,14 +11,22 @@
  * Requires the local supabase stack, scripts/local-jwks.mjs (:8799) and `wrangler dev --env
  * localtest` (:8788). The tokens are the local stand-in; nothing here touches production.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const WORKER = process.env.WORKER_URL || 'http://127.0.0.1:8788';
 const REST = (process.env.SUPABASE_URL || 'http://127.0.0.1:54321') + '/rest/v1';
 const JWKS = process.env.JWKS_ORIGIN || 'http://127.0.0.1:8799';
 const TOK = JSON.parse(readFileSync('.localdev/tokens.json', 'utf8'));
 const SR = TOK.service_role;
-const MIGRATION = 'supabase/migrations/20261126000001_authoritative_payment_coverage.sql';
+// The CURRENT definition, not a pinned file: whichever migration most recently replaces
+// check_usage_limit is the deployed authority the shared table must equal.
+const MIGRATION = readdirSync('supabase/migrations')
+  .filter((f) => f.endsWith('.sql'))
+  .sort()
+  .map((f) => `supabase/migrations/${f}`)
+  .filter((p) => readFileSync(p, 'utf8').includes('function public.check_usage_limit('))
+  .pop();
+if (!MIGRATION) { console.error('no migration defines check_usage_limit'); process.exit(2); }
 
 let pass = 0, fail = 0;
 const ok = (n, c, e = '') => { c ? (pass++, console.log(`PASS ${n}`)) : (fail++, console.log(`FAIL ${n} ${e}`)); return c; };
@@ -63,7 +71,7 @@ ok('the database premium set is exactly the shared premium set the DB recognises
   [...sqlPremium].sort().join() === tsPremiumKnown.join(),
   `sql=[${[...sqlPremium].sort().join(',')}] shared=[${tsPremiumKnown.join(',')}]`);
 ok('free cloud AI is zero in the shared table', /free:\s*\{ aiPages: 0,/.test(cfg), (cfg.match(/free:\s*\{[^}]*\}/) || [])[0]);
-ok('free cloud AI is zero in the database', /v_month_limit := case v_plan when 'pro' then 500 when 'business' then -1 else 0 end/.test(sql));
+ok('free cloud AI is zero in the database', /v_week_limit := case v_plan when 'pro' then 115 when 'business' then -1 else 0 end/.test(sql));
 ok('free AI daily ceilings are zero in the database', /v_tool_limit := case when v_plan = 'free' then \(case v_feature when 'ai' then 0 else 5 end\)/.test(sql));
 ok('the duplicate worker plan table is gone', !readFileSync('worker/wrangler.toml', 'utf8').includes('planLimits') && !fileExists('worker/src/planLimits.ts'));
 ok('no second monthly-AI figure survives in the worker', !/aiPagesPerMonth/.test(readFileSync('worker/src/usageTracker.ts', 'utf8')));

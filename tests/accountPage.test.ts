@@ -134,58 +134,6 @@ const busyUsage = {
   },
 };
 
-describe('receipts on the account page', () => {
-  const onePayment = {
-    payments: [{
-      paymentId: 'P-1', currency: 'USD', grossAmount: 95.88,
-      periodStart: '2026-12-12T00:00:00.000Z', periodEnd: '2027-12-11T00:00:00.000Z',
-      status: 'captured', capturedAt: '2026-12-12T00:00:00.000Z',
-    }],
-  };
-
-  it('renders a captured payment with its amount, covered period and status', async () => {
-    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, payments: onePayment });
-    await app.ready();
-    const row = app.$('.acct-pay-row')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
-    expect(row).toContain('12 December 2026');
-    expect(row).toContain('$95.88 USD');
-    expect(row).toContain('12 December 2026 – 11 December 2027');
-    expect(row).toContain('captured');
-    const head = app.$('.acct-pays-head')?.textContent ?? '';
-    for (const label of ['Date', 'Amount', 'Covers', 'Status']) expect(head).toContain(label);
-    const call = app.calls.find((c) => c.url.includes('/api/billing/payments'));
-    expect((call?.init?.headers as Record<string, string>)?.Authorization ?? '').toBe('Bearer session-token');
-    app.window.close();
-  });
-
-  it('says so when no payment exists instead of inventing rows', async () => {
-    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, payments: { payments: [] } });
-    await app.ready();
-    expect(app.$('.acct-receipts .acct-empty')?.textContent).toContain('No payments yet');
-    expect(app.$$('.acct-pay-row')).toHaveLength(0);
-    app.window.close();
-  });
-
-  it('shows an error state, not a fake empty list, when receipts cannot be read', async () => {
-    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, payments: { httpStatus: 500 } });
-    await app.ready();
-    expect(app.$('.acct-receipts')?.textContent).toContain("couldn't read");
-    expect(app.$$('.acct-pay-row')).toHaveLength(0);
-    app.window.close();
-  });
-
-  it('renders a payment that carries no captured date rather than dropping it', async () => {
-    const app = boot({
-      user: { username: 'fiscal-fox' }, entitlement: proEntitlement,
-      payments: { payments: [{ ...onePayment.payments[0], paymentId: 'P-2', capturedAt: null }] },
-    });
-    await app.ready();
-    const row = app.$('.acct-pay-row')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
-    expect(row).toContain('—');
-    expect(row).toContain('$95.88 USD');
-    app.window.close();
-  });
-});
 
 describe('the signed-in account page', () => {
   it('replaces the marketing copy with the dashboard and greets the username', async () => {
@@ -422,13 +370,17 @@ describe('the signed-in account page', () => {
     app.window.close();
   });
 
-  it('links to the usage page instead of embedding the meters', async () => {
+  it('carries usage and receipts links beside Compare plans on the plan card', async () => {
     const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: busyUsage });
     await app.ready();
-    const go = [...app.$$('a.acct-btn')].find((a) => a.textContent === 'View usage');
-    expect(go?.getAttribute('href')).toBe('usage.html');
+    const labels = [...(app.$('.acct-plan .acct-actions')?.querySelectorAll('a.acct-btn') ?? [])].map((a) => a.textContent);
+    expect(labels).toEqual(['Compare plans', 'View usage', 'View receipts']);
+    expect(app.$('.acct-plan a[href="usage.html"]')).toBeTruthy();
+    expect(app.$('.acct-plan a[href="receipts.html"]')).toBeTruthy();
     expect(app.$$('.acct-bar')).toHaveLength(0);
+    expect(app.$('.acct-receipts')).toBe(null);
     expect(app.calls.some((c) => c.url.includes('/api/usage/summary'))).toBe(false);
+    expect(app.calls.some((c) => c.url.includes('/api/billing/payments'))).toBe(false);
     app.window.close();
   });
 

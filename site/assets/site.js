@@ -753,42 +753,23 @@
 
     var plan = acctEl("section", "acct-card acct-plan");
 
-    var receipts = acctEl("section", "acct-card acct-receipts");
-    receipts.appendChild(acctEl("p", "acct-kicker", "Receipts"));
-    var receiptsBody = acctEl("div");
-    receiptsBody.appendChild(acctEl("p", "acct-status", "Reading your receipts from the server…"));
-    receipts.appendChild(receiptsBody);
-
-    var usage = acctEl("section", "acct-card acct-usage acct-usage-link");
-    usage.appendChild(acctEl("p", "acct-kicker", "This month"));
-    usage.appendChild(acctEl("p", "acct-usage-lede", "Your AI pages, operations and most-used tools for the month live on their own page."));
-    var usageActions = acctEl("div", "acct-actions");
-    var usageGo = acctEl("a", "acct-btn acct-btn-ghost", "View usage");
-    usageGo.setAttribute("href", BASE + "usage.html");
-    usageActions.appendChild(usageGo);
-    usage.appendChild(usageActions);
-
     var grid = acctEl("div", "acct-grid");
-    grid.appendChild(profile); grid.appendChild(plan); grid.appendChild(receipts); grid.appendChild(usage);
+    grid.appendChild(profile); grid.appendChild(plan);
     shell.replaceChildren(head, grid);
 
     loadAccountPlan(plan);
-    loadAccountPayments(receiptsBody);
   }
 
-  // The usage page owns the meters now; the account dashboard only links to it.
-  function mountUsagePage() {
-    var root = document.getElementById("usage-root");
-    if (!root) return;
-    var monthEl = document.getElementById("usage-month");
+  // Signed-in subpages (usage.html, receipts.html) share one gate; each passes its own loader.
+  function mountAccountSubpage(root, noun, load) {
     if (!(window.PRFAuth && window.PRFAuth.enabled)) {
-      root.replaceChildren(acctEl("p", "acct-status", "Sign in to see this month's usage."));
+      root.replaceChildren(acctEl("p", "acct-status", "Sign in to see your " + noun + "."));
       return;
     }
     window.PRFAuth.ensure().then(function (c) {
       if (!c || !c.isSignedIn) {
         var p = acctEl("p", "acct-status");
-        p.appendChild(document.createTextNode("Sign in to see this month's usage — "));
+        p.appendChild(document.createTextNode("Sign in to see your " + noun + " — "));
         var a = acctEl("a", null, "go to your account");
         a.setAttribute("href", BASE + "account.html");
         p.appendChild(a);
@@ -796,10 +777,23 @@
         root.replaceChildren(p);
         return;
       }
-      loadAccountUsage(root, monthEl);
+      load(root);
     }).catch(function () {
       root.replaceChildren(acctEl("p", "acct-status", "We couldn't check your session. Refresh to try again."));
     });
+  }
+
+  function mountUsagePage() {
+    var root = document.getElementById("usage-root");
+    if (!root) return;
+    var monthEl = document.getElementById("usage-month");
+    mountAccountSubpage(root, "usage", function (r) { loadAccountUsage(r, monthEl); });
+  }
+
+  function mountReceiptsPage() {
+    var root = document.getElementById("receipts-root");
+    if (!root) return;
+    mountAccountSubpage(root, "receipts", loadAccountPayments);
   }
 
   function loadAccountPlan(card) {
@@ -872,13 +866,20 @@
     var up = acctEl("a", "acct-btn acct-btn-accent", statusKey === "CANCELLED" ? "Subscribe again" : "Upgrade to Pro");
     up.setAttribute("href", BASE + "upgrade.html?plan=pro&cycle=annual");
     ui.actions.appendChild(up);
-    ui.actions.appendChild(acctCompareLink());
+    acctAppendPlanLinks(ui.actions);
   }
 
-  function acctCompareLink() {
+  function acctPlanLinks() {
     var compare = acctEl("a", "acct-btn acct-btn-ghost", "Compare plans");
     compare.setAttribute("href", BASE + "pricing.html");
-    return compare;
+    var usage = acctEl("a", "acct-btn acct-btn-ghost", "View usage");
+    usage.setAttribute("href", BASE + "usage.html");
+    var receipts = acctEl("a", "acct-btn acct-btn-ghost", "View receipts");
+    receipts.setAttribute("href", BASE + "receipts.html");
+    return [compare, usage, receipts];
+  }
+  function acctAppendPlanLinks(actions) {
+    acctPlanLinks().forEach(function (a) { actions.appendChild(a); });
   }
 
   function renderActive(ui, ent, label, through, W) {
@@ -893,7 +894,7 @@
       ui.actions.appendChild(ui.manage);
       buildManagePanel(ui, ent, label, through, W);
     }
-    ui.actions.appendChild(acctCompareLink());
+    acctAppendPlanLinks(ui.actions);
   }
 
   function renderPaused(ui, ent, label, through, W) {
@@ -917,7 +918,7 @@
       });
     });
     ui.actions.appendChild(resume);
-    ui.actions.appendChild(acctCompareLink());
+    acctAppendPlanLinks(ui.actions);
   }
 
   function billingPost(W, path, subscriptionId) {
@@ -1120,10 +1121,16 @@
   }
 
   function renderUsage(body, monthEl, s) {
-    var m = /^(\d{4})-(\d{2})$/.exec(String(s.month || ""));
-    monthEl.textContent = m
-      ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })
-      : (String(s.month || "") || "This month");
+    var key = String(s.month || "");
+    var week = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
+    var legacyMonth = /^(\d{4})-(\d{2})$/.exec(key);
+    if (week) {
+      monthEl.textContent = "Week of " + new Date(Date.UTC(Number(week[1]), Number(week[2]) - 1, Number(week[3]))).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    } else if (legacyMonth) {
+      monthEl.textContent = new Date(Date.UTC(Number(legacyMonth[1]), Number(legacyMonth[2]) - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+    } else {
+      monthEl.textContent = key || "This week";
+    }
     var meters = acctEl("div", "acct-meters");
     meters.appendChild(acctMeter("AI pages", Number(s.aiPagesUsed) || 0, Number(s.aiPagesLimit) || 0));
     meters.appendChild(acctMeter("Operations", Number(s.operationsUsed) || 0, Number(s.operationsLimit) || 0));
@@ -1246,7 +1253,7 @@
   /* ---------------- boot ---------------- */
   function boot() {
     if (window.PRISM) window.PRISM.ALL.forEach(function (f) { FEATURE[f.name] = f.slug; });
-    mountNav(); mountFooter(); mountTicker(); mountTools(); mountFinBand(); mountBilling(); mountDemo(); mountAuth(); mountCheckoutReturn(); mountUsagePage(); motion();
+    mountNav(); mountFooter(); mountTicker(); mountTools(); mountFinBand(); mountBilling(); mountDemo(); mountAuth(); mountCheckoutReturn(); mountUsagePage(); mountReceiptsPage(); motion();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

@@ -82,24 +82,24 @@ async function seedPro(userId, tag) {
     p_request_id: `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`, p_status: status, p_tracking_key: u,
   });
 
-  const hold = await reserve(1, 499);
-  ok('usage: 499 pages are held against a 500-page monthly budget', hold.json[0] && hold.json[0].allowed === true, JSON.stringify(hold.json).slice(0, 200));
-  const over = await reserve(2, 499);
-  ok('usage: the next 499 is refused (monthly budget, never oversold)',
-    over.json[0] && over.json[0].allowed === false && over.json[0].reason === 'Monthly plan limit reached', JSON.stringify(over.json).slice(0, 200));
+  const hold = await reserve(1, 114);
+  ok('usage: 114 pages are held against a 115-page weekly budget', hold.json[0] && hold.json[0].allowed === true, JSON.stringify(hold.json).slice(0, 200));
+  const over = await reserve(2, 114);
+  ok('usage: the next 114 is refused (weekly budget, never oversold)',
+    over.json[0] && over.json[0].allowed === false && over.json[0].reason === 'Weekly plan limit reached', JSON.stringify(over.json).slice(0, 200));
   const heldRow = await select(SR, 'usage_logs', `tracking_key=eq.${u}&status=eq.PENDING&select=request_id`);
   ok('usage: a refusal books nothing — exactly one open hold', Array.isArray(heldRow.json) && heldRow.json.length === 1, JSON.stringify(heldRow.json));
   await settle(1, 'ERROR');
-  const afterFail = await reserve(3, 300);
+  const afterFail = await reserve(3, 30);
   ok('usage: settling ERROR releases the hold, so a failed job is not billed', afterFail.json[0] && afterFail.json[0].allowed === true, JSON.stringify(afterFail.json).slice(0, 200));
   await settle(3, 'SUCCESS');
   const billed = await select(SR, 'usage_logs', `tracking_key=eq.${u}&status=eq.SUCCESS&select=ai_pages`);
   ok('usage: only the settled SUCCESS row carries billable pages',
-    Array.isArray(billed.json) && billed.json.length === 1 && Number(billed.json[0].ai_pages) === 300, JSON.stringify(billed.json));
+    Array.isArray(billed.json) && billed.json.length === 1 && Number(billed.json[0].ai_pages) === 30, JSON.stringify(billed.json));
   await settle(3, 'ERROR'); // a client trying to "refund" work the server already completed
   const stillBilled = await select(SR, 'usage_logs', `tracking_key=eq.${u}&request_id=in.(aaaaaaaa-0000-4000-8000-000000000003)&select=status,ai_pages`);
   ok('usage: a second settlement cannot rewrite SUCCESS into a refund',
-    stillBilled.json[0] && stillBilled.json[0].status === 'SUCCESS' && Number(stillBilled.json[0].ai_pages) === 300, JSON.stringify(stillBilled.json));
+    stillBilled.json[0] && stillBilled.json[0].status === 'SUCCESS' && Number(stillBilled.json[0].ai_pages) === 30, JSON.stringify(stillBilled.json));
   const open5 = await reserve(5, 30);
   ok('usage: a further 30 pages fit the remaining budget', open5.json[0] && open5.json[0].allowed === true, JSON.stringify(open5.json).slice(0, 200));
   const foreign = await rpc(SR, 'settle_usage', { p_request_id: 'aaaaaaaa-0000-4000-8000-000000000005', p_status: 'SUCCESS', p_tracking_key: uid(9002) });
@@ -109,7 +109,7 @@ async function seedPro(userId, tag) {
   await settle(5, 'SUCCESS');
 }
 
-// ── 2. Concurrency: 20 parallel reserves against a finite monthly budget ──────
+// ── 2. Concurrency: 20 parallel reserves against a finite weekly budget ──────
 {
   const u = uid(9002);
   await del(SR, 'usage_logs', `tracking_key=eq.${u}`);
@@ -123,8 +123,8 @@ async function seedPro(userId, tag) {
   const granted = res.filter((r) => r.json && r.json[0] && r.json[0].allowed === true).length;
   const held = await select(SR, 'usage_logs', `tracking_key=eq.${u}&status=eq.PENDING&select=ai_pages`);
   const booked = Array.isArray(held.json) ? held.json.reduce((s, r) => s + Number(r.ai_pages), 0) : -1;
-  ok('concurrency: 20 parallel 30-page reserves vs a 500-page budget → exactly 16 allowed', granted === 16, `granted=${granted}`);
-  ok('concurrency: the persisted holds never exceed the budget', booked === 480, `booked=${booked}`);
+  ok('concurrency: 20 parallel 30-page reserves vs a 115-page budget → exactly 3 allowed', granted === 3, `granted=${granted}`);
+  ok('concurrency: the persisted holds never exceed the budget', booked === 90, `booked=${booked}`);
   await del(SR, 'usage_logs', `tracking_key=in.(${u},${uid(9001)})`);
   await del(SR, 'user_plans', `user_id=in.(${u},${uid(9001)})`);
 }

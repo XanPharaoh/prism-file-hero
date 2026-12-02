@@ -2601,3 +2601,46 @@ changed per annotation to "The complete document management tool."
 exercised against the local Worker and intercepted responses, exactly like cancel before them. The
 routes' ownership and state guards are measured; PayPal's own acceptance of a suspend on a real
 subscription is not.
+
+## 2026-12-01 — the quota week, the receipts page, and the usage page
+
+Owner annotations, in order: the usage card "put this in a page of its own"; the receipts card "make
+this a button… next to view usage"; "View usage" "next to the compare plans button"; and on the
+reset line, **"this resets weekly" / "same time for everybody"** — resolved as weekly buckets with
+budgets scaled ×12/52 so a month's included usage is unchanged.
+
+**What changed**
+
+- **One weekly bucket, Monday 00:00 SAST, for everyone.** `getCurrentWeekKey` (services/usageConfig)
+  produces the Monday's SAST calendar date (`YYYY-MM-DD`); migration `20261201000020` gives
+  `check_usage_limit` the same key and — the trap found by `check:backend` — `reserve_usage` was
+  still booking rows under `'YYYY-MM'`, so the checker counted 0. Both SQL writers now share the
+  expression. Limits: pro AI pages 500/mo → **115/week**, anonymous IP AI cap 50/mo → 12/week, free
+  operations 3/mo → **1/week**; daily per-tool/global caps unchanged.
+- **Refusal copy** says Weekly in the browser gate, the service and the SQL (`Weekly plan limit
+  reached`), so the message a user sees matches the backend that refused them.
+- **Account page** now carries Manage subscription · Compare plans · View usage · View receipts on
+  the plan card; the receipts and usage cards are gone from the dashboard.
+- **`usage.html`** ("Week of 7 December 2026", "Resets Monday at midnight SAST") and **`receipts.html`**
+  (Date/Amount/Covers/Status table) are each their own noindex page with a shared sign-in gate and a
+  Back-to-account link.
+- **`check:quota`** now reads the LATEST migration that redefines `check_usage_limit` instead of a
+  pinned file — the pinned path is what let the 500/115 drift happen silently.
+
+**Measured**
+
+| Gate | Result |
+| :-- | :-- |
+| `guestAndFreemiumQuotas` (incl. 5 boundary cases) | 11 passed; offset mutation (`+0h`) fails the boundary test; old expectations failed first against the new config |
+| account/usage/receipts page suites | 28 passed; mutations: receipts href→usage fails 1, unguarded receipts loader fails 2; the refactor's "your this month's usage" grammar slip was caught by these tests |
+| `npm test` (threads pool — the host's load made forks time out) | **1,114 passed, 6 skipped** (111 files + 1 skipped) |
+| `check:schema-release` | 10 passed after amending the migration (applied locally, not yet production at writing time) |
+| `check:worker` / `check:backend` / `check:privilege` / `check:quota` / `check:auth-isolation` | 25 · 35 · 29 · 38 · 13 — backend rewritten to the 115/week contract (its 8 original failures proved the key mismatch) |
+| `check:release` | 44 passed |
+| SQL vs JS key | local Postgres returns `2026-11-30` for today's Wednesday — matches `getCurrentWeekKey` |
+| preview in Chromium | plan actions `Compare plans → pricing.html, View usage → usage.html, View receipts → receipts.html`; receipts rows render; usage label "Week of 7 December 2026"; 0 console errors |
+
+**Not proven, and not claimed:** the fork-pool timeouts during this pass were the host (load 16–24,
+Gradle daemon), not the code — the suite result above is from the threads pool; CI runs the default
+fork pool on an unloaded runner. No real user has hit the weekly boundary yet; the first Monday
+00:00 SAST after deploy is the first live boundary.

@@ -50,7 +50,7 @@ function boot(opts: UsageBootOptions = {}) {
   window.fetch = ((url: string, init?: RequestInit) => {
     calls.push({ url: String(url), init });
     if (String(url).includes('/api/usage/summary')) {
-      const u = opts.usage ?? { plan: 'pro', month: '2026-12', aiPagesUsed: 0, aiPagesLimit: 1000, operationsUsed: 0, operationsLimit: 500, byTool: {} };
+      const u = opts.usage ?? { plan: 'pro', month: '2026-12-07', aiPagesUsed: 0, aiPagesLimit: 1000, operationsUsed: 0, operationsLimit: 500, byTool: {} };
       return Promise.resolve('httpStatus' in (u as any) ? json((u as any).httpStatus, { error: 'nope' }) : json(200, u));
     }
     return Promise.resolve(json(404, { error: 'not found' }));
@@ -79,7 +79,7 @@ function boot(opts: UsageBootOptions = {}) {
 
 const busyUsage = {
   plan: 'pro',
-  month: '2026-12',
+  month: '2026-12-07',
   aiPagesUsed: 412,
   aiPagesLimit: 1000,
   operationsUsed: 38,
@@ -96,7 +96,7 @@ describe('the usage page', () => {
   it('shows the month, the meters and the tools used most, from the server', async () => {
     const app = boot({ usage: busyUsage });
     await app.ready();
-    expect(app.$('#usage-month')?.textContent).toBe('December 2026');
+    expect(app.$('#usage-month')?.textContent).toBe('Week of 7 December 2026');
     const meters = app.$$('.acct-meter-label').map((m) => m.textContent!.replace(/\s+/g, ' ').trim());
     expect(meters[0]).toContain('412 of 1,000');
     expect(meters[1]).toContain('38 of 500');
@@ -128,7 +128,7 @@ describe('the usage page', () => {
     const app = boot({ signedIn: false });
     await app.ready();
     const text = app.$('#usage-root')?.textContent ?? '';
-    expect(text).toContain('Sign in to see this month');
+    expect(text).toContain('Sign in to see your usage');
     expect(app.$('#usage-root a')?.getAttribute('href')).toBe('account.html');
     expect(app.calls.some((c) => c.url.includes('/api/usage/summary'))).toBe(false);
     app.window.close();
@@ -137,7 +137,7 @@ describe('the usage page', () => {
   it('says sign in when Clerk cannot run at all', async () => {
     const app = boot({ enabled: false });
     await app.ready();
-    expect(app.$('#usage-root')?.textContent).toContain('Sign in to see this month');
+    expect(app.$('#usage-root')?.textContent).toContain('Sign in to see your usage');
     app.window.close();
   });
 });

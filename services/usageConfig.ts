@@ -34,9 +34,9 @@ export const isUnlimited = (cap: number): boolean => cap === UNLIMITED;
 /**
  * Daily ceilings per plan, mirroring the deployed authority. `check_usage_limit` answers
  * free with 2 AI pages per tool / 6 per day and 5 local / 15 per day, and paid plans with
- * -1 — no daily ceiling, because a Professional plan sells 500 AI pages a month with
+ * -1 — no daily ceiling, because a Professional plan sells 115 AI pages a week with
  * "unlimited daily operations" (site/pricing.html), which a 6-page day cannot deliver.
- * The plan-specific budget stays monthly (`PLAN_LIMITS.aiPages`), enforced in both layers.
+ * The plan-specific budget is weekly (`PLAN_LIMITS.aiPages`, Monday 00:00 SAST), enforced in both layers.
  */
 export const DAILY_CEILINGS: Record<Plan, Record<FeatureType, { perTool: number; global: number }>> = {
   free: {
@@ -96,9 +96,16 @@ export const TOOL_COSTS: Record<string, ToolCost> = {
   'stamp':         { aiPagesPerPage: 0, aiPagesFlat: 0, operationCost: 1, category: 'free', processing: 'local', featureType: 'local', displayName: 'Add Stamp Badge' },
 };
 
+/**
+ * Quota budgets reset WEEKLY at Monday 00:00 SAST — one boundary for everybody, enforced by the same
+ * bucket key on both sides (getCurrentWeekKey here, the v_week expression in check_usage_limit).
+ * Numbers are scaled from the old monthly budgets (×12/52) so a month's included usage is unchanged:
+ * pro 500 AI pages/month ≈ 115/week; free 3 operations/month ≈ 1/week. The anonymous IP AI cap
+ * scales the same way (50/month ≈ 12/week).
+ */
 export const PLAN_LIMITS: Record<Plan, { aiPages: number; operations: number; maxFileSizeMB: number; maxPagesPerFile: number; }> = {
-  free:     { aiPages: 0,     operations: 3,     maxFileSizeMB: 25,  maxPagesPerFile: 30 },
-  pro:      { aiPages: 500,   operations: -1,    maxFileSizeMB: 50,  maxPagesPerFile: 100 },
+  free:     { aiPages: 0,     operations: 1,     maxFileSizeMB: 25,  maxPagesPerFile: 30 },
+  pro:      { aiPages: 115,   operations: -1,    maxFileSizeMB: 50,  maxPagesPerFile: 100 },
   business: { aiPages: -1,    operations: -1,    maxFileSizeMB: 100, maxPagesPerFile: 500 },
 };
 
@@ -130,8 +137,14 @@ export function calculateToolCost(toolId: string, pagesProcessed: number): { aiP
   return { aiPages: (cost.aiPagesPerPage * pagesProcessed) + cost.aiPagesFlat, operations: cost.operationCost };
 }
 
-export function getCurrentMonthKey(date: Date = new Date()): string {
-  return date.toISOString().slice(0, 7);
+export function getCurrentWeekKey(date: Date = new Date()): string {
+  // The key is the SAST calendar date of this week's Monday; check_usage_limit computes the same
+  // string with its v_week expression, so rows written by one layer are counted by the other.
+  const sast = new Date(date.getTime() + 2 * 3_600_000);
+  const dow = (sast.getUTCDay() + 6) % 7; // Monday = 0 … Sunday = 6
+  sast.setUTCDate(sast.getUTCDate() - dow);
+  sast.setUTCHours(0, 0, 0, 0);
+  return sast.toISOString().slice(0, 10);
 }
 
 export function isAiTool(toolId: string): boolean { return TOOL_COSTS[toolId]?.category === 'ai'; }

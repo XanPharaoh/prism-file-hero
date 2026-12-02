@@ -11,6 +11,7 @@ import {
   PLAN_LIMITS,
   getPerToolLimit,
   getGlobalCap,
+  getCurrentWeekKey,
 } from '../services/usageConfig';
 import {
   getGuestTaskCount,
@@ -46,11 +47,10 @@ describe('Tool Tier Classification', () => {
   });
 });
 
-describe('Freemium Quota Limits', () => {
-  it('enforces 3 daily operations for free tier', () => {
+describe('Freemium Quota Limits', () => {  it('enforces 1 weekly operation for free tier (3/month scaled ×12/52)', () => {
     expect(LOCAL_PER_TOOL_LIMIT).toBe(3);
     expect(LOCAL_GLOBAL_CAP).toBe(3);
-    expect(PLAN_LIMITS.free.operations).toBe(3);
+    expect(PLAN_LIMITS.free.operations).toBe(1);
   });
 
   it('locks AI tools on free tier', () => {
@@ -59,14 +59,14 @@ describe('Freemium Quota Limits', () => {
     expect(PLAN_LIMITS.free.aiPages).toBe(0);
   });
 
-  it('maintains pro tier limits', () => {
+  it('maintains pro tier limits, scaled to the weekly bucket', () => {
     expect(PLAN_LIMITS.pro.operations).toBe(-1);
-    expect(PLAN_LIMITS.pro.aiPages).toBe(500);
+    expect(PLAN_LIMITS.pro.aiPages).toBe(115);
   });
 
   // The deployed `check_usage_limit` answers free with tool_limit 2 / global_cap 6 for
-  // feature_type 'ai' and paid plans with -1: a Professional plan is bounded by its 500-page
-  // monthly budget, not by a 6-page day ("Unlimited daily operations", site/pricing.html).
+  // feature_type 'ai' and paid plans with -1: a Professional plan is bounded by its
+  // 115-page weekly budget, not by a 6-page day ("Unlimited daily operations", site/pricing.html).
   it('gives paid tiers no daily ceiling and keeps the free tier ceilings', () => {
     expect(getPerToolLimit('ai', 'free')).toBe(0);
     expect(getGlobalCap('ai', 'free')).toBe(0);
@@ -110,5 +110,15 @@ describe('Guest Task Quota in localStorage', () => {
     resetGuestTaskCount();
     expect(getGuestTaskCount()).toBe(0);
     expect(canGuestPerformTask()).toBe(true);
+  });
+});
+
+describe('the weekly quota bucket', () => {
+  it('uses the SAST Monday date as the key, at the SAST boundary — same instant for everybody', () => {
+    expect(getCurrentWeekKey(new Date('2026-12-02T10:00:00Z'))).toBe('2026-11-30'); // Wed → that Monday
+    expect(getCurrentWeekKey(new Date('2026-11-29T23:59:59+02:00'))).toBe('2026-11-23'); // Sun 23:59 SAST
+    expect(getCurrentWeekKey(new Date('2026-11-30T00:00:00+02:00'))).toBe('2026-11-30'); // Mon 00:00 SAST flips
+    expect(getCurrentWeekKey(new Date('2026-11-29T21:59:59Z'))).toBe('2026-11-23'); // Sun 23:59 SAST, in UTC
+    expect(getCurrentWeekKey(new Date('2026-11-29T22:00:00Z'))).toBe('2026-11-30'); // Mon 00:00 SAST, in UTC
   });
 });

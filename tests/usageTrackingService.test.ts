@@ -103,8 +103,8 @@ describe('usageTrackingService', () => {
         nextResetUtc: new Date(Date.now() + 60_000).toISOString(),
         aiPagesUsed: 0,
         aiPagesLimit: 0,
-        operationsUsed: 3,
-        operationsLimit: 3,
+        operationsUsed: 1,
+        operationsLimit: 1,
         byTool: {},
         localPagesUsedToday: 3,
         aiPagesUsedToday: 0,
@@ -113,7 +113,7 @@ describe('usageTrackingService', () => {
 
     const result = await checkLimit('merge', 1, null);
     expect(result.allowed).toBe(false);
-    expect(result.reason).toBe('Monthly operation limit reached.');
+    expect(result.reason).toBe('Weekly operation limit reached.');
   });
 
   // Regression: the daily AI ceiling used to be read as the free-tier lockout (0) for
@@ -145,7 +145,7 @@ describe('usageTrackingService', () => {
     expect(result.daily).toEqual({ featureType: 'ai', toolUsed: 0, toolLimit: -1, globalUsed: 0, globalCap: -1 });
   });
 
-  it('keeps a paid user past the free tier daily ceiling, bounded only by the monthly budget', async () => {
+  it('keeps a paid user past the free tier daily ceiling, bounded only by the weekly budget', async () => {
     localStorage.setItem(CACHE_KEY, JSON.stringify({
       userId: null,
       expiresAt: Date.now() + 60_000,
@@ -153,17 +153,17 @@ describe('usageTrackingService', () => {
         plan: 'pro',
         localGlobalUsed: 0,
         localGlobalCap: 3,
-        aiGlobalUsed: 120,
+        aiGlobalUsed: 100,
         aiGlobalCap: -1,
-        toolBreakdown: { 'pdf-to-word': 120 },
+        toolBreakdown: { 'pdf-to-word': 100 },
         nextResetUtc: new Date(Date.now() + 60_000).toISOString(),
-        aiPagesUsed: 120,
-        aiPagesLimit: 500,
+        aiPagesUsed: 100,
+        aiPagesLimit: 115,
         operationsUsed: 12,
         operationsLimit: -1,
         byTool: {},
         localPagesUsedToday: 0,
-        aiPagesUsedToday: 120,
+        aiPagesUsedToday: 100,
       },
     }));
 
@@ -171,7 +171,7 @@ describe('usageTrackingService', () => {
     expect(result.allowed).toBe(true);
   });
 
-  it('enforces the monthly AI budget for a paid user independently of the daily ceiling', async () => {
+  it('enforces the weekly AI budget for a paid user independently of the daily ceiling', async () => {
     localStorage.setItem(CACHE_KEY, JSON.stringify({
       userId: null,
       expiresAt: Date.now() + 60_000,
@@ -183,8 +183,8 @@ describe('usageTrackingService', () => {
         aiGlobalCap: 6,
         toolBreakdown: {},
         nextResetUtc: new Date(Date.now() + 60_000).toISOString(),
-        aiPagesUsed: 500,
-        aiPagesLimit: 500,
+        aiPagesUsed: 115,
+        aiPagesLimit: 115,
         operationsUsed: 4,
         operationsLimit: -1,
         byTool: {},
@@ -195,6 +195,6 @@ describe('usageTrackingService', () => {
 
     const result = await checkLimit('pdf-to-word', 1, null);
     expect(result.allowed).toBe(false);
-    expect(result.reason).toBe('Monthly premium page limit reached.');
+    expect(result.reason).toBe('Weekly premium page limit reached.');
   });
 });

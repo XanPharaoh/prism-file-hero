@@ -2,7 +2,7 @@ import { getUserPlan, type SupabaseEnv } from './db';
 import {
   PLAN_LIMITS,
   calculateToolCost,
-  getCurrentMonthKey,
+  getCurrentWeekKey,
   getFeatureType,
   getGlobalCap,
   type Plan,
@@ -193,7 +193,7 @@ export async function reportAndSummarize(
       tracking_key: trackingKeyOf(userId, clientIp),
       user_id: userId,
       ip_address: clientIp,
-      month: getCurrentMonthKey(),
+      month: getCurrentWeekKey(),
       tool_id: input.toolId,
       ai_pages: cost.aiPages,
       operations: cost.operations,
@@ -210,7 +210,7 @@ export async function reportAndSummarize(
 }
 
 export async function getUsageSummary(env: WorkerEnv, userId: string | null, clientIp: string): Promise<UsageSummaryRow> {
-  const month = getCurrentMonthKey();
+  const month = getCurrentWeekKey();
   const key = trackingKeyOf(userId, clientIp);
   const params = new URLSearchParams({
     tracking_key: `eq.${key}`,

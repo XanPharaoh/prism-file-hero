@@ -211,7 +211,7 @@ export async function checkLimit(toolId: string, requestedPages: number, _sessio
   // local PDF into a partial statement simply because it has several pages.
   if (featureType === 'local') {
     if (limits.operations !== -1 && summary.operationsUsed + cost.operations > limits.operations) {
-      return { allowed: false, reason: 'Monthly operation limit reached.' };
+      return { allowed: false, reason: 'Weekly operation limit reached.' };
     }
     return { allowed: true, daily: { featureType, toolUsed, toolLimit, globalUsed, globalCap } };
   }
@@ -258,11 +258,11 @@ export async function checkLimit(toolId: string, requestedPages: number, _sessio
   }
 
   if (limits.aiPages !== -1 && summary.aiPagesUsed + cost.aiPages > limits.aiPages) {
-    return { allowed: false, reason: 'Monthly premium page limit reached.' };
+    return { allowed: false, reason: 'Weekly premium page limit reached.' };
   }
 
   if (limits.operations !== -1 && summary.operationsUsed + cost.operations > limits.operations) {
-    return { allowed: false, reason: 'Monthly operation limit reached.' };
+    return { allowed: false, reason: 'Weekly operation limit reached.' };
   }
 
   return { allowed: true, daily: { featureType, toolUsed, toolLimit, globalUsed, globalCap } };
