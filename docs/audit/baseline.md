@@ -2644,3 +2644,29 @@ budgets scaled ×12/52 so a month's included usage is unchanged.
 Gradle daemon), not the code — the suite result above is from the threads pool; CI runs the default
 fork pool on an unloaded runner. No real user has hit the weekly boundary yet; the first Monday
 00:00 SAST after deploy is the first live boundary.
+
+**Deployed 2026-12-01 (later that day).** Production database first, then code. The deploy gate that
+caught a real problem: the first push failed at `npm audit` — GHSA-37g9-w4hg-h9qr (`ws` DoS) was
+published overnight, so the branch was pinned to the patched `ws` 8.23.x via overrides in both
+manifests (worker audit clean; the app's remaining advisories are moderate, below the gate). After
+that, run `46860267921` completed success.
+
+Database (both pending migrations applied with `supabase db push --db-url` over the IPv4 pooler;
+schema dumped to `~/.config/prism-file-hero/backups/pre-weekly-20261201.sql` first):
+
+- `check_usage_limit` reads `weekly-115-ok` on production; `reserve_usage` writes the same weekly key;
+  `billing_feedback` exists with RLS enabled; the SQL week key evaluated to `2026-11-30`, matching
+  `getCurrentWeekKey` for the same instant.
+
+Live measurements:
+
+- `/account`, `/usage`, `/receipts` → 200; `/app` → 301 `/`. The served bundle carries the plan links
+  (`site.js?v=3d712d1e44` contains `View receipts`); `/usage` carries "Resets Monday at midnight SAST".
+- Worker: `GET /api/billing/payments` → 401; `POST /api/billing/feedback` → 401 (a GET to the
+  POST-only feedback route answers 404 — method not routed, not a missing route).
+
+**Not proven, and not claimed:** the first live weekly boundary is Monday 00:00 SAST; nobody has
+crossed it yet. No real sign-in/dashboard session was driven on production after the deploy (no
+credentials used); receipts and the pause/stop flows were exercised against the local Worker and the
+preview. The retention-ladder pass 2 (discounted revise + 3-month auto-resume cron) remains
+spec-pending, with the live-catalog creation as a terminal handoff.
