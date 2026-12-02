@@ -100,6 +100,12 @@ async function ins(table, rows) { return (await fetch(`${REST}/${table}`, { meth
   ok('paypal suspend: a subscription the caller does not own is refused (403, server mapping)', foreignPause.status === 403, `status=${foreignPause.status}`);
   const foreignResume = await fetch(`${WORKER}/api/billing/paypal/resume`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ subscriptionId: 'I-NOT-YOURS' }) });
   ok('paypal resume: a subscription the caller does not own is refused (403, server mapping)', foreignResume.status === 403, `status=${foreignResume.status}`);
+  const noTokenPayments = await fetch(`${WORKER}/api/billing/payments`);
+  ok('billing payments: reading receipts without a token is refused (401)', noTokenPayments.status === 401, `status=${noTokenPayments.status}`);
+  const noTokenFeedback = await fetch(`${WORKER}/api/billing/feedback`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'stop_renewal' }) });
+  ok('billing feedback: storing a reason without a token is refused (401)', noTokenFeedback.status === 401, `status=${noTokenFeedback.status}`);
+  const ownPayments = await (await fetch(`${WORKER}/api/billing/payments`, { headers: { Authorization: `Bearer ${t}` } })).json().catch(() => ({}));
+  ok('billing payments: the caller reads their own (possibly empty) list', Array.isArray(ownPayments.payments), JSON.stringify(ownPayments).slice(0, 120));
   if (!hasPayPalCreds) {
     const sj = await (await fetch(`${WORKER}/api/billing/paypal/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ plan: 'pro', cycle: 'monthly' }) })).json().catch(() => ({}));
     ok('paypal subscribe: without credentials → 503 configured:false (never grants)', sj.configured === false, JSON.stringify(sj));

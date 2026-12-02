@@ -876,6 +876,52 @@ export default {
         return Response.json({ userId: jp.sub, source: 'server', ...row, paid_until: paidUntil, activeSubscriptionId: active?.subscription_id ?? null, activePlanId: active?.plan_id ?? null }, { headers: cors });
       }
 
+      // GET /api/billing/payments — the CALLER'S OWN captured payments, newest first. The user is the
+      // verified token's subject; no request field names a user. Rows carry no plan label, so the page
+      // must not invent one.
+      if (url.pathname === '/api/billing/payments' && request.method === 'GET') {
+        const token = bearer(request);
+        if (!token) return Response.json({ error: 'Authentication required' }, { status: 401, headers: cors });
+        const jp = await verifyJWT(token, env);
+        if (!jp) return Response.json({ error: 'Invalid token' }, { status: 401, headers: cors });
+        const rows = await (await fetch(`${env.SUPABASE_URL}/rest/v1/billing_payments?user_id=eq.${encodeURIComponent(jp.sub)}&status=not.in.(refunded,reversed)&order=captured_at.desc.nullslast&limit=24&select=payment_id,currency,gross_amount,period_start,period_end,status,captured_at`, { headers: pgHeaders(env) })).json();
+        if (!Array.isArray(rows)) return Response.json({ error: 'payments read failed' }, { status: 502, headers: cors });
+        return Response.json({
+          payments: rows.map((r: any) => ({
+            paymentId: r.payment_id,
+            currency: r.currency,
+            grossAmount: r.gross_amount == null ? null : Number(r.gross_amount),
+            periodStart: r.period_start,
+            periodEnd: r.period_end,
+            status: r.status,
+            capturedAt: r.captured_at,
+          })),
+        }, { headers: cors });
+      }
+
+      // POST /api/billing/feedback — the cancel-save reason. Stored, not theatre; user_id comes from
+      // the token. The UI must never let this call block or fail an actual cancellation.
+      if (url.pathname === '/api/billing/feedback' && request.method === 'POST') {
+        const token = bearer(request);
+        if (!token) return Response.json({ error: 'Authentication required' }, { status: 401, headers: cors });
+        const jp = await verifyJWT(token, env);
+        if (!jp) return Response.json({ error: 'Invalid token' }, { status: 401, headers: cors });
+        const body = await readBoundedJson(request, 4096) as any;
+        const action = String(body?.action ?? '');
+        if (action !== 'pause_offered' && action !== 'stop_renewal') {
+          return Response.json({ error: 'action must be pause_offered or stop_renewal' }, { status: 400, headers: cors });
+        }
+        const reason = body?.reason == null ? null : String(body.reason).trim().slice(0, 2000) || null;
+        const subscriptionId = body?.subscriptionId == null ? null : String(body.subscriptionId).slice(0, 64);
+        const ins = await fetch(`${env.SUPABASE_URL}/rest/v1/billing_feedback`, {
+          method: 'POST',
+          headers: { ...pgHeaders(env), Prefer: 'return=minimal' },
+          body: JSON.stringify({ user_id: jp.sub, subscription_id: subscriptionId, action, reason }),
+        });
+        if (!ins.ok) return Response.json({ error: 'feedback store failed' }, { status: 502, headers: cors });
+        return Response.json({ ok: true }, { headers: cors });
+      }
+
       // POST /api/billing/paypal/cancel — cancel the CALLER'S OWN linked subscription (ownership checked
       // against the server mapping, never a browser claim), then apply the canceled state durably.
       if (url.pathname === '/api/billing/paypal/cancel' && request.method === 'POST') {
