@@ -753,6 +753,12 @@
 
     var plan = acctEl("section", "acct-card acct-plan");
 
+    var receipts = acctEl("section", "acct-card acct-receipts");
+    receipts.appendChild(acctEl("p", "acct-kicker", "Receipts"));
+    var receiptsBody = acctEl("div");
+    receiptsBody.appendChild(acctEl("p", "acct-status", "Reading your receipts from the server…"));
+    receipts.appendChild(receiptsBody);
+
     var usage = acctEl("section", "acct-card acct-usage");
     var monthRow = acctEl("div", "acct-month-row");
     var monthWrap = acctEl("div");
@@ -767,10 +773,11 @@
     usage.appendChild(usageBody);
 
     var grid = acctEl("div", "acct-grid");
-    grid.appendChild(profile); grid.appendChild(plan); grid.appendChild(usage);
+    grid.appendChild(profile); grid.appendChild(plan); grid.appendChild(receipts); grid.appendChild(usage);
     shell.replaceChildren(head, grid);
 
     loadAccountPlan(plan);
+    loadAccountPayments(receiptsBody);
     loadAccountUsage(usageBody, monthEl);
   }
 
@@ -964,6 +971,48 @@
     row.appendChild(pause);
     row.appendChild(stop);
     ui.confirm.appendChild(row);
+  }
+
+  function acctMoney(amount, currency) {
+    var cur = String(currency || "").toUpperCase();
+    if (amount == null || isNaN(Number(amount))) return "—";
+    var sym = cur === "USD" ? "$" : cur === "EUR" ? "€" : cur === "GBP" ? "£" : "";
+    return sym + Number(amount).toFixed(2) + (cur ? " " + cur : "");
+  }
+
+  function loadAccountPayments(body) {
+    var W = (window.PRISM && window.PRISM.WORKER) || "";
+    window.PRFAuth.getToken().then(function (token) {
+      if (!token) { body.replaceChildren(acctEl("p", "acct-status", "Sign in again to see your receipts.")); return null; }
+      return fetch(W + "/api/billing/payments", { headers: { Authorization: "Bearer " + token } }).then(function (r) {
+        if (!r.ok) { body.replaceChildren(acctEl("p", "acct-status", "We couldn't read your receipts right now.")); return null; }
+        return r.json().then(function (data) { renderPayments(body, data); });
+      });
+    }).catch(function () {
+      body.replaceChildren(acctEl("p", "acct-status", "We couldn't reach the server for your receipts."));
+    });
+  }
+
+  function renderPayments(body, data) {
+    var rows = (data && data.payments) || [];
+    if (!rows.length) {
+      body.replaceChildren(acctEl("p", "acct-empty", "No payments yet — Free plan runs don't appear here."));
+      return;
+    }
+    var list = acctEl("div", "acct-tools acct-pays");
+    rows.forEach(function (p) {
+      var row = acctEl("div", "acct-tool acct-pay");
+      var when = p.capturedAt ? acctDate(p.capturedAt) : "—";
+      row.appendChild(acctEl("span", null, when + " · " + acctMoney(p.grossAmount, p.currency)));
+      var right = [];
+      var coverStart = p.periodStart ? acctDate(p.periodStart) : null;
+      var coverEnd = p.periodEnd ? acctDate(p.periodEnd) : null;
+      if (coverStart && coverEnd) right.push(coverStart + " – " + coverEnd);
+      if (p.status) right.push(String(p.status));
+      row.appendChild(acctEl("span", "acct-tool-count", right.join(" · ")));
+      list.appendChild(row);
+    });
+    body.replaceChildren(list);
   }
 
   function loadAccountUsage(body, monthEl) {

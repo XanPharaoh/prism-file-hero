@@ -12,6 +12,7 @@ interface BootOptions {
   cancel?: { httpStatus: number; body?: Record<string, unknown> };
   suspend?: { httpStatus: number; body?: Record<string, unknown> };
   resume?: { httpStatus: number; body?: Record<string, unknown> };
+  payments?: { payments: Record<string, unknown>[] } | { httpStatus: number };
   token?: string | null;
 }
 
@@ -54,6 +55,10 @@ function boot(opts: BootOptions) {
     if (String(url).includes('/api/billing/entitlement')) {
       const e = opts.entitlement ?? { entitled: false, plan: 'free' };
       return Promise.resolve('httpStatus' in (e as any) ? json((e as any).httpStatus, { error: 'nope' }) : json(200, e));
+    }
+    if (String(url).includes('/api/billing/payments')) {
+      const p = opts.payments ?? { payments: [] };
+      return Promise.resolve('httpStatus' in (p as any) ? json((p as any).httpStatus, { error: 'nope' }) : json(200, p));
     }
     if (String(url).includes('/api/usage/summary')) {
       const u = opts.usage ?? { plan: 'free', month: '2026-12', aiPagesUsed: 0, aiPagesLimit: 50, operationsUsed: 0, operationsLimit: 100, byTool: {} };
@@ -123,6 +128,57 @@ const busyUsage = {
     'other-tool': { operations: 1, aiPages: 0, lastUsed: '' },
   },
 };
+
+describe('receipts on the account page', () => {
+  const onePayment = {
+    payments: [{
+      paymentId: 'P-1', currency: 'USD', grossAmount: 95.88,
+      periodStart: '2026-12-12T00:00:00.000Z', periodEnd: '2027-12-11T00:00:00.000Z',
+      status: 'captured', capturedAt: '2026-12-12T00:00:00.000Z',
+    }],
+  };
+
+  it('renders a captured payment with its amount, covered period and status', async () => {
+    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, payments: onePayment });
+    await app.ready();
+    const row = app.$('.acct-pay')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    expect(row).toContain('12 December 2026');
+    expect(row).toContain('$95.88 USD');
+    expect(row).toContain('12 December 2026 – 11 December 2027');
+    expect(row).toContain('captured');
+    const call = app.calls.find((c) => c.url.includes('/api/billing/payments'));
+    expect((call?.init?.headers as Record<string, string>)?.Authorization ?? '').toBe('Bearer session-token');
+    app.window.close();
+  });
+
+  it('says so when no payment exists instead of inventing rows', async () => {
+    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, payments: { payments: [] } });
+    await app.ready();
+    expect(app.$('.acct-receipts .acct-empty')?.textContent).toContain('No payments yet');
+    expect(app.$$('.acct-pay')).toHaveLength(0);
+    app.window.close();
+  });
+
+  it('shows an error state, not a fake empty list, when receipts cannot be read', async () => {
+    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, payments: { httpStatus: 500 } });
+    await app.ready();
+    expect(app.$('.acct-receipts')?.textContent).toContain("couldn't read");
+    expect(app.$$('.acct-pay')).toHaveLength(0);
+    app.window.close();
+  });
+
+  it('renders a payment that carries no captured date rather than dropping it', async () => {
+    const app = boot({
+      user: { username: 'fiscal-fox' }, entitlement: proEntitlement,
+      payments: { payments: [{ ...onePayment.payments[0], paymentId: 'P-2', capturedAt: null }] },
+    });
+    await app.ready();
+    const row = app.$('.acct-pay')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    expect(row).toContain('—');
+    expect(row).toContain('$95.88 USD');
+    app.window.close();
+  });
+});
 
 describe('the signed-in account page', () => {
   it('replaces the marketing copy with the dashboard and greets the username', async () => {
@@ -290,7 +346,7 @@ describe('the signed-in account page', () => {
   it('says so when nothing has run this month', async () => {
     const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: { ...busyUsage, aiPagesUsed: 0, operationsUsed: 0, byTool: {} } });
     await app.ready();
-    expect(app.$('.acct-empty')?.textContent).toContain('Nothing yet this month');
+    expect(app.$('.acct-usage .acct-empty')?.textContent).toContain('Nothing yet this month');
     app.window.close();
   });
 
