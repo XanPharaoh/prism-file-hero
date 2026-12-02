@@ -146,11 +146,13 @@ describe('receipts on the account page', () => {
   it('renders a captured payment with its amount, covered period and status', async () => {
     const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, payments: onePayment });
     await app.ready();
-    const row = app.$('.acct-pay')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const row = app.$('.acct-pay-row')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
     expect(row).toContain('12 December 2026');
     expect(row).toContain('$95.88 USD');
     expect(row).toContain('12 December 2026 – 11 December 2027');
     expect(row).toContain('captured');
+    const head = app.$('.acct-pays-head')?.textContent ?? '';
+    for (const label of ['Date', 'Amount', 'Covers', 'Status']) expect(head).toContain(label);
     const call = app.calls.find((c) => c.url.includes('/api/billing/payments'));
     expect((call?.init?.headers as Record<string, string>)?.Authorization ?? '').toBe('Bearer session-token');
     app.window.close();
@@ -160,7 +162,7 @@ describe('receipts on the account page', () => {
     const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, payments: { payments: [] } });
     await app.ready();
     expect(app.$('.acct-receipts .acct-empty')?.textContent).toContain('No payments yet');
-    expect(app.$$('.acct-pay')).toHaveLength(0);
+    expect(app.$$('.acct-pay-row')).toHaveLength(0);
     app.window.close();
   });
 
@@ -168,7 +170,7 @@ describe('receipts on the account page', () => {
     const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, payments: { httpStatus: 500 } });
     await app.ready();
     expect(app.$('.acct-receipts')?.textContent).toContain("couldn't read");
-    expect(app.$$('.acct-pay')).toHaveLength(0);
+    expect(app.$$('.acct-pay-row')).toHaveLength(0);
     app.window.close();
   });
 
@@ -178,7 +180,7 @@ describe('receipts on the account page', () => {
       payments: { payments: [{ ...onePayment.payments[0], paymentId: 'P-2', capturedAt: null }] },
     });
     await app.ready();
-    const row = app.$('.acct-pay')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const row = app.$('.acct-pay-row')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
     expect(row).toContain('—');
     expect(row).toContain('$95.88 USD');
     app.window.close();
@@ -420,24 +422,13 @@ describe('the signed-in account page', () => {
     app.window.close();
   });
 
-  it('shows this month’s meters and the tools used most, not invented numbers', async () => {
+  it('links to the usage page instead of embedding the meters', async () => {
     const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: busyUsage });
     await app.ready();
-    expect(app.$('.acct-month')?.textContent).toBe('December 2026');
-    const meters = app.$$('.acct-meter-label').map((m) => m.textContent!.replace(/\s+/g, ' ').trim());
-    expect(meters[0]).toContain('412 of 1,000');
-    expect(meters[1]).toContain('38 of 500');
-    const tools = app.$$('.acct-tool').map((t) => t.textContent!.replace(/\s+/g, ' ').trim());
-    expect(tools).toHaveLength(3);
-    expect(tools[0]).toContain('Tool bank-statement-to-xlsx');
-    expect(tools[0]).toContain('120 operations');
-    app.window.close();
-  });
-
-  it('says so when nothing has run this month', async () => {
-    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: { ...busyUsage, aiPagesUsed: 0, operationsUsed: 0, byTool: {} } });
-    await app.ready();
-    expect(app.$('.acct-usage .acct-empty')?.textContent).toContain('Nothing yet this month');
+    const go = [...app.$$('a.acct-btn')].find((a) => a.textContent === 'View usage');
+    expect(go?.getAttribute('href')).toBe('usage.html');
+    expect(app.$$('.acct-bar')).toHaveLength(0);
+    expect(app.calls.some((c) => c.url.includes('/api/usage/summary'))).toBe(false);
     app.window.close();
   });
 

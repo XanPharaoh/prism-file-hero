@@ -759,18 +759,14 @@
     receiptsBody.appendChild(acctEl("p", "acct-status", "Reading your receipts from the server…"));
     receipts.appendChild(receiptsBody);
 
-    var usage = acctEl("section", "acct-card acct-usage");
-    var monthRow = acctEl("div", "acct-month-row");
-    var monthWrap = acctEl("div");
-    monthWrap.appendChild(acctEl("p", "acct-kicker", "This month"));
-    var monthEl = acctEl("p", "acct-month", "…");
-    monthWrap.appendChild(monthEl);
-    monthRow.appendChild(monthWrap);
-    monthRow.appendChild(acctEl("p", "acct-reset", "Resets at midnight SAST"));
-    usage.appendChild(monthRow);
-    var usageBody = acctEl("div");
-    usageBody.appendChild(acctEl("p", "acct-status", "Reading this month's usage from the server…"));
-    usage.appendChild(usageBody);
+    var usage = acctEl("section", "acct-card acct-usage acct-usage-link");
+    usage.appendChild(acctEl("p", "acct-kicker", "This month"));
+    usage.appendChild(acctEl("p", "acct-usage-lede", "Your AI pages, operations and most-used tools for the month live on their own page."));
+    var usageActions = acctEl("div", "acct-actions");
+    var usageGo = acctEl("a", "acct-btn acct-btn-ghost", "View usage");
+    usageGo.setAttribute("href", BASE + "usage.html");
+    usageActions.appendChild(usageGo);
+    usage.appendChild(usageActions);
 
     var grid = acctEl("div", "acct-grid");
     grid.appendChild(profile); grid.appendChild(plan); grid.appendChild(receipts); grid.appendChild(usage);
@@ -778,7 +774,32 @@
 
     loadAccountPlan(plan);
     loadAccountPayments(receiptsBody);
-    loadAccountUsage(usageBody, monthEl);
+  }
+
+  // The usage page owns the meters now; the account dashboard only links to it.
+  function mountUsagePage() {
+    var root = document.getElementById("usage-root");
+    if (!root) return;
+    var monthEl = document.getElementById("usage-month");
+    if (!(window.PRFAuth && window.PRFAuth.enabled)) {
+      root.replaceChildren(acctEl("p", "acct-status", "Sign in to see this month's usage."));
+      return;
+    }
+    window.PRFAuth.ensure().then(function (c) {
+      if (!c || !c.isSignedIn) {
+        var p = acctEl("p", "acct-status");
+        p.appendChild(document.createTextNode("Sign in to see this month's usage — "));
+        var a = acctEl("a", null, "go to your account");
+        a.setAttribute("href", BASE + "account.html");
+        p.appendChild(a);
+        p.appendChild(document.createTextNode("."));
+        root.replaceChildren(p);
+        return;
+      }
+      loadAccountUsage(root, monthEl);
+    }).catch(function () {
+      root.replaceChildren(acctEl("p", "acct-status", "We couldn't check your session. Refresh to try again."));
+    });
   }
 
   function loadAccountPlan(card) {
@@ -1046,17 +1067,18 @@
       body.replaceChildren(acctEl("p", "acct-empty", "No payments yet — Free plan runs don't appear here."));
       return;
     }
-    var list = acctEl("div", "acct-tools acct-pays");
+    var list = acctEl("div", "acct-pays");
+    var head = acctEl("div", "acct-pay acct-pays-head");
+    ["Date", "Amount", "Covers", "Status"].forEach(function (h) { head.appendChild(acctEl("span", null, h)); });
+    list.appendChild(head);
     rows.forEach(function (p) {
-      var row = acctEl("div", "acct-tool acct-pay");
-      var when = p.capturedAt ? acctDate(p.capturedAt) : "—";
-      row.appendChild(acctEl("span", null, when + " · " + acctMoney(p.grossAmount, p.currency)));
-      var right = [];
+      var row = acctEl("div", "acct-pay acct-pay-row");
+      row.appendChild(acctEl("span", "acct-pay-date", p.capturedAt ? acctDate(p.capturedAt) : "—"));
+      row.appendChild(acctEl("span", "acct-pay-amount", acctMoney(p.grossAmount, p.currency)));
       var coverStart = p.periodStart ? acctDate(p.periodStart) : null;
       var coverEnd = p.periodEnd ? acctDate(p.periodEnd) : null;
-      if (coverStart && coverEnd) right.push(coverStart + " – " + coverEnd);
-      if (p.status) right.push(String(p.status));
-      row.appendChild(acctEl("span", "acct-tool-count", right.join(" · ")));
+      row.appendChild(acctEl("span", "acct-pay-cover", coverStart && coverEnd ? coverStart + " – " + coverEnd : "—"));
+      row.appendChild(acctEl("span", "acct-pay-status", p.status ? String(p.status) : "—"));
       list.appendChild(row);
     });
     body.replaceChildren(list);
@@ -1224,7 +1246,7 @@
   /* ---------------- boot ---------------- */
   function boot() {
     if (window.PRISM) window.PRISM.ALL.forEach(function (f) { FEATURE[f.name] = f.slug; });
-    mountNav(); mountFooter(); mountTicker(); mountTools(); mountFinBand(); mountBilling(); mountDemo(); mountAuth(); mountCheckoutReturn(); motion();
+    mountNav(); mountFooter(); mountTicker(); mountTools(); mountFinBand(); mountBilling(); mountDemo(); mountAuth(); mountCheckoutReturn(); mountUsagePage(); motion();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

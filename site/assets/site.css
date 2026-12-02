@@ -400,3 +400,17 @@ footer a:hover{color:var(--slab-ink) !important;}
 .acct-feedback{display:block;width:100%;margin-top:.75rem;padding:.55rem .8rem;border-radius:.6rem;border:1px solid var(--slab-line);background:transparent;color:var(--slab-ink);font:inherit;font-size:13px;}
 .acct-feedback::placeholder{color:var(--slab-muted);}
 .acct-feedback:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+/* receipts: labelled columns, flat rules */
+.acct-pays{margin-top:.5rem;}
+.acct-pay{display:grid;grid-template-columns:minmax(8.5rem,1fr) minmax(6.5rem,auto) minmax(13rem,1.6fr) minmax(5.5rem,auto);gap:1rem;align-items:baseline;padding:.6rem 0;border-top:1px solid var(--slab-line);font-size:13px;}
+.acct-pay:first-child{border-top:0;}
+.acct-pays-head{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--slab-muted);padding:.35rem 0;border-bottom:1px solid var(--slab-line);}
+.acct-pay-amount{font-variant-numeric:tabular-nums;white-space:nowrap;}
+.acct-pay-status{color:var(--slab-muted);}
+@media (max-width:640px){
+  .acct-pay{grid-template-columns:1fr 1fr;gap:.25rem 1rem;padding:.7rem 0;}
+  .acct-pays-head{display:none;}
+  .acct-pay-cover{grid-column:1 / -1;color:var(--slab-muted);}
+  .acct-pay-status{text-align:right;}
+}
+.acct-usage-lede{margin-top:.75rem;font-size:13px;line-height:1.6;color:var(--slab-muted);}
