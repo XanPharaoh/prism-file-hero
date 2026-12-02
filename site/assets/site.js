@@ -848,7 +848,7 @@
     } else {
       ui.status.textContent = "Your account is on the Free plan.";
     }
-    var up = acctEl("a", "acct-btn acct-btn-accent", "Upgrade to Pro");
+    var up = acctEl("a", "acct-btn acct-btn-accent", statusKey === "CANCELLED" ? "Subscribe again" : "Upgrade to Pro");
     up.setAttribute("href", BASE + "upgrade.html?plan=pro&cycle=annual");
     ui.actions.appendChild(up);
     ui.actions.appendChild(acctCompareLink());

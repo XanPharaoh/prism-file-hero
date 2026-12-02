@@ -231,6 +231,21 @@ describe('the signed-in account page', () => {
     app.window.close();
   });
 
+  it('says Subscribe again for a cancelled subscription, and never for one awaiting approval', async () => {
+    const cancelled = boot({ user: { username: 'fiscal-fox' }, entitlement: { entitled: false, plan: 'free', subscription_status: 'CANCELLED' } });
+    await cancelled.ready();
+    const again = [...cancelled.$$('a.acct-btn')].find((a) => a.textContent === 'Subscribe again');
+    expect(again?.getAttribute('href')).toBe('upgrade.html?plan=pro&cycle=annual');
+    expect([...cancelled.$$('a.acct-btn')].some((a) => a.textContent === 'Upgrade to Pro')).toBe(false);
+    cancelled.window.close();
+
+    const pending = boot({ user: { username: 'fiscal-fox' }, entitlement: { entitled: false, plan: 'free', subscription_status: 'APPROVAL_PENDING' } });
+    await pending.ready();
+    expect([...pending.$$('a.acct-btn')].some((a) => a.textContent === 'Subscribe again')).toBe(false);
+    expect([...pending.$$('a.acct-btn')].some((a) => a.textContent === 'Upgrade to Pro')).toBe(true);
+    pending.window.close();
+  });
+
   it('offers pause and stop-renewal in the management panel, and never cancels on the first click', async () => {
     const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: busyUsage });
     await app.ready();
