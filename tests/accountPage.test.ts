@@ -13,6 +13,7 @@ interface BootOptions {
   suspend?: { httpStatus: number; body?: Record<string, unknown> };
   resume?: { httpStatus: number; body?: Record<string, unknown> };
   payments?: { payments: Record<string, unknown>[] } | { httpStatus: number };
+  feedback?: { httpStatus: number; body?: Record<string, unknown> };
   token?: string | null;
 }
 
@@ -55,6 +56,10 @@ function boot(opts: BootOptions) {
     if (String(url).includes('/api/billing/entitlement')) {
       const e = opts.entitlement ?? { entitled: false, plan: 'free' };
       return Promise.resolve('httpStatus' in (e as any) ? json((e as any).httpStatus, { error: 'nope' }) : json(200, e));
+    }
+    if (String(url).includes('/api/billing/feedback')) {
+      const c = opts.feedback ?? { httpStatus: 200, body: { ok: true } };
+      return Promise.resolve(json(c.httpStatus, c.body ?? {}));
     }
     if (String(url).includes('/api/billing/payments')) {
       const p = opts.payments ?? { payments: [] };
@@ -226,12 +231,11 @@ describe('the signed-in account page', () => {
     app.window.close();
   });
 
-  it('offers pause and stop-renewal in the management panel, and stops renewal only after confirmation', async () => {
+  it('offers pause and stop-renewal in the management panel, and never cancels on the first click', async () => {
     const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: busyUsage });
     await app.ready();
     expect(app.$('.acct-plan-name')?.textContent).toBe('Pro');
     expect(app.$('.acct-status')?.textContent).toContain('Paid through 12 December 2026');
-    expect(app.calls.some((c) => c.url.includes('/cancel'))).toBe(false);
 
     const manage = [...app.$$('.acct-btn')].find((b) => b.textContent === 'Manage subscription')!;
     manage.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
@@ -239,18 +243,89 @@ describe('the signed-in account page', () => {
     expect(confirm.hidden).toBe(false);
     expect(confirm.textContent).not.toContain('Cancel on PayPal');
     expect([...confirm.querySelectorAll('.acct-btn')].map((b) => b.textContent)).toEqual(['Pause membership', 'Stop renewal']);
-    expect(app.calls.some((c) => c.url.includes('/cancel'))).toBe(false);
 
     const stop = [...confirm.querySelectorAll('.acct-btn')].find((b) => b.textContent === 'Stop renewal') as HTMLElement;
     stop.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
     await flush();
-    const cancelCall = app.calls.find((c) => c.url.includes('/cancel'));
-    expect(cancelCall?.url).toBe('/api/billing/paypal/cancel');
-    expect(cancelCall?.init?.method).toBe('POST');
-    expect((cancelCall?.init?.headers as Record<string, string>).Authorization).toBe('Bearer session-token');
-    expect(JSON.parse(String(cancelCall?.init?.body))).toEqual({ subscriptionId: 'I-ABC123' });
-    expect(confirm.hidden).toBe(true);
+    expect(app.calls.some((c) => c.url.includes('/cancel'))).toBe(false);
+    expect(app.calls.some((c) => c.url.includes('/feedback'))).toBe(false);
+    expect(confirm.textContent).toContain('Before you go');
+    expect([...confirm.querySelectorAll('.acct-btn')].map((b) => b.textContent)).toEqual(['Pause membership', 'Still stop renewal']);
+    expect(confirm.querySelector('input[aria-label="What made you stop?"]')).toBeTruthy();
+    app.window.close();
+  });
+
+  it('files the reason, then stops renewal, when the visitor still leaves', async () => {
+    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: busyUsage });
+    await app.ready();
+    [...app.$$('.acct-btn')].find((b) => b.textContent === 'Manage subscription')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Stop renewal')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    const input = app.$('.acct-confirm input') as HTMLInputElement;
+    input.value = 'Too expensive for me right now';
+    [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Still stop renewal')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    await flush();
+    const feedback = app.calls.find((c) => c.url.includes('/feedback'));
+    expect(feedback?.url).toBe('/api/billing/feedback');
+    expect(JSON.parse(String(feedback?.init?.body))).toEqual({
+      action: 'stop_renewal',
+      reason: 'Too expensive for me right now',
+      subscriptionId: 'I-ABC123',
+    });
+    const cancel = app.calls.find((c) => c.url.includes('/cancel'));
+    expect(cancel?.url).toBe('/api/billing/paypal/cancel');
+    expect(JSON.parse(String(cancel?.init?.body))).toEqual({ subscriptionId: 'I-ABC123' });
+    expect(app.window.document.querySelector('.acct-confirm')?.hasAttribute('hidden')).toBe(true);
     expect(app.$('.acct-status')?.textContent).toContain('stays active until 12 December 2026');
+    app.window.close();
+  });
+
+  it('stops renewal without a feedback call when the reason is left empty', async () => {
+    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: busyUsage });
+    await app.ready();
+    [...app.$$('.acct-btn')].find((b) => b.textContent === 'Manage subscription')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Stop renewal')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Still stop renewal')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    await flush();
+    expect(app.calls.some((c) => c.url.includes('/feedback'))).toBe(false);
+    expect(app.calls.some((c) => c.url.includes('/cancel'))).toBe(true);
+    app.window.close();
+  });
+
+  it('cancels even when storing the reason fails — feedback never blocks the cancel', async () => {
+    const app = boot({
+      user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: busyUsage,
+      feedback: { httpStatus: 500, body: { error: 'store failed' } },
+    });
+    await app.ready();
+    [...app.$$('.acct-btn')].find((b) => b.textContent === 'Manage subscription')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Stop renewal')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    (app.$('.acct-confirm input') as HTMLInputElement).value = 'moving on';
+    [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Still stop renewal')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    await flush();
+    expect(app.calls.some((c) => c.url.includes('/feedback'))).toBe(true);
+    const cancel = app.calls.find((c) => c.url.includes('/cancel'));
+    expect(cancel?.init?.method).toBe('POST');
+    expect(app.$('.acct-status')?.textContent).toContain('stays active until 12 December 2026');
+    app.window.close();
+  });
+
+  it('pauses from the retention step and files the pause reason', async () => {
+    const app = boot({ user: { username: 'fiscal-fox' }, entitlement: proEntitlement, usage: busyUsage });
+    await app.ready();
+    [...app.$$('.acct-btn')].find((b) => b.textContent === 'Manage subscription')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Stop renewal')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    (app.$('.acct-confirm input') as HTMLInputElement).value = 'just need a break';
+    [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Pause membership')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    await flush();
+    const feedback = app.calls.find((c) => c.url.includes('/feedback'));
+    expect(JSON.parse(String(feedback?.init?.body))).toEqual({
+      action: 'pause_offered',
+      reason: 'just need a break',
+      subscriptionId: 'I-ABC123',
+    });
+    expect(app.calls.find((c) => c.url.includes('/suspend'))?.init?.method).toBe('POST');
+    expect(app.calls.some((c) => c.url.includes('/cancel'))).toBe(false);
+    expect(app.$('.acct-badge')?.textContent).toBe('Paused');
     app.window.close();
   });
 
@@ -301,7 +376,8 @@ describe('the signed-in account page', () => {
     });
     await app.ready();
     [...app.$$('.acct-btn')].find((b) => b.textContent === 'Manage subscription')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
-    const stop = [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Stop renewal') as HTMLButtonElement;
+    [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Stop renewal')!.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
+    const stop = [...app.$$('.acct-confirm .acct-btn')].find((b) => b.textContent === 'Still stop renewal') as HTMLButtonElement;
     stop.dispatchEvent(new app.window.MouseEvent('click', { bubbles: true }));
     await flush();
     const status = app.$('.acct-status') as HTMLElement;

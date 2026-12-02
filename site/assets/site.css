@@ -397,3 +397,6 @@ footer a:hover{color:var(--slab-ink) !important;}
 .acct-tool:first-child{border-top:0;}
 .acct-tool-count{color:var(--slab-muted);white-space:nowrap;}
 .acct-empty{font-size:13px;line-height:1.6;color:var(--slab-muted);}
+.acct-feedback{display:block;width:100%;margin-top:.75rem;padding:.55rem .8rem;border-radius:.6rem;border:1px solid var(--slab-line);background:transparent;color:var(--slab-ink);font:inherit;font-size:13px;}
+.acct-feedback::placeholder{color:var(--slab-muted);}
+.acct-feedback:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}

@@ -923,54 +923,101 @@
     }
   }
 
+  function fileFeedback(W, action, reason, subscriptionId) {
+    // Fire-and-forget by design: a lost reason must never block or fail the billing action itself.
+    try {
+      window.PRFAuth.getToken().then(function (token) {
+        if (!token) return null;
+        return fetch(W + "/api/billing/feedback", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({ action: action, reason: reason, subscriptionId: subscriptionId }),
+        });
+      }).catch(function () { });
+    } catch (e) { /* the billing action proceeds regardless */ }
+  }
+
+  function pauseMembership(ui, ent, label, through, W, btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = "Pausing…";
+    billingPost(W, "/api/billing/paypal/suspend", ent.activeSubscriptionId).then(function (r) {
+      if (r.ok) { renderPaused(ui, ent, label, through, W); return; }
+      return r.json().catch(function () { return {}; }).then(function (body) { billingFail(ui, r.status, body, "pause"); });
+    }).catch(function (err) {
+      billingFail(ui, String(err && err.message) === "no-token" ? 401 : 0, null, "pause");
+    }).then(function () {
+      if (btn.isConnected) { btn.disabled = false; btn.textContent = "Pause membership"; }
+    });
+  }
+
+  function stopRenewal(ui, ent, label, through, W, btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = "Stopping…";
+    var stays = label + " stays active" + (through ? " until " + through : "") + ", then the account moves to Free.";
+    billingPost(W, "/api/billing/paypal/cancel", ent.activeSubscriptionId).then(function (r) {
+      if (r.ok) {
+        ui.confirm.hidden = true;
+        ui.badge.textContent = "Cancelled";
+        ui.badge.setAttribute("data-kind", "muted");
+        ui.status.textContent = "Renewal stopped. " + stays;
+        ui.status.setAttribute("data-kind", "ok");
+        if (ui.manage && ui.manage.parentNode) ui.manage.parentNode.removeChild(ui.manage);
+        return;
+      }
+      return r.json().catch(function () { return {}; }).then(function (body) { billingFail(ui, r.status, body, "stop the renewal"); });
+    }).catch(function (err) {
+      billingFail(ui, String(err && err.message) === "no-token" ? 401 : 0, null, "stop the renewal");
+    }).then(function () {
+      if (btn.isConnected) { btn.disabled = false; btn.textContent = "Still stop renewal"; }
+    });
+  }
+
+  // Two steps: the panel offers pause; choosing to leave anyway swaps to the keep-tools step with an
+  // optional reason, which is stored before (never instead of) the cancel.
   function buildManagePanel(ui, ent, label, through, W) {
-    ui.confirm.replaceChildren();
+    function stepManage() {
+      ui.confirm.replaceChildren();
+      var row = acctEl("div", "acct-actions");
+      var pause = acctBtn("acct-btn-accent", "Pause membership");
+      var stop = acctBtn("acct-btn-ghost", "Stop renewal");
+      pause.addEventListener("click", function () { pauseMembership(ui, ent, label, through, W, pause); });
+      stop.addEventListener("click", stepLeave);
+      row.appendChild(pause);
+      row.appendChild(stop);
+      ui.confirm.appendChild(row);
+    }
+
+    function stepLeave() {
+      ui.confirm.replaceChildren();
+      ui.confirm.appendChild(acctEl("p", null, "Before you go — keep the tools and pause instead."));
+      var input = acctEl("input", "acct-feedback");
+      input.type = "text";
+      input.maxLength = 500;
+      input.placeholder = "What made you stop? (optional)";
+      input.setAttribute("aria-label", "What made you stop?");
+      ui.confirm.appendChild(input);
+      var row = acctEl("div", "acct-actions");
+      var pause = acctBtn("acct-btn-accent", "Pause membership");
+      var still = acctBtn("acct-btn-ghost", "Still stop renewal");
+      pause.addEventListener("click", function () {
+        var reason = String(input.value || "").trim();
+        if (reason) fileFeedback(W, "pause_offered", reason, ent.activeSubscriptionId);
+        pauseMembership(ui, ent, label, through, W, pause);
+      });
+      still.addEventListener("click", function () {
+        var reason = String(input.value || "").trim();
+        if (reason) fileFeedback(W, "stop_renewal", reason, ent.activeSubscriptionId);
+        stopRenewal(ui, ent, label, through, W, still);
+      });
+      row.appendChild(pause);
+      row.appendChild(still);
+      ui.confirm.appendChild(row);
+    }
+
     ui.confirm.hidden = true;
-    var row = acctEl("div", "acct-actions");
-    var pause = acctBtn("acct-btn-accent", "Pause membership");
-    var stop = acctBtn("acct-btn-ghost", "Stop renewal");
-
-    pause.addEventListener("click", function () {
-      if (pause.disabled) return;
-      pause.disabled = true;
-      pause.textContent = "Pausing…";
-      billingPost(W, "/api/billing/paypal/suspend", ent.activeSubscriptionId).then(function (r) {
-        if (r.ok) { renderPaused(ui, ent, label, through, W); return; }
-        return r.json().catch(function () { return {}; }).then(function (body) { billingFail(ui, r.status, body, "pause"); });
-      }).catch(function (err) {
-        billingFail(ui, String(err && err.message) === "no-token" ? 401 : 0, null, "pause");
-      }).then(function () {
-        if (pause.isConnected) { pause.disabled = false; pause.textContent = "Pause membership"; }
-      });
-    });
-
-    stop.addEventListener("click", function () {
-      if (stop.disabled) return;
-      stop.disabled = true;
-      stop.textContent = "Stopping…";
-      var stays = label + " stays active" + (through ? " until " + through : "") + ", then the account moves to Free.";
-      billingPost(W, "/api/billing/paypal/cancel", ent.activeSubscriptionId).then(function (r) {
-        if (r.ok) {
-          ui.confirm.hidden = true;
-          ui.badge.textContent = "Cancelled";
-          ui.badge.setAttribute("data-kind", "muted");
-          ui.status.textContent = "Renewal stopped. " + stays;
-          ui.status.setAttribute("data-kind", "ok");
-          if (ui.manage && ui.manage.parentNode) ui.manage.parentNode.removeChild(ui.manage);
-          return;
-        }
-        return r.json().catch(function () { return {}; }).then(function (body) { billingFail(ui, r.status, body, "stop the renewal"); });
-      }).catch(function (err) {
-        billingFail(ui, String(err && err.message) === "no-token" ? 401 : 0, null, "stop the renewal");
-      }).then(function () {
-        stop.disabled = false;
-        stop.textContent = "Stop renewal";
-      });
-    });
-
-    row.appendChild(pause);
-    row.appendChild(stop);
-    ui.confirm.appendChild(row);
+    stepManage();
   }
 
   function acctMoney(amount, currency) {
