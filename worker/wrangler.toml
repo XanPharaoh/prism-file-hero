@@ -4,38 +4,13 @@ compatibility_date = "2024-11-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-# Which binding set this is. 'localtest' is the only environment allowed to trust a non-https
-# Clerk issuer; anything deployed reads this before it will accept a token at all.
-ENVIRONMENT = "production"
 # Comma-separated exact browser origins. Add staging origins explicitly; do not use private-network ranges.
 # No suffix rules on production: a wildcard preview subdomain of any project is not a trusted origin.
 ALLOWED_ORIGIN_SUFFIXES = ""
 ALLOWED_ORIGINS = "https://prismfilehero.com,https://www.prismfilehero.com,https://prismfilehero.free.nf,https://app.prismfilehero.free.nf,https://prism-file-hero.pages.dev,http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://localhost:4173,https://localhost,http://tauri.localhost,tauri://localhost"
-SUPABASE_URL = "https://vejdrvnymmowvjxleefm.supabase.co"
-CLERK_JWKS_URL = "https://clerk.prismfilehero.com/.well-known/jwks.json"
-# Pinned, not inferred. The issuer used to default to whatever origin CLERK_JWKS_URL pointed at, so
-# a single mis-set or replaced variable chose the trust anchor for every authenticated route.
-CLERK_JWT_ISSUER = "https://clerk.prismfilehero.com"
-# Where PayPal returns the buyer after checkout. Built into the subscribe request's
-# return_url and cancel_url, so an unset value means the Worker refuses to create a
-# checkout at all (worker/src/index.ts answers 503 {configured:false}) rather than
-# send a buyer to a page that does not exist. Staging restates its own value below,
-# because wrangler does not inherit [vars] into [env.*].
-FRONTEND_URL = "https://prismfilehero.com"
-# CLERK_JWT_AUDIENCE = "<your Clerk JWT template audience>"
-# INTERNAL_MAX_ACTIVE_DEVICES = "10"
 # SECURITY: Secrets must NOT be in this file — use: cd worker && npx wrangler secret put <KEY_NAME>
-# Required secrets:
-#   wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+# The only secret this Worker reads is the desktop activation code:
 #   wrangler secret put INTERNAL_ACTIVATION_CODE
-# Billing (PayPal — the Paddle path is retired, PADDLE_WEBHOOK_SECRET is no longer read):
-#   wrangler secret put PAYPAL_ENV                  # 'sandbox' | 'live'
-#   wrangler secret put PAYPAL_CLIENT_ID
-#   wrangler secret put PAYPAL_SECRET               # the code reads PAYPAL_SECRET, not _CLIENT_SECRET
-#   wrangler secret put PAYPAL_WEBHOOK_ID           # for /api/paypal/webhook signature verification
-#   wrangler secret put PAYPAL_PLAN_PRO_MONTHLY / PAYPAL_PLAN_PRO_ANNUAL
-#   wrangler secret put PAYPAL_PLAN_BUSINESS_MONTHLY / PAYPAL_PLAN_BUSINESS_ANNUAL
-# Point PayPal's webhook at https://<worker>/api/paypal/webhook.
 # Optional non-secret vars: INTERNAL_DEVICE_TOKEN_TTL_DAYS = "90", INTERNAL_MAX_ACTIVE_DEVICES = "10"
 # KV must be bound as KV; see docs-internal-desktop.md before deployment.
 
@@ -43,45 +18,22 @@ FRONTEND_URL = "https://prismfilehero.com"
 binding = "KV"
 id = "4b7542976fcb4b97ba52b08d6f92f73c"
 
-[triggers]
-crons = ["0 */6 * * *"]
-
-# `--env localtest` exists only so the HTTP route tests (scripts/worker-routes-check.mjs,
-# checkout-return-check.mjs, paid-tool-output-check.mjs) can authenticate as synthetic users. Those
-# tests mint their own RS256 tokens against scripts/local-jwks.mjs on :8799, which is a stand-in for
-# Clerk and must never be what a real deployment trusts. The default environment verifies genuine
-# Clerk signatures instead.
+# `--env localtest` is the configuration the HTTP route tests run against (scripts/worker-routes-check.mjs)
+# and needs no variable of its own: `wrangler dev --local` emulates the KV binding above in a throwaway
+# namespace, and with no activation code bound /api/internal/activate fails closed.
 [env.localtest.vars]
-ENVIRONMENT = "localtest"
-CLERK_JWKS_URL = "http://127.0.0.1:8799/.well-known/jwks.json"
-CLERK_JWT_ISSUER = "http://127.0.0.1:8799"
 
-# ── Staging: isolated, sandbox, genuine Clerk ──────────────────────────────────────────────
-# `--env staging` is the pre-production target. It never inherits the production bindings: the
-# default [vars] above point at the live Supabase project and the live Clerk domain, and an env
-# only overrides what it restates, so every one of those is redeclared here. Deploying this env
-# before the two resources below exist is inert by design — the Worker cannot read a plan or write
-# a ledger row against a placeholder origin, and every billing route fails closed.
-#
-# Prerequisites (docs/staging-runbook.md, steps 1–3): a separate Supabase project with the
-# committed migrations applied, a separate KV namespace, and the per-env secrets. PayPal stays in
-# sandbox, so staging exercises the billing paths against PayPal's sandbox only.
+# ── Staging: the same free Worker, separate device-token store ──────────────────────────────
+# `--env staging` never inherits the production bindings — wrangler does not merge [vars] into
+# [env.*] — so every value it needs is restated here. It is inert until the KV namespace below exists,
+# because the code cannot reach a namespace that is not bound.
 [env.staging]
 name = "prism-worker-staging"
 workers_dev = true          # *.workers.dev only — no custom domain, never prismfilehero.com
 
 [env.staging.vars]
-# Clerk DEVELOPMENT instance: genuine tokens, genuine signatures, zero production accounts.
-CLERK_JWKS_URL = "https://innocent-manatee-90.clerk.accounts.dev/.well-known/jwks.json"
-CLERK_JWT_ISSUER = "https://innocent-manatee-90.clerk.accounts.dev"
-# Set by `supabase projects create` / the dashboard — see the runbook. Left unset on purpose so a
-# half-configured deploy cannot silently reach the production database.
-# SUPABASE_URL = "https://<staging-project-ref>.supabase.co"
 ALLOWED_ORIGINS = "https://prism-file-hero-staging.pages.dev"
 ALLOWED_ORIGIN_SUFFIXES = "prism-file-hero-staging.pages.dev"
-FRONTEND_URL = "https://prism-file-hero-staging.pages.dev"
-PAYPAL_ENV = "sandbox"
-ENVIRONMENT = "staging"
 
 # Created 2026-10-14 with `wrangler kv namespace create STAGING_KV` (title STAGING_KV,
 # id 638dafd65847402c8271625f9182d582). Bound as `KV` so the code is unchanged, but the
