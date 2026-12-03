@@ -76,6 +76,11 @@ function blockNetwork() {
 let TOOL_REGISTRY: { id: string; requiresAuth?: boolean; category?: string }[];
 let getToolById: (id: string) => { id: string; handler?: (p: any) => Promise<any> } | undefined;
 
+// The hook transforms and evaluates the whole registry graph. Alone that is ~4s; with vitest's 8
+// workers competing for CPU and the repo on a spinning mount it goes past the 10s default, and the
+// suite then reports these 10 tests as skipped rather than as a real result.
+vi.setConfig({ hookTimeout: 60_000 });
+
 beforeAll(async () => {
   const doc = (globalThis as any).document;
   delete (globalThis as any).document;
