@@ -49,8 +49,22 @@
   function jszip() { if (!zipP) zipP = window.JSZip ? Promise.resolve(window.JSZip) : loadScript(B + "assets/vendor/jszip.min.js").then(function () { return window.JSZip; }); return zipP; }
   var docxP = null;
   function docxLib() { if (!docxP) docxP = window.docx ? Promise.resolve(window.docx) : loadScript(B + "assets/vendor/docx.umd.min.js").then(function () { return window.docx; }); return docxP; }
-  var excelP = null;
-  function excelLib() { if (!excelP) excelP = window.ExcelJS ? Promise.resolve(window.ExcelJS) : loadScript(B + "assets/vendor/exceljs.min.js").then(function () { return window.ExcelJS; }); return excelP; }
+  var finP = null;
+  // The bank, portfolio and table-to-workbook jobs share one bundle (Task A3) holding the app's own
+  // parsers. Classic script, same origin, injected once; every later run reuses the same promise.
+  function financialTools() {
+    if (window.PrismFinancial) return Promise.resolve(window.PrismFinancial);
+    if (!finP) finP = loadScript(B + "assets/generated/financial-tools.js").then(function () {
+      if (!window.PrismFinancial) throw new Error("the financial bundle loaded without defining PrismFinancial");
+      return window.PrismFinancial;
+    });
+    return finP;
+  }
+  function finOut(result) {
+    var outs = [{ blob: result.blob, name: result.filename }];
+    if (result.review && result.review.required) outs.push({ note: "Unverified draft. " + (result.review.reasons || []).join("; ") });
+    return outs;
+  }
   var encP = null;
   function pdfEncrypt() { if (!encP) encP = import(B + "assets/vendor/pdfencrypt/pdf-encrypt.mjs").then(function (m) { return m.encryptPDF; }); return encP; }
   var tessP = null;
@@ -493,18 +507,7 @@
             return D.Packer.toBlob(new D.Document({ sections: [{ properties: {}, children: children }] })); }).then(function (blob) { return [{ blob: blob, name: "document.docx" }]; });
         }); }); } },
     "pdf-to-excel": { accept: ".pdf,application/pdf", multi: false, min: 1,
-      run: function (f) { return Promise.all([pdfJs(), excelLib()]).then(function (r) { var js = r[0], E = r[1];
-        return bytes(f[0]).then(function (b) { return js.getDocument({ data: b }).promise; }).then(function (doc) {
-          var wb = new E.Workbook(), any = false, n = 1;
-          function page() { if (n > doc.numPages) return Promise.resolve(); var i = n++, ws = wb.addWorksheet("Page " + i);
-            return doc.getPage(i).then(function (p) { return p.getTextContent(); }).then(function (tc) {
-              var items = (tc.items || []).filter(function (it) { return it && typeof it.str === "string" && it.str.trim(); });
-              if (items.length) { var byLine = {}; items.forEach(function (it) { var y = Math.round(it.transform ? it.transform[5] : 0); (byLine[y] = byLine[y] || []).push(it); });
-                Object.keys(byLine).map(Number).sort(function (a, b) { return b - a; }).forEach(function (y) { ws.addRow(byLine[y].sort(function (a, b) { return a.transform[4] - b.transform[4]; }).map(function (it) { return it.str.trim(); })); any = true; }); }
-              return page(); }); }
-          return page().then(function () { if (!any) throw new Error("No text found - scanned pages need OCR in the app"); return wb.xlsx.writeBuffer(); })
-            .then(function (buf) { return [{ blob: new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name: "table.xlsx" }]; });
-        }); }); } },
+      run: function (f) { return financialTools().then(function (P) { return P.genericPdfToXlsx(f[0]).then(finOut); }); } },
     "protect-pdf": { accept: ".pdf,application/pdf", multi: false, min: 1,
       opts: [{ key: "password", label: "Password", type: "password", def: "", hint: "used to open the file" }],
       run: function (f, o) { var pw = o.password || ""; if (!pw) throw new Error("Enter a password first");
@@ -605,7 +608,18 @@
         if (Math.abs(expected - lastBal) > 0.05) issues.push("Flow conservation: opening(" + opening.toFixed(2) + ") + sum(" + sum.toFixed(2) + ") = " + expected.toFixed(2) + " but reported closing is " + lastBal.toFixed(2) + ". Diff " + Math.abs(expected - lastBal).toFixed(2));
         var status = "OK"; if (issues.length) { status = "WARN"; var txn = rec.filter(function (r) { return !isOpeningRow(r) && !isClosingRow(r) && !isInfoRow(r); }).length; if (txn > 0 && badRows / txn > 0.3) status = "BLOCKED"; }
         var report = "PRISM LEDGER GUARD\n===================\nStatus: " + status + "\nRows checked: " + rec.length + "\nOpening balance: " + opening.toFixed(2) + "\nSum of movements: " + sum.toFixed(2) + "\nExpected closing: " + expected.toFixed(2) + "\nReported closing: " + lastBal.toFixed(2) + "\nBad rows: " + badRows + "\n\nIssues:\n" + (issues.length ? issues.map(function (i) { return "- " + i; }).join("\n") : "- none, the ledger balances from opening to closing") + "\n";
-        return [{ blob: new Blob([report], { type: "text/plain" }), name: "ledger-report.txt" }, { blob: new Blob([toCSV(rec)], { type: "text/csv" }), name: "ledger-annotated.csv" }]; }); } }
+        // A BLOCKED ledger has more unproven rows than proven ones, so the annotated CSV would be a
+        // spreadsheet of invented amounts. Only the report goes out; the rows stay where they are.
+        var outs = [{ blob: new Blob([report], { type: "text/plain" }), name: "ledger-report.txt" }];
+        if (status !== "BLOCKED") outs.push({ blob: new Blob([toCSV(rec)], { type: "text/csv" }), name: "ledger-annotated.csv" });
+        return outs; }); } },
+    "bank-statement-to-xlsx": { accept: ".pdf,application/pdf", multi: false, min: 1,
+      opts: [{ key: "opening", label: "Opening balance (optional)", type: "text", def: "", hint: "only if the statement does not state it" },
+        { key: "mode", label: "Export mode", type: "select", def: "validated", choices: [["validated", "Validated workbook"], ["draft", "Unverified draft"]] }],
+      run: function (f, o) { return financialTools().then(function (P) {
+        return P.bankStatementToXlsx(f[0], { openingBalance: o.opening || undefined, mode: o.mode || "validated" }).then(finOut); }); } },
+    "portfolio-statements": { accept: ".pdf,application/pdf", multi: false, min: 1,
+      run: function (f) { return financialTools().then(function (P) { return P.portfolioStatementsToXlsx(f[0]).then(finOut); }); } }
   });
 
   var tessP = null;
@@ -768,6 +782,7 @@
       Promise.resolve().then(function () { return cfg.run(files, opts); }).then(function (outs) {
         outCol.innerHTML = "";
         outs.forEach(function (o) {
+          if (o.note) { outCol.appendChild(el("p", "tool-result-note", o.note)); return; }
           var card = el("div", "tool-result");
           card.appendChild(el("p", "tool-result-n", o.name));
           card.appendChild(el("p", "tool-result-s", Math.max(1, Math.round(o.blob.size / 1024)) + " KB · done on this device"));
@@ -775,7 +790,20 @@
           outCol.appendChild(card);
         });
       }).catch(function (err) {
-        outCol.innerHTML = ""; var e2 = el("div", "tool-error", "Couldn't run that here. " + ((err && err.message) || "") + " Try the app for this file."); outCol.appendChild(e2);
+        outCol.innerHTML = "";
+        var reasons = err && Array.isArray(err.reasons) ? err.reasons : null;
+        if (!reasons) { outCol.appendChild(el("div", "tool-error", "Couldn't run that here. " + ((err && err.message) || "") + " Try the app for this file.")); }
+        else {
+          // A refused validated export has nothing to download yet, so the page says why and how to
+          // get the draft instead of pretending a file exists.
+          var e3 = el("div", "tool-error");
+          e3.appendChild(el("p", "tool-error-t", "Couldn't run that here. " + ((err && err.message) || "")));
+          var ul = el("ul", "tool-error-list");
+          reasons.forEach(function (r) { ul.appendChild(el("li", null, r)); });
+          e3.appendChild(ul);
+          if (err.name === "ReviewRequiredError") e3.appendChild(el("p", "tool-error-hint", 'Choose "Unverified draft" to download anyway.'));
+          outCol.appendChild(e3);
+        }
       }).then(function () { run.textContent = label; run.disabled = false; });
     });
   }

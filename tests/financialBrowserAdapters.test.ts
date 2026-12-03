@@ -9,6 +9,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { JSDOM } from 'jsdom';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import ExcelJS from 'exceljs';
 import {
@@ -212,5 +213,254 @@ describe('genericPdfToXlsx', () => {
     expect(result.filename).toBe('pdf-to-excel.xlsx');
     const wrapped = await loadWorkbook(result.blob);
     expect(wrapped.worksheets).toHaveLength(direct.worksheets.length);
+  });
+});
+
+/**
+ * Plan A / Task A4 — the site's own tool UI. `site/assets/tool.js` is a classic script, so each case
+ * builds a page with the `#tool-mount` host the script expects, evaluates the real file in it, and
+ * drives it the way a visitor does: pick a file, press Run, read what appeared. `fetch` stays
+ * booby-trapped and no network resource loads, which is the point — a tool that needed the CDN would
+ * fail here instead of passing and then reaching out in a browser.
+ */
+const TOOL_JS = readFileSync(join(ROOT, 'site/assets/tool.js'), 'utf8');
+
+async function siteTool(slug: string, name: string) {
+  const dom = new JSDOM(
+    `<!doctype html><html><body data-base=""><div id="tool-mount" data-tool="${slug}" data-name="${name}"></div></body></html>`,
+    { url: 'http://localhost/', runScripts: 'outside-only' }
+  );
+  const w = dom.window as any;
+  const created: Blob[] = [];
+  // jsdom implements neither half of the download plumbing; the blobs themselves are real.
+  w.URL.createObjectURL = (blob: Blob) => {
+    created.push(blob);
+    return `blob:stub#${created.length}`;
+  };
+  w.URL.revokeObjectURL = () => {};
+  // The script mounts on DOMContentLoaded when it is still parsing, so wait for the page to be live
+  // first; that is the state a visitor's browser is in when they reach the tool.
+  await settle(w, () => w.document.readyState === 'complete');
+  w.eval(TOOL_JS);
+  const host = w.document.getElementById('tool-mount') as HTMLElement;
+  expect(host.querySelector('.tool-run'), `${slug} has no browser runner`).toBeTruthy();
+  return { w, host, created, text: (sel: string) => host.querySelector(sel)?.textContent ?? '' };
+}
+
+async function settle(w: any, finished: () => boolean) {
+  const started = Date.now();
+  while (!finished()) {
+    if (Date.now() - started > 10_000) throw new Error('the page never came up');
+    await new Promise((resolve) => w.setTimeout(resolve, 5));
+  }
+}
+
+async function pressRun(t: ReturnType<typeof siteTool>, files: File[], opts: Record<string, string> = {}) {
+  const input = t.host.querySelector('input[type=file]') as HTMLInputElement;
+  Object.defineProperty(input, 'files', { value: files, configurable: true });
+  input.dispatchEvent(new t.w.Event('change'));
+  for (const [key, value] of Object.entries(opts)) {
+    const control = t.host.querySelector(`#opt-${key}`) as HTMLInputElement | HTMLSelectElement | null;
+    expect(control, `no control for option "${key}"`).toBeTruthy();
+    control!.value = value;
+  }
+  const run = t.host.querySelector('.tool-run') as HTMLButtonElement;
+  expect(run.disabled, 'Run stayed disabled after a file was chosen').toBe(false);
+  run.click();
+  await settle(t.w, () => !(t.host.querySelector('.tool-run') as HTMLButtonElement).disabled);
+}
+
+/** A ledger whose every movement contradicts its own running balance. */
+const DISAGREEING_LEDGER = [
+  'Date,Description,Debit,Credit,Balance',
+  '2026-01-05,Opening balance,0,0,100.00',
+  '2026-01-06,Coffee,25.00,0,200.00',
+  '2026-01-07,Salary,0,50.00,260.00',
+  '2026-01-08,Rent,90.00,0,150.00',
+  '2026-01-31,Closing balance,0,0,175.00',
+].join('\n');
+
+const BALANCED_LEDGER = [
+  'Date,Description,Debit,Credit,Balance',
+  '2026-01-05,Opening balance,0,0,100.00',
+  '2026-01-06,Coffee,25.00,0,75.00',
+  '2026-01-07,Salary,0,50.00,125.00',
+  '2026-01-31,Closing balance,0,0,125.00',
+].join('\n');
+
+function csvFile(text: string) {
+  return new File([text], 'ledger.csv', { type: 'text/csv' });
+}
+
+function outputNames(host: HTMLElement): string[] {
+  return Array.from(host.querySelectorAll('.tool-result-n')).map((node) => node.textContent ?? '');
+}
+
+/** How many times the page has asked for the financial bundle. */
+function scripts(t: { w: any }): number {
+  return Array.from(t.w.document.querySelectorAll('script')).filter(
+    (node: any) => /financial-tools\.js$/.test(node.getAttribute('src') || '')
+  ).length;
+}
+
+describe('Ledger Guard in the site tool UI', () => {
+  it('blocks the annotated CSV when the ledger does not reconcile', async () => {
+    const t = await siteTool('ledger-guard', 'Ledger Guard');
+    await pressRun(t, [csvFile(DISAGREEING_LEDGER)], { opening: '100.00' });
+
+    expect(outputNames(t.host)).toEqual(['ledger-report.txt']);
+    expect(t.created).toHaveLength(1);
+    expect(await t.created[0].text()).toContain('Status: BLOCKED');
+  });
+
+  it('still offers the annotated CSV when the ledger balances', async () => {
+    const t = await siteTool('ledger-guard', 'Ledger Guard');
+    await pressRun(t, [csvFile(BALANCED_LEDGER)], { opening: '100.00' });
+
+    expect(outputNames(t.host)).toEqual(['ledger-report.txt', 'ledger-annotated.csv']);
+    expect(await t.created[0].text()).toContain('Status: OK');
+  });
+});
+
+function pdfStub(name = 'statement.pdf') {
+  return new File(['%PDF-1.4\nnot a real document\n'], name, { type: 'application/pdf' });
+}
+
+/**
+ * Stands in for `site/assets/generated/financial-tools.js`, which is build output and is not in git —
+ * A2 tests the real adapters, and Task A9 drives the real bundle in a browser. What these cases pin is
+ * the wiring: which entry point a tool calls, with what, and what the page does with the answer.
+ */
+function finStub(overrides: Record<string, (...args: any[]) => any> = {}) {
+  const calls: Array<[string, ...any[]]> = [];
+  const done = (filename: string, review = { required: false, reasons: [] as string[] }) =>
+    Promise.resolve({ blob: new Blob(['workbook'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename, review });
+  const entry = (name: string, filename: string) => (...args: any[]) => {
+    calls.push([name, ...args]);
+    return done(filename);
+  };
+  return {
+    calls,
+    stub: {
+      genericPdfToXlsx: entry('genericPdfToXlsx', 'pdf-to-excel.xlsx'),
+      bankStatementToXlsx: entry('bankStatementToXlsx', 'bank-statement.xlsx'),
+      portfolioStatementsToXlsx: entry('portfolioStatementsToXlsx', 'portfolio-statement.xlsx'),
+      ...overrides,
+    },
+  };
+}
+
+describe('the financial bundle in the site tool UI', () => {
+  it('runs pdf-to-excel through the bundle', async () => {
+    const t = await siteTool('pdf-to-excel', 'PDF to Excel');
+    const fin = finStub();
+    t.w.PrismFinancial = fin.stub;
+    const file = pdfStub();
+    await pressRun(t, [file]);
+
+    expect(fin.calls.map((c) => c[0])).toEqual(['genericPdfToXlsx']);
+    expect(t.host.querySelector('.tool-result-dl')!.getAttribute('download')).toBe('pdf-to-excel.xlsx');
+  });
+
+  it('runs a bank statement through the bundle with the chosen mode', async () => {
+    const t = await siteTool('bank-statement-to-xlsx', 'Bank Statement to XLSX');
+    const fin = finStub();
+    t.w.PrismFinancial = fin.stub;
+    const file = pdfStub();
+    await pressRun(t, [file], { opening: '1 234,50' });
+
+    expect(fin.calls).toHaveLength(1);
+    expect(fin.calls[0][0]).toBe('bankStatementToXlsx');
+    expect(fin.calls[0][1]).toBe(file);
+    expect(fin.calls[0][2]).toEqual({ openingBalance: '1 234,50', mode: 'validated' });
+    expect(t.host.querySelector('.tool-result-dl')!.getAttribute('download')).toBe('bank-statement.xlsx');
+  });
+
+  it('labels the bank controls and defaults to the validated workbook', async () => {
+    const t = await siteTool('bank-statement-to-xlsx', 'Bank Statement to XLSX');
+    const labels = Array.from(t.host.querySelectorAll('.tool-opt-l')).map((n) => n.textContent);
+    expect(labels).toContain('Opening balance (optional)');
+    expect(labels).toContain('Export mode');
+    const mode = t.host.querySelector('#opt-mode') as HTMLSelectElement;
+    expect(Array.from(mode.options).map((o) => `${o.value}=${o.textContent}`)).toEqual([
+      'validated=Validated workbook',
+      'draft=Unverified draft',
+    ]);
+    expect(mode.value).toBe('validated');
+  });
+
+  it('passes draft mode through when asked for an unverified draft', async () => {
+    const t = await siteTool('bank-statement-to-xlsx', 'Bank Statement to XLSX');
+    const fin = finStub();
+    t.w.PrismFinancial = fin.stub;
+    await pressRun(t, [pdfStub()], { mode: 'draft' });
+
+    expect(fin.calls[0][2]).toEqual({ openingBalance: undefined, mode: 'draft' });
+  });
+
+  it('runs portfolio statements through the bundle', async () => {
+    const t = await siteTool('portfolio-statements', 'Portfolio Statements');
+    const fin = finStub();
+    t.w.PrismFinancial = fin.stub;
+    const file = pdfStub('portfolio.pdf');
+    await pressRun(t, [file]);
+
+    expect(fin.calls.map((c) => c[0])).toEqual(['portfolioStatementsToXlsx']);
+    expect(fin.calls[0][1]).toBe(file);
+    expect(t.host.querySelector('.tool-result-dl')!.getAttribute('download')).toBe('portfolio-statement.xlsx');
+  });
+
+  it('says so on the result when the workbook is an unverified draft', async () => {
+    const t = await siteTool('bank-statement-to-xlsx', 'Bank Statement to XLSX');
+    const fin = finStub({
+      bankStatementToXlsx: () =>
+        Promise.resolve({
+          blob: new Blob(['workbook']),
+          filename: 'bank-statement.xlsx',
+          review: { required: true, reasons: ['Rows do not reconcile', 'No opening balance found'] },
+        }),
+    });
+    t.w.PrismFinancial = fin.stub;
+    await pressRun(t, [pdfStub()], { mode: 'draft' });
+
+    const out = t.host.querySelector('.tool-out')!.textContent ?? '';
+    expect(out).toMatch(/Unverified draft\. .*Rows do not reconcile/);
+    expect(out).toContain('No opening balance found');
+    expect(t.host.querySelectorAll('.tool-result-dl')).toHaveLength(1);
+  });
+
+  it('offers no download when a validated export needs review', async () => {
+    const t = await siteTool('bank-statement-to-xlsx', 'Bank Statement to XLSX');
+    const reviewError = Object.assign(
+      new Error('This statement needs review before a validated workbook can be exported.'),
+      { name: 'ReviewRequiredError', reasons: ['Rows do not reconcile'] }
+    );
+    t.w.PrismFinancial = finStub({ bankStatementToXlsx: () => Promise.reject(reviewError) }).stub;
+    await pressRun(t, [pdfStub()]);
+
+    const out = t.host.querySelector('.tool-out')!;
+    expect(out.textContent).toContain(reviewError.message);
+    expect(Array.from(out.querySelectorAll('li')).map((li) => li.textContent)).toEqual(['Rows do not reconcile']);
+    expect(out.textContent).toContain('Choose "Unverified draft" to download anyway.');
+    expect(out.querySelectorAll('.tool-result-dl')).toHaveLength(0);
+  });
+
+  it('injects the bundle once and reuses the promise', async () => {
+    const t = await siteTool('pdf-to-excel', 'PDF to Excel');
+    const input = t.host.querySelector('input[type=file]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { value: [pdfStub()], configurable: true });
+    input.dispatchEvent(new t.w.Event('change'));
+    const run = t.host.querySelector('.tool-run') as HTMLButtonElement;
+    run.click();
+    await settle(t.w, () => scripts(t) === 1);
+    // Let the script report in WITHOUT defining the global, which fails the run and hands the button
+    // back. A second run must reuse the cached load instead of fetching a 5 MB file again.
+    t.w.document.querySelector('script[src*="financial-tools"]')!.dispatchEvent(new t.w.Event('load'));
+    await settle(t.w, () => !(t.host.querySelector('.tool-run') as HTMLButtonElement).disabled);
+    run.click();
+    await new Promise((resolve) => t.w.setTimeout(resolve, 25));
+
+    expect(scripts(t)).toBe(1);
+    expect(t.text('.tool-error')).toContain('the financial bundle loaded without defining PrismFinancial');
   });
 });

@@ -122,17 +122,17 @@
 
 **Files:** Modify `site/assets/tool.js`. Extend `tests/financialBrowserAdapters.test.ts` (Ledger Guard case).
 
-- [ ] **Step 1: Write the Ledger Guard test.** Using jsdom, feed the `ledger-guard` runner a CSV fixture whose closing balance disagrees with its rows. Assert status `BLOCKED`, the outputs contain the report, and no output has a `.csv` filename.
-- [ ] **Step 2:** Run it. Expect: FAIL (the CSV leaks today).
-- [ ] **Step 3:** In the `ledger-guard` runner, return only the report when `status === 'BLOCKED'`. Keep report + CSV for `OK`/`WARN`.
-- [ ] **Step 4:** Add `financialTools()`. It injects `<script src="assets/generated/financial-tools.js">` once, waits for `window.PrismFinancial`, and caches the promise.
-- [ ] **Step 5:** Point the configs at it:
+- [x]] **Step 1: Write the Ledger Guard test.** Using jsdom, feed the `ledger-guard` runner a CSV fixture whose closing balance disagrees with its rows. Assert status `BLOCKED`, the outputs contain the report, and no output has a `.csv` filename.
+- [x]] **Step 2:** Run it. Expect: FAIL (the CSV leaks today).
+- [x]] **Step 3:** In the `ledger-guard` runner, return only the report when `status === 'BLOCKED'`. Keep report + CSV for `OK`/`WARN`.
+- [x]] **Step 4:** Add `financialTools()`. It injects `<script src="assets/generated/financial-tools.js">` once, waits for `window.PrismFinancial`, and caches the promise.
+- [x]] **Step 5:** Point the configs at it:
   - `pdf-to-excel`: one PDF → `PrismFinancial.genericPdfToXlsx`. This replaces the old inline runner.
   - `bank-statement-to-xlsx`: one PDF + optional text input labelled `Opening balance (optional)` + select labelled `Export mode` with options `validated` (text `Validated workbook`, default) and `draft` (text `Unverified draft`).
   - `portfolio-statements`: one PDF → `portfolioStatementsToXlsx`.
-- [ ] **Step 6:** When `review.required` is true, add a result line that starts with `Unverified draft.` followed by the reasons. When `ReviewRequiredError` is thrown, show its message and reasons as a list, offer no download, and add the hint `Choose "Unverified draft" to download anyway.`
-- [ ] **Step 7:** Run all tests in the file. Expect: PASS. Then run `grep -n "sign in\|Sign in\|upgrade\|Upgrade" site/assets/tool.js` and check none of the new code added a match.
-- [ ] **Step 8:** Commit `feat(tools): run bank and portfolio exports locally and block Ledger Guard CSV`.
+- [x]] **Step 6:** When `review.required` is true, add a result line that starts with `Unverified draft.` followed by the reasons. When `ReviewRequiredError` is thrown, show its message and reasons as a list, offer no download, and add the hint `Choose "Unverified draft" to download anyway.`
+- [x]] **Step 7:** Run all tests in the file. Expect: PASS. Then run `grep -n "sign in\|Sign in\|upgrade\|Upgrade" site/assets/tool.js` and check none of the new code added a match.
+- [x]] **Step 8:** Commit `feat(tools): run bank and portfolio exports locally and block Ledger Guard CSV`.
 
 ---
 

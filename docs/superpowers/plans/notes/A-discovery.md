@@ -184,3 +184,32 @@ type-check it. Task A3's Vite build is the compile gate for this file.
 - Step 8 not triggered: no CI test reads the generated bundle (nothing under `tests/` or `scripts/`
   references `financial-tools.js`), so `.github/workflows/deploy.yml` keeps `npm test` (line 120)
   before `npm run release:build` (line 130), which itself now builds the bundle first.
+
+## Wiring facts (Task A4)
+
+- `site/assets/tool.js` mounts at script-eval time: `mount()` reads `#tool-mount[data-tool][data-name]`,
+  and `B = document.body.getAttribute("data-base") || ""`. A test therefore needs the page parsed
+  (`document.readyState === "complete"`) before it evaluates the file — jsdom keeps a freshly
+  constructed document in `"loading"`, and the script then waits for a `DOMContentLoaded` that only
+  fires on the next tick. `siteTool()` awaits readiness first, same idea as
+  `tests/siteAuthNav.test.ts:15-32` but in the other direction.
+- `tests/toolCatalogParity.test.ts:29` discovers runners with `/^\s{4}"([a-z0-9-]+)":\s*\{/gm` — four
+  spaces exactly. The two new configs (`bank-statement-to-xlsx`, `portfolio-statements`) are written at
+  that indent so the parity gate can see them; A5/A6 depend on this.
+- Runner contract extended: an output item may be `{ note }` instead of `{ blob, name }`, which renders
+  as `.tool-result-note` with no download. This is how `review.required` reaches the page without
+  inventing a file.
+- Error contract extended only where the error carries `reasons`: `.tool-error` then holds the message,
+  a `<ul>` of reasons, and — for `name === "ReviewRequiredError"` — the hint
+  `Choose "Unverified draft" to download anyway.` Errors without `reasons` keep the previous single
+  paragraph verbatim, so no existing copy changed.
+- Removing the inline `pdf-to-excel` runner orphaned `excelLib()`/`excelP` (the only caller in the
+  file; verified by grep), so both lines went with it. `site/assets/vendor/exceljs.min.js` itself is
+  left in place — deleting a vendored asset is a packaging change for A9/C, not a wiring change.
+- The financial bundle is `window.PrismFinancial` from `assets/generated/financial-tools.js`, which is
+  git-ignored build output, so these tests stand in for the file with a stub of exactly its four-entry
+  shape and record what each tool passes. Task A9 replaces that with a real browser run against the
+  built bundle, including the "no non-same-origin request" proof.
+- Ledger Guard statuses come from `tool.js:606`: any issue → `WARN`, and `badRows / txn > 0.3` →
+  `BLOCKED`. The fixture drives the latter with three movements whose stated balances contradict every
+  running balance, plus a closing row 25.00 away from `opening + sum`.
