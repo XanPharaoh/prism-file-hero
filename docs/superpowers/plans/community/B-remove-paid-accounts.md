@@ -120,18 +120,18 @@
 
 **Files:** As in the original plan. Delete `services/usageTrackingService.ts`, `executionPolicy.ts`, `usageConfig.ts`, `billingService.ts`, `edgeEnforcement.ts`, `authService.ts`, `historyService.ts`, and the components `AccountPanel`, `CheckoutStatus`, `AuthModal`, `UpgradeModal`, `QuotaExceededModal`, `UsageBadge`, `home/PricingPreview`, `PublicAdNotice`, `HistoryDashboard`. Modify `index.tsx`, `App.tsx`, `src/store/appStore.ts`, `src/types.ts`, `HeaderMegaMenu.tsx`, `ToolDashboard.tsx`, `ToolLandingView.tsx`, `ProcessingView.tsx`, `ExtractionReview.tsx`, `ToolSidebar.tsx`, `MobileBottomNav.tsx`, `src/services/analyticsService.ts`, `vite.config.ts`, `package.json`.
 
-- [ ] **Step 1: Write the tests:**
+- [x] **Step 1: Write the tests:**
   - Source scan: `index.tsx`, `App.tsx`, and everything under `src/` have no `@clerk`, `@supabase`, `ClerkProvider`, `useAuth`, `requiresAuth`, `Upgrade`, `Quota`, or `PricingPreview`.
   - Store: initial state has no `plan`, `user`, `quota`, `usage`, or `isPremium` keys.
   - Anonymous execution: running a local handler with `fetch` spied makes no call to `/api/execute`.
   - Analytics: `analyticsService` has no `identify(` call and no `plan` property.
   - Nav: HeaderMegaMenu and MobileBottomNav render no Pro/Pricing/Account items, and their remaining destinations still navigate.
-- [ ] **Step 2:** Run `npx vitest run tests/appStore.test.ts tests/components/HeaderMegaMenu.test.tsx tests/components/FeatureShowcase.test.tsx tests/components/ToolDashboardRefactor.test.tsx --pool=threads`. Expect: FAIL.
-- [ ] **Step 3:** Delete the listed files. Make `AppShell` render the tools directly. Remove page-budget truncation, but **keep** per-tool `maxPages` options. Remove premium analytics events and identity/plan properties.
-- [ ] **Step 4:** Run `npm uninstall @clerk/react @supabase/supabase-js`, then regenerate **both** lockfiles (root and any nested one). Remove the Clerk entry from Vite `optimizeDeps`. Run `grep -n "posthog\|tesseract\|pdf-lib\|pdfjs" package.json` and confirm all four remain.
-- [ ] **Step 5:** Run the Step 2 tests plus `tests/toolRegistry.test.ts`, then `npx tsc --noEmit`. Expect: PASS.
-- [ ] **Step 6: Mutation.** Add `import { ClerkProvider } from '@clerk/react'` to `index.tsx` → FAIL → undo → PASS.
-- [ ] **Step 7:** Commit `refactor(app): make every local tool anonymous and unlimited`.
+- [x] **Step 2:** Run `npx vitest run tests/appStore.test.ts tests/components/HeaderMegaMenu.test.tsx tests/components/FeatureShowcase.test.tsx tests/components/ToolDashboardRefactor.test.tsx --pool=threads`. Expect: FAIL.
+- [x] **Step 3:** Delete the listed files. Make `AppShell` render the tools directly. Remove page-budget truncation, but **keep** per-tool `maxPages` options. Remove premium analytics events and identity/plan properties.
+- [x] **Step 4:** Run `npm uninstall @clerk/react @supabase/supabase-js`, then regenerate **both** lockfiles (root and any nested one). Remove the Clerk entry from Vite `optimizeDeps`. Run `grep -n "posthog\|tesseract\|pdf-lib\|pdfjs" package.json` and confirm all four remain.
+- [x] **Step 5:** Run the Step 2 tests plus `tests/toolRegistry.test.ts`, then `npx tsc --noEmit`. Expect: PASS.
+- [x] **Step 6: Mutation.** Add `import { ClerkProvider } from '@clerk/react'` to `index.tsx` → FAIL → undo → PASS.
+- [x] **Step 7:** Commit `refactor(app): make every local tool anonymous and unlimited`.
 
 ---
 

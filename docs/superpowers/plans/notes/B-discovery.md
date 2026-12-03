@@ -261,3 +261,18 @@ so `CORE` is `["", "tools", "financial"]` — 39 URLs — and the three sitemap 
 `support.html` and `legal.html` were absent from the sitemap before this plan and stay absent; whether to
 advertise them is an SEO call that belongs to Plan C.
 
+
+## B4: two strings that still promised a metered allowance
+
+Measured while running the suite, not assumed. Removing the quota code left two pieces of app copy
+asserting behaviour that no longer exists, and both are false claims under the golden rule, so B4 fixed
+them in the same commit:
+
+1. `src/components/views/ToolLandingView.tsx` FAQ — "1 free guest task with zero sign-up, and 3 free
+   tasks per day when signed in." There is no sign-in and no daily counter now.
+2. `src/components/home/PopularToolsGrid.tsx` heading — "Try your first task free in seconds," which
+   implies the second one costs something.
+
+Plan C owns the rest of the marketing copy. Anything in `site/**` or the landing components that still
+says "guest task", "per day", "trial", or "signed in" is the same class of defect and should be caught
+by C's copy pass, not by another refactor.
