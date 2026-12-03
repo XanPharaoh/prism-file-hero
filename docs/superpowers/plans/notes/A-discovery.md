@@ -135,3 +135,22 @@ AI IDs removed by A7: pdf-to-word, compare, ocr-to-md, grammar-check, pdf-qa, pd
 ## gitignore
 
 `gitignored: no` — `.gitignore` has no `site/assets/generated` entry. A3 Step 1 adds it.
+
+## Adapter findings (Task A2)
+
+`portfolioStatementsToXlsx` cannot use the plan's `holdings.length === 0 && transactions.length === 0`
+refusal test. Measured on the bank fixture `tests/fixtures/statements/July 2026.pdf`:
+`extractInvestmentStatement` returns **5 holdings and 31
+transactions** for a bank statement, because `extractHoldingsFromLines` (services/investmentExtractService.ts:265)
+and `extractTransactionsFromLines` (:317) match ordinary bank amount columns. The condition never fires,
+so a bank statement would export as a "portfolio" workbook.
+
+The adapter instead requires one **corroborated holdings row** before exporting: `marketValue > 0` and
+either a `portfolioPercentage` on the row or `units × unitPrice` within 1% of `marketValue`. Measured on
+the Old Mutual sample the three rows corroborate (rel. error 0.00000–0.00009); on the bank fixture every
+false-positive row fails both clauses (rel. error 0.59–12.6, no `portfolio %`, no policy number, no
+valuation date, generic institution code). `NoHoldingDataError` keeps the plan's exact message; the page
+copy that shows it in Task A4 must sit under the portfolio tool so "holdings" is unambiguous.
+
+`site/tools/financial-entry.ts` is not in `tsconfig.json`'s `include` list, so `npx tsc --noEmit` does not
+type-check it. Task A3's Vite build is the compile gate for this file.

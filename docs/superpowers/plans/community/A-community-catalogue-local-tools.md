@@ -86,7 +86,7 @@
 - `class NoHoldingDataError extends Error`, message exactly `No holdings or transactions were found in this statement.`
 - At the bottom: `if (typeof window !== 'undefined') (window as any).PrismFinancial = { bankStatementToXlsx, portfolioStatementsToXlsx, genericPdfToXlsx };`
 
-- [ ] **Step 1: Write the tests** (stub `fetch` to throw for the whole file):
+- [x] **Step 1: Write the tests** (stub `fetch` to throw for the whole file):
   - `bank validated returns a workbook with a Summary sheet` (fixture `tests/fixtures/statements/July 2026.pdf`; load the blob with ExcelJS; sheet `Summary` exists).
   - `assertBankExportable refuses review in validated mode`: `{ requiresReview: true, reviewReasons: ['Rows do not reconcile'] }` + `'validated'` → throws `ReviewRequiredError` with `reasons` equal to `['Rows do not reconcile']`.
   - `assertBankExportable allows review in draft mode`: same input + `'draft'` → no throw.
@@ -94,11 +94,11 @@
   - `portfolio converts the Old Mutual sample`: build a one-page PDF containing the same sample text as `tests/investmentExtractService.test.ts`; assert the holdings sheet has ≥1 data row.
   - `portfolio refuses a bank statement`: `July 2026.pdf` → `NoHoldingDataError` with the exact message.
   - `generic wrapper matches A1`: A1's fixture gives the same sheet count and the filename `pdf-to-excel.xlsx`.
-- [ ] **Step 2:** Run `npx vitest run tests/financialBrowserAdapters.test.ts --pool=threads`. Expect: FAIL, module missing.
-- [ ] **Step 3: Implement.** Bank: `processDocumentExcel(file, { openingBalance, allowAIFallback: false })` → `assertBankExportable(meta, mode)` → in draft mode set `exportMode: 'draft'` → `getExcelBlob`. Return `review.required = meta.requiresReview` and `reasons = meta.reviewReasons`. Portfolio: `extractInvestmentStatement`; if `holdings.length === 0 && transactions.length === 0`, throw `NoHoldingDataError`; otherwise call `getExcelBlob`. Generic: wrap `genericPdfToExcel`.
-- [ ] **Step 4:** Run again. Expect: PASS.
-- [ ] **Step 5: Mutation.** Make `assertBankExportable` return early in validated mode → refusal test FAILS → undo → PASS → `git diff` clean.
-- [ ] **Step 6:** Commit `feat(tools): add local bank, portfolio and generic Excel adapters`.
+- [x] **Step 2:** Run `npx vitest run tests/financialBrowserAdapters.test.ts --pool=threads`. Expect: FAIL, module missing.
+- [x] **Step 3: Implement.** Bank: `processDocumentExcel(file, { openingBalance, allowAIFallback: false })` → `assertBankExportable(meta, mode)` → in draft mode set `exportMode: 'draft'` → `getExcelBlob`. Return `review.required = meta.requiresReview` and `reasons = meta.reviewReasons`. Portfolio: `extractInvestmentStatement`; if `holdings.length === 0 && transactions.length === 0`, throw `NoHoldingDataError`; otherwise call `getExcelBlob`. Generic: wrap `genericPdfToExcel`.
+- [x] **Step 4:** Run again. Expect: PASS.
+- [x] **Step 5: Mutation.** Make `assertBankExportable` return early in validated mode → refusal test FAILS → undo → PASS → `git diff` clean.
+- [x] **Step 6:** Commit `feat(tools): add local bank, portfolio and generic Excel adapters`.
 
 ---
 
