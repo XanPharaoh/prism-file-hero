@@ -301,3 +301,32 @@ type-check it. Task A3's Vite build is the compile gate for this file.
 - **Error copy no longer points at the retired app.** `tool.js` used to end every failed run with
   "Try the app for this file."; `tests/financialBrowserAdapters.test.ts` now pins that a rendered error
   names no app.
+
+## Carried into Plan B (from Plan A's ledger, before its workspace was deleted)
+
+- `shared/catalog/toolCatalog.ts`: `exec` now reads `browser` on the seven rows that said `web-ai`, but 19
+  further rows still read `['desktop','offline']` while the site runs them in the browser. No test compares
+  `exec` against what `tool.js` actually does, so B can fix the field without a red gate — or leave it, and
+  nothing breaks. (A6 ruling.)
+- `npm run check:quota` compares `toolRegistry` vs `services/usageConfig.ts` vs the SQL allowlist and is
+  still red by design: the metering tables stay wired until Plan B tears them out. It needs the local stack
+  (`supabase start`, `node scripts/local-jwks.mjs` :8799, `npm run tokens:local`, `wrangler dev --env
+  localtest` :8788 — start localtest before the default env, both bind the inspector at 127.0.0.1:9229).
+- `services/executionPolicy.ts` kept one branch, re-pointed at `bank-statement-to-xlsx`, and
+  `tests/executionPolicy.test.ts` now asserts a second anonymous statement run is free rather than
+  demanding sign-in. B's account removal must not silently restore the paywall expectation. (A7 ruling.)
+- Device tokens: `verifyDeviceToken`/`allowDeviceRequest` lost their only caller when `/api/ai` went, because
+  that route was the one place a `pfd_` token was ever verified. `/api/internal/activate`, `/api/internal/rev-
+  oke`, their KV records and `deviceTokens.ts` were left in place and are now inert. B decides whether the
+  internal desktop activation path stays — the owner decision is still open, and
+  `src/components/InternalActivationGate.tsx:45` still says "unlimited runs". (A8 ruling.)
+- The site's auth surface is unchanged by A: the nav chip reads "Sign in" (`site/assets/site.js:36`, fed by
+  `#nav-auth`, which sits outside `<main>`), and `site/account.html`, `site/usage.html`, `site/upgrade.html`
+  still exist. A9's paywall assertion therefore scopes to `<main>`; widening it to the whole document is B's
+  job and will only pass once the nav and those pages are gone.
+- `legal.html` and `usage.html` are excluded from `tests/communityCatalogue.test.ts`'s marketing scan on
+  purpose. Legal wording is the owner's to approve; usage.html is the signed-in dashboard B deletes with the
+  accounts. Both still mention cloud AI processing.
+- `scripts/build-release.mjs` is the only place the release CSP is written — `deploy/_worker.js` and
+  `deploy/_headers` are generated from it, so a host removed only from `deploy/` comes back on the next
+  build.
