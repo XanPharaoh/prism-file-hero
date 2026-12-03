@@ -160,19 +160,19 @@
 
 **Files:** Modify `site/assets/site.js`, `site/tools/generate-features.mjs`, `site/tools/generate-sitemap.mjs`, `shared/catalog/toolCatalog.ts`, `tests/toolCatalogParity.test.ts`. Extend `tests/communityCatalogue.test.ts`. Regenerate `site/features/`.
 
-- [ ] **Step 1: Add tests:**
+- [x] **Step 1: Add tests:**
   - `generator deletes stale pages`: set `PRISM_FEATURE_OUT` to a temp dir containing `stale.html`, run the generator, and assert `stale.html` is gone and 36 `.html` files exist.
   - `generator fails on a missing related slug`: a temp data copy with `related: ['nope']` makes the generator exit non-zero.
   - `site.js has no hard-coded tool list`: the source has no literal `TOOLS = [`, and its groups come from `PRISM.ALL`.
   - `parity`: `TOOL_CATALOG` has one row per public slug (36) and no `web-ai` value.
-- [ ] **Step 2:** Run. Expect: FAIL.
-- [ ] **Step 3:** Generator: read `PRISM_FEATURE_OUT` (default `site/features`). After writing, delete `*.html` files whose basename is not a current slug. Throw if any `related` slug is missing.
-- [ ] **Step 4:** `site.js`: replace the hard-coded `TOOLS` group list and featured cards with data from `PRISM.ALL` grouped by `group`. Keep financial entries in their own block.
-- [ ] **Step 5:** `toolCatalog.ts`: one entry per public slug, remove alias duplicates, mark `app: true` only where an app handler really exists, and remove `web-ai`.
-- [ ] **Step 6:** Regenerate: `npm run build:financial && node site/tools/generate-features.mjs && node site/tools/generate-sitemap.mjs && node site/tools/asset-version.mjs`.
-- [ ] **Step 7:** Run `ls site/features | wc -l`. Expect `36`. Run `ls site/features | grep -E "compare-pdf|grammar|qa-assistant|pdf-summary|vat-ready|per-client|industry"`. Expect: no output.
-- [ ] **Step 8:** Run `npx vitest run tests/communityCatalogue.test.ts tests/toolCatalogParity.test.ts --pool=threads`. Expect: PASS.
-- [ ] **Step 9:** Commit `feat(site): advertise only the 36 locally executable tools`.
+- [x] **Step 2:** Run. Expect: FAIL.
+- [x] **Step 3:** Generator: read `PRISM_FEATURE_OUT` (default `site/features`). After writing, delete `*.html` files whose basename is not a current slug. Throw if any `related` slug is missing.
+- [x] **Step 4:** `site.js`: replace the hard-coded `TOOLS` group list and featured cards with data from `PRISM.ALL` grouped by `group`. Keep financial entries in their own block.
+- [x] **Step 5:** `toolCatalog.ts`: one entry per public slug, remove alias duplicates, mark `app: true` only where an app handler really exists, and remove `web-ai`.
+- [x] **Step 6:** Regenerate: `npm run build:financial && node site/tools/generate-features.mjs && node site/tools/generate-sitemap.mjs && node site/tools/asset-version.mjs`.
+- [x] **Step 7:** Run `ls site/features | wc -l`. Expect `36`. Run `ls site/features | grep -E "compare-pdf|grammar|qa-assistant|pdf-summary|vat-ready|per-client|industry"`. Expect: no output.
+- [x] **Step 8:** Run `npx vitest run tests/communityCatalogue.test.ts tests/toolCatalogParity.test.ts --pool=threads`. Expect: PASS.
+- [x] **Step 9:** Commit `feat(site): advertise only the 36 locally executable tools`.
 
 ---
 

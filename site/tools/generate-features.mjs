@@ -1,16 +1,30 @@
 // Generates site/features/<slug>.html for every tool + financial feature.
 // Reads the shared data module, writes static pages that reuse the runtime shell.
+// PRISM_FEATURE_OUT redirects the pages (used to preview a prune) and PRISM_FEATURE_DATA the module.
 import { createRequire } from "module";
-import { writeFileSync, mkdirSync, readFileSync } from "fs";
+import { writeFileSync, mkdirSync, readFileSync, readdirSync, rmSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { createHash } from "crypto";
 
 const require = createRequire(import.meta.url);
-require("../assets/features.data.js");
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DATA = process.env.PRISM_FEATURE_DATA || join(HERE, "..", "assets", "features.data.js");
+require(DATA);
 const PRISM = globalThis.PRISM;
-const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "features");
+const OUT = process.env.PRISM_FEATURE_OUT || join(HERE, "..", "features");
 mkdirSync(OUT, { recursive: true });
+
+// A related link that points at a slug with no page would be a 404 in the middle of a feature page,
+// so the catalogue is validated before anything is written rather than skipped quietly.
+{
+  const slugs = new Set(PRISM.ALL.map(function (f) { return f.slug; }));
+  const dangling = [];
+  PRISM.ALL.forEach(function (f) {
+    (f.related || []).forEach(function (s) { if (!slugs.has(s)) dangling.push(f.slug + " -> " + s); });
+  });
+  if (dangling.length) throw new Error("related slug missing from the catalogue: " + dangling.join(", "));
+}
 
 // Canonical absolute origin for SEO (Batch 10). Overridable via env for staging previews.
 const SITE_URL = (process.env.PRF_SITE_URL || "https://prismfilehero.com").replace(/\/+$/, "");
@@ -37,8 +51,7 @@ const FAMILY_BLURB = {
   Financial: "The statement-to-ledger engine",
 };
 const RUN_LABEL = {
-  browser: "Browser", desktop: "Desktop", android: "Android",
-  offline: "Offline", "web-ai": "Web (AI)",
+  browser: "Browser", desktop: "Desktop", android: "Android", offline: "Offline",
 };
 
 function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
@@ -169,8 +182,18 @@ function page(f) {
 }
 
 let n = 0;
+const keep = new Set();
 PRISM.ALL.forEach(function (f) {
   writeFileSync(join(OUT, f.slug + ".html"), page(f), "utf-8");
+  keep.add(f.slug + ".html");
   n++;
 });
-console.log("wrote", n, "feature pages to", OUT);
+// A page left behind from an older catalogue keeps being indexed and linked by the sitemap's rivals,
+// so anything in the output folder that is not a current slug is removed.
+let dropped = 0;
+readdirSync(OUT).forEach(function (name) {
+  if (!name.endsWith(".html") || keep.has(name)) return;
+  rmSync(join(OUT, name));
+  dropped++;
+});
+console.log("wrote", n, "feature pages to", OUT, "- removed", dropped, "stale");

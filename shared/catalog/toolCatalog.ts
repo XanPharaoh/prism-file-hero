@@ -10,12 +10,12 @@
  *   - every advertised slug appears here (nothing advertised is silently dropped),
  *   - `siteSlug` (when declared) exists as a real runner in tool.js,
  *   - `appId` (when declared) exists as a real handler in toolRegistry,
- *   - any tool that claims browser/web-ai execution HAS a site runner.
+ *   - any tool that claims browser execution HAS a site runner.
  * An entry whose `appId` is null is an EXPLICIT "no app handler yet" — a declared gap,
  * never a dangling reference to a handler that does not exist.
  */
 
-export type Exec = 'browser' | 'desktop' | 'offline' | 'web-ai' | 'android';
+export type Exec = 'browser' | 'desktop' | 'offline' | 'android';
 
 export interface CatalogTool {
   id: string;          // canonical id
@@ -58,10 +58,10 @@ export const TOOL_CATALOG: CatalogTool[] = [
   { id: 'remove-blank-pages', siteSlug: 'remove-blank-pages', runner: 'remove-blank-pages', appId: 'remove-blank-pages', family: 'Organize', exec: ['desktop', 'offline'] },
 
   // Convert
-  { id: 'pdf-to-excel', siteSlug: 'pdf-to-excel', runner: 'pdf-to-excel', appId: 'pdf-to-excel', family: 'Convert', exec: ['desktop', 'web-ai'] },
-  { id: 'pdf-to-word', siteSlug: 'pdf-to-word', runner: 'pdf-to-word', appId: 'pdf-to-word', family: 'Convert', exec: ['desktop', 'web-ai'] },
+  { id: 'pdf-to-excel', siteSlug: 'pdf-to-excel', runner: 'pdf-to-excel', appId: 'pdf-to-excel', family: 'Convert', exec: ['browser', 'desktop'] },
+  { id: 'pdf-to-word', siteSlug: 'pdf-to-word', runner: 'pdf-to-word', appId: 'pdf-to-word', family: 'Convert', exec: ['browser', 'desktop'] },
   { id: 'pdf-to-text', siteSlug: 'pdf-to-plain-text', runner: 'pdf-to-plain-text', appId: 'pdf-to-text', family: 'Convert', exec: ['browser', 'desktop', 'offline'] },
-  { id: 'pdf-to-md', siteSlug: 'pdf-to-markdown', runner: 'pdf-to-markdown', appId: 'ocr-to-md', family: 'Convert', exec: ['web-ai', 'desktop'] },
+  { id: 'pdf-to-md', siteSlug: 'pdf-to-markdown', runner: 'pdf-to-markdown', appId: 'ocr-to-md', family: 'Convert', exec: ['browser', 'desktop'] },
   { id: 'pdf-to-jpg', siteSlug: 'pdf-to-jpg', runner: 'pdf-to-jpg', appId: 'pdf-to-jpg', family: 'Convert', exec: ['browser', 'desktop', 'offline'] },
   { id: 'jpg-to-pdf', siteSlug: 'jpg-to-pdf', runner: 'jpg-to-pdf', appId: 'jpg-to-pdf', family: 'Convert', exec: ['browser', 'desktop', 'android', 'offline'] },
   { id: 'extract-images', siteSlug: 'extract-images', runner: 'extract-images', appId: 'extract-images', family: 'Convert', exec: ['desktop', 'offline'] },
@@ -77,20 +77,19 @@ export const TOOL_CATALOG: CatalogTool[] = [
   // Security
   { id: 'protect', siteSlug: 'protect-pdf', runner: 'protect-pdf', appId: 'protect', family: 'Security', exec: ['desktop', 'offline'] },
   { id: 'unlock', siteSlug: 'unlock-pdf', runner: 'unlock-pdf', appId: 'unlock-pdf', family: 'Security', exec: ['desktop', 'offline'] },
-  { id: 'redact', siteSlug: 'redact-pdf', runner: 'redact-pdf', appId: 'redact', family: 'Security', exec: ['desktop', 'web-ai'] },
+  { id: 'redact', siteSlug: 'redact-pdf', runner: 'redact-pdf', appId: 'redact', family: 'Security', exec: ['browser', 'desktop'] },
   { id: 'watermark', siteSlug: 'watermark', runner: 'watermark', appId: 'watermark', family: 'Security', exec: ['desktop', 'offline'] },
   { id: 'metadata-edit', siteSlug: 'edit-metadata', runner: 'edit-metadata', appId: 'metadata-edit', family: 'Security', exec: ['browser', 'desktop', 'offline'] },
   { id: 'sanitize', siteSlug: 'sanitize-pdf', runner: 'sanitize-pdf', appId: 'sanitize', family: 'Security', exec: ['desktop', 'offline'] },
 
   // OCR / AI Labs
-  { id: 'ocr-searchable', siteSlug: 'ocr-to-searchable-pdf', runner: 'ocr-to-searchable-pdf', appId: null, family: 'OCR', exec: ['desktop', 'web-ai', 'offline'] },
-  { id: 'ocr-to-md', siteSlug: 'ocr-to-markdown', runner: 'ocr-to-markdown', appId: 'ocr-to-md', family: 'OCR', exec: ['web-ai', 'desktop'] },
+  { id: 'ocr-searchable', siteSlug: 'ocr-to-searchable-pdf', runner: 'ocr-to-searchable-pdf', appId: null, family: 'OCR', exec: ['browser', 'desktop', 'offline'] },
+  { id: 'ocr-to-md', siteSlug: 'ocr-to-markdown', runner: 'ocr-to-markdown', appId: 'ocr-to-md', family: 'OCR', exec: ['browser', 'desktop'] },
 
-  // Finance — availability recorded HONESTLY. `siteExecutable:false` + no runner/adapter means
-  // the SITE cannot run them today (they open the desktop app). `impl` is where the capability
-  // actually lives; a null impl means it is NOT implemented anywhere (an advertised-but-missing
-  // capability the UI must not present as working).
-  { id: 'ledger-guard', siteSlug: 'ledger-guard', runner: 'ledger-guard', appId: null, family: 'Finance', exec: ['desktop', 'web-ai'], impl: 'services/ledgerGuard + reconciliationService', siteExecutable: true },
+  // Finance — `impl` is where the capability lives and `runner` is the local browser
+  // implementation shipped in Tasks A3/A4. `appId` is null where the app has no route of its
+  // own; the site runs these from the financial bundle either way.
+  { id: 'ledger-guard', siteSlug: 'ledger-guard', runner: 'ledger-guard', appId: null, family: 'Finance', exec: ['browser', 'desktop'], impl: 'services/ledgerGuard + reconciliationService', siteExecutable: true },
   { id: 'bank-statement-to-xlsx', siteSlug: 'bank-statement-to-xlsx', runner: 'bank-statement-to-xlsx', appId: 'pdf-to-excel', family: 'Finance', exec: ['browser', 'desktop'], impl: 'services/documentService', siteExecutable: true },
   // NOT implemented anywhere — the site/app must present this as unavailable, not as a feature.
   { id: 'portfolio-statements', siteSlug: 'portfolio-statements', runner: 'portfolio-statements', appId: 'portfolio-statements', family: 'Finance', exec: ['browser', 'desktop'], impl: 'services/investmentExtractService', siteExecutable: true },

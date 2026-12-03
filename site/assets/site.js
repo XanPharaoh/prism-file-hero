@@ -5,70 +5,22 @@
 
   // Prefix for pages served from a subfolder (feature pages set data-base="../").
   var BASE = (typeof document !== "undefined" && document.body.getAttribute("data-base")) || "";
-  var FEATURE = {}; // name -> slug, filled from window.PRISM at boot
 
   /* ---------------- data ---------------- */
-  var TOOLS = [
-    // Organize (11)
-    { n: "Merge PDF", d: "Combine multiple PDFs into one document.", c: "Organize" },
-    { n: "Split PDF", d: "Extract pages into separate files, zipped.", c: "Organize" },
-    { n: "Rotate PDF", d: "Fix orientation: 90°, 180° or 270°.", c: "Organize" },
-    { n: "Auto-Rotate Pages", d: "Standardise mixed landscape and portrait.", c: "Organize" },
-    { n: "Delete Pages", d: "Remove unwanted pages or ranges.", c: "Organize" },
-    { n: "Extract Pages", d: "Pull specific pages into a new PDF.", c: "Organize" },
-    { n: "Reorder Pages", d: "Rearrange the page sequence.", c: "Organize" },
-    { n: "Add Page Numbers", d: "Dynamic numbering with format and position.", c: "Organize" },
-    { n: "Header & Footer", d: "Stamp counts, dates and titles on every page.", c: "Organize" },
-    { n: "Multi-Page Layout (N-Up)", d: "Fit 2, 4 or 9 pages onto one sheet.", c: "Organize" },
-    { n: "Add Stamp Badge", d: "Rubber APPROVED, CONFIDENTIAL, RECEIVED.", c: "Organize" },
-    // Convert (7)
-    { n: "Bank Statement Extraction", d: "Reconciled statement extraction to XLSX and CSV.", c: "Convert" },
-    { n: "PDF to Markdown", d: "AI reconstruction with formatting kept.", c: "Convert" },
-    { n: "PDF to Word (DOCX)", d: "Editable Microsoft Word output.", c: "Convert" },
-    { n: "PDF to Plain Text", d: "Pure readable text, instantly.", c: "Convert" },
-    { n: "PDF to JPG", d: "One high-quality image per page.", c: "Convert" },
-    { n: "JPG to PDF", d: "Combine images into a single document.", c: "Convert" },
-    { n: "Extract Images", d: "Pull every embedded graphic into a ZIP.", c: "Convert" },
-    // Optimize (6)
-    { n: "Compress PDF", d: "Shrink embedded images, keep page size.", c: "Optimize" },
-    { n: "Repair PDF", d: "Recover corrupted, unreadable streams.", c: "Optimize" },
-    { n: "Crop & Resize", d: "Trim margins or fit A4, Letter, Legal.", c: "Optimize" },
-    { n: "Remove Blank Pages", d: "Detect and drop empty pages.", c: "Optimize" },
-    { n: "Scanner / Paper Look", d: "Grain, toner contrast, deskew.", c: "Optimize" },
-    { n: "Invert Colors", d: "Dark-mode reading, less eye strain.", c: "Optimize" },
-    // Security (7)
-    { n: "Protect PDF", d: "Encrypt the file with a password.", c: "Security" },
-    { n: "Unlock PDF", d: "Remove password and editing locks.", c: "Security" },
-    { n: "Redact PDF", d: "Detect and permanently remove PII.", c: "Security" },
-    { n: "Watermark", d: "Tile or stamp text and image marks.", c: "Security" },
-    { n: "Edit Metadata", d: "Rewrite or strip author, title, producer.", c: "Security" },
-    { n: "Flatten PDF", d: "Lock form fields into static pages.", c: "Security" },
-    { n: "Sanitize PDF", d: "Strip JavaScript, triggers, attachments.", c: "Security" },
-    // AI Labs (6)
-    { n: "OCR to Searchable PDF", d: "Turn scans into searchable pages.", c: "AI Labs" },
-    { n: "OCR to Markdown", d: "Structured text from scanned documents.", c: "AI Labs" },
-    { n: "Compare PDF", d: "Version diff between two documents.", c: "AI Labs" },
-    { n: "Grammar & Spell Check", d: "AI grammar, spelling and style pass.", c: "AI Labs" },
-    { n: "PDF Q&A Assistant", d: "Source-grounded answers about a file.", c: "AI Labs" },
-    { n: "PDF Summary", d: "Executive summaries and action items.", c: "AI Labs" }
-  ];
+  // The catalogue lives in features.data.js and nowhere else. This page cannot advertise a tool the
+  // data does not list, because there is no second list to drift out of sync with it.
+  var ALL = (typeof window !== "undefined" && window.PRISM && window.PRISM.ALL) || [];
+  var GROUP_LABEL = { organize: "Organize", convert: "Convert", optimize: "Optimize", security: "Security", ocr: "OCR", financial: "Financial" };
+  function labelOf(group) { return GROUP_LABEL[group] || group; }
+  // The financial engine is presented in its own band, so the grid below carries the document tools.
+  var TOOLS = ALL.filter(function (f) { return f.group !== "financial"; }).map(function (f) {
+    return { n: f.name, d: f.tag, c: labelOf(f.group), s: f.slug };
+  });
+  var FINANCIAL = ALL.filter(function (f) { return f.group === "financial"; }).map(function (f) {
+    return { n: f.name, d: f.tag, c: "Financial", s: f.slug };
+  });
 
-  var FINANCIAL = [
-    { n: "Bank Statement to XLSX", d: "Fourteen profiles, one canonical schema." },
-    { n: "VAT-Ready Workbooks", d: "Nine-column SARS categories, EN & Afrikaans." },
-    { n: "Ledger Guard", d: "Five deterministic checks before export." },
-    { n: "Per-Client Rules Engine", d: "Passive learning with hard isolation." },
-    { n: "Industry Templates", d: "Bootstrap rules from real client books." },
-    { n: "Portfolio Statements", d: "Unit trusts and holdings reconciled." }
-  ];
-
-  var TICKER = [
-    "Merge", "Split", "Compress", "Repair", "Redact PII", "OCR", "Watermark",
-    "Bank Statement Extraction", "PDF to Word", "Flatten", "Sanitize", "Compare versions",
-    "Ask your PDF", "Summarise", "Auto-rotate", "N-up layout", "Unlock", "Encrypt",
-    "Bank statements", "VAT workbooks", "Reconcile balances", "Portfolio units",
-    "Scan on your phone", "Offline desktop"
-  ];
+  var TICKER = TOOLS.map(function (t) { return t.n; });
 
   /* ---------------- helpers ---------------- */
   function el(html) {
@@ -220,23 +172,19 @@
   }
 
   /* ---------------- tool grid: five category chapters, gapless 6-col rows ---------------- */
-  var FEATURED = { Organize: "Merge PDF", Convert: "Bank Statement Extraction", Optimize: "Compress PDF", Security: "Redact PDF", "AI Labs": "PDF Q&A Assistant" };
-
+  // The first tool of a group leads its chapter, so the layout follows the order the catalogue is
+  // written in instead of a name kept in a second place.
   function mountTools() {
     var root = document.getElementById("tool-groups");
     if (!root) return;
     var cats = [];
     TOOLS.forEach(function (t) { if (cats.indexOf(t.c) < 0) cats.push(t.c); });
 
-    function slugOf(name) {
-      if (FEATURE[name]) return FEATURE[name];
-      return name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    }
-    function toolHref(name) {
-      return BASE + "features/" + slugOf(name) + ".html";
+    function toolHref(t) {
+      return BASE + "features/" + t.s + ".html";
     }
     function card(t, featured) {
-      var href = toolHref(t.n);
+      var href = toolHref(t);
       if (featured) {
         return '<a href="' + href + '" class="tool-card group relative overflow-hidden rounded-2xl border border-line bg-surface p-7 col-span-full lg:col-span-3 block" data-cat="' + t.c + '">' +
             '<span class="absolute -right-3 -bottom-12 font-display font-extrabold leading-none pointer-events-none select-none" style="font-size:9rem;color:var(--ink);opacity:.07;" aria-hidden="true">' + t.c.charAt(0) + "</span>" +
@@ -250,7 +198,7 @@
     }
 
     function group(cat, items, chrome) {
-      var feat = items.find(function (t) { return t.n === FEATURED[cat]; });
+      var feat = items[0];
       var rest = items.filter(function (t) { return t !== feat; });
       var cells = [];
       if (chrome) {
@@ -284,6 +232,16 @@
     }
 
     root.innerHTML = cats.map(function (c) { return group(c, TOOLS.filter(function (t) { return t.c === c; }), true); }).join("");
+
+    // The filter row is the list of groups the catalogue actually has, so the page cannot offer a
+    // chapter whose tools are gone.
+    var firstBtn = document.querySelector(".filter-btn");
+    if (firstBtn && firstBtn.parentNode) {
+      firstBtn.parentNode.innerHTML = ["all"].concat(cats).map(function (c) {
+        return '<button class="filter-btn rounded-full border border-line px-4 py-2 text-xs font-semibold" data-filter="' + c +
+            '" aria-pressed="' + (c === "all" ? "true" : "false") + '">' + (c === "all" ? "All" : c) + "</button>";
+      }).join("");
+    }
 
     var buttons = Array.prototype.slice.call(document.querySelectorAll(".filter-btn"));
     function apply(cat) {
@@ -1252,7 +1210,6 @@
 
   /* ---------------- boot ---------------- */
   function boot() {
-    if (window.PRISM) window.PRISM.ALL.forEach(function (f) { FEATURE[f.name] = f.slug; });
     mountNav(); mountFooter(); mountTicker(); mountTools(); mountFinBand(); mountBilling(); mountDemo(); mountAuth(); mountCheckoutReturn(); mountUsagePage(); mountReceiptsPage(); motion();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

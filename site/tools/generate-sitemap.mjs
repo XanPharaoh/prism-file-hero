@@ -11,17 +11,16 @@ require("../assets/features.data.js");
 const PRISM = globalThis.PRISM;
 const SITE = (process.env.PRF_SITE_URL || "https://prismfilehero.com").replace(/\/+$/, "");
 const here = dirname(fileURLToPath(import.meta.url));
+const SITE_DIR = process.env.PRISM_SITE_OUT || join(here, "..");
 const today = new Date().toISOString().slice(0, 10);
 
-const CORE = ["", "tools", "financial", "pricing", "account", "legal", "support"];
+const CORE = ["", "tools", "financial", "pricing"];
 const featureSlugs = (PRISM.ALL || []).map(f => f.slug).filter(Boolean);
 
 const urls = [];
 for (const p of CORE) {
-  urls.push(`${SITE}/${p === "" ? "" : p + (p.endsWith(".html") ? "" : p === "account" ? ".html" : ".html")}`);
+  urls.push(`${SITE}/${p === "" ? "" : p + (p.endsWith(".html") ? "" : ".html")}`);
 }
-// landing + tools hub are index.html / tools.html etc.
-urls.push(`${SITE}/index.html`);
 for (const s of featureSlugs) urls.push(`${SITE}/features/${s}.html`);
 
 // de-dup, keep order, drop obvious dupes
@@ -35,9 +34,9 @@ ${uniq.map(u => `  <url><loc>${u}</loc><lastmod>${today}</lastmod></url>`).join(
 </urlset>
 `;
 
-writeFileSync(join(here, "..", "sitemap.xml"), xml, "utf-8");
+writeFileSync(join(SITE_DIR, "sitemap.xml"), xml, "utf-8");
 writeFileSync(
-  join(here, "..", "robots.txt"),
+  join(SITE_DIR, "robots.txt"),
   `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`,
   "utf-8"
 );

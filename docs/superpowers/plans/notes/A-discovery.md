@@ -241,3 +241,38 @@ type-check it. Task A3's Vite build is the compile gate for this file.
 - `site/assets/tool.js` still defines 4 runner keys for slugs nothing advertises any more (the `web-ai`
   adapters and their fallbacks). Dead but harmless; A7/A8 delete them with the AI chain, and the A5 test
   asserts only that every advertised slug has a key — not the converse.
+
+## Single-source facts (Task A6)
+
+- `site/assets/site.js` no longer contains a tool list. `ALL = window.PRISM.ALL` is read once at boot, and
+  `TOOLS` / `FINANCIAL` are `ALL.filter(f => f.group !== "financial")` / `=== "financial"` mapped into the
+  shape the existing renderer already used (`n`/`d`/`c`, plus `s` for the slug). The financial split is by
+  `group`, not by name.
+- The grid link target comes from the slug now (`features/<slug>.html`), so the name-slug guess
+  (`slugOf`) and the `FEATURE` name map are gone. A renamed tool changes the page, never the URL someone
+  bookmarked from a different spelling.
+- The featured card per group is `items[0]`: the first entry of a group in `features.data.js` leads the
+  chapter. The old `FEATURED` map named tools that are no longer advertised.
+- `.filter-btn` is rebuilt from the group list, so `tools.html` cannot offer a chapter whose tools are
+  gone; the static AI Labs button was deleted from the HTML as well, for readers without JavaScript.
+- Generator env: `PRISM_FEATURE_OUT` (default `site/features`) and `PRISM_FEATURE_DATA` (default
+  `site/assets/features.data.js`) on `generate-features.mjs`, `PRISM_SITE_OUT` (default `site/`) on
+  `generate-sitemap.mjs`. These exist so a test can prove the pruning and the deletion behaviour without
+  touching the real pages; the defaults are unchanged, so the build and `release:build` behave as before.
+- The generator now throws on a dangling `related` slug instead of rendering nothing for it
+  (`relatedLinks` used to `return ""`), and deletes `*.html` in the output dir whose basename is not a
+  current slug. On the real run it removed exactly the 7 retired pages.
+- `generate-sitemap.mjs` CORE is `["", "tools", "financial", "pricing"]`; `account.html` (private),
+  `legal.html`, `support.html` and the duplicate `index.html` entry were dropped, which is what makes the
+  sitemap 36 + 4 = 40 URLs. `tests/seoMetadata.test.ts` only requires root/tools/pricing, so it still
+  passes. When Plan B retires `pricing.html` the count becomes 39 and that test has to move with it.
+- `shared/catalog/toolCatalog.ts`: `web-ai` is deleted from the `Exec` union and from all seven rows that
+  carried it (pdf-to-excel, pdf-to-word, pdf-to-md, redact, ocr-searchable, ocr-to-md, ledger-guard);
+  those rows claim `browser` instead, which is what A5 proved with the runner keys and what A9 re-proves
+  with a network-blocked browser. `site/tools/generate-features.mjs` lost the matching `Web (AI)` label.
+  The rows still under-report `browser` where the old data said `['desktop','offline']` — 36 slugs have
+  browser runners, but no test compares `exec` against `runs`, so A6 left those alone rather than bulk
+  editing claims A7 may change anyway.
+- `site/index.html`, `site/404.html` and `site/tools.html` said 37 tools; they now say 36, and the
+  tools-page meta description no longer advertises AI-assisted work. `site/pricing.html` still lists a
+  "Full AI Labs suite" — that page belongs to Plan B.
