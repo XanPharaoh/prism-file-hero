@@ -83,8 +83,17 @@ describe('the paid pages are gone from the shipped site', () => {
       /(pricing|upgrade|account|usage|receipts|checkout|billing)\.html|\/api\/(billing|usage|execute)/;
     const hits: string[] = [];
     for (const file of shipped()) {
-      for (const m of readFileSync(file, 'utf8').matchAll(/(?:href|action)\s*=\s*["']([^"']+)["']/g)) {
-        if (paidTarget.test(m[1])) hits.push(`${rel(file)}: ${m[1]}`);
+      const text = readFileSync(file, 'utf8');
+      if (file.endsWith('.html')) {
+        for (const m of text.matchAll(/(?:href|action)\s*=\s*["']([^"']+)["']/g)) {
+          if (paidTarget.test(m[1])) hits.push(`${rel(file)}: ${m[1]}`);
+        }
+        continue;
+      }
+      // A script has no `href` attribute to read: `site.js` writes '<a href="' + BASE + 'pricing.html"',
+      // which the pattern above cannot see. Its URLs are assembled at runtime, so the literal is the lead.
+      for (const m of text.matchAll(new RegExp(paidTarget.source, 'g'))) {
+        hits.push(`${rel(file)}: ${m[0]}`);
       }
     }
     expect(hits).toEqual([]);
@@ -104,6 +113,131 @@ describe('the paid pages are gone from the shipped site', () => {
     const home = readFileSync(join(SITE, 'index.html'), 'utf8');
     expect(/id="tools"/.test(home), 'id="tools"').toBe(true);
     expect(/id="free"/.test(home), 'id="free"').toBe(true);
+  });
+});
+
+describe('the shipped scripts hold no auth surface', () => {
+  const siteSrc = readFileSync(join(SITE, 'assets', 'site.js'), 'utf8');
+  const toolSrc = readFileSync(join(SITE, 'assets', 'tool.js'), 'utf8');
+
+  /** Boot the real `site.js` in a page and read the nav and footer a visitor is actually handed. */
+  function chrome() {
+    const dom = new JSDOM('<body data-page="home"><div id="nav-root"></div><div id="footer-root"></div></body>', {
+      url: 'https://prismfilehero.com/',
+      runScripts: 'outside-only',
+    });
+    const w = dom.window as any;
+    w.matchMedia = () => ({ matches: false }) as any;
+    Object.defineProperty(w.document, 'readyState', { value: 'complete', configurable: true });
+    w.PRISM = { ALL: [], TOOLS: [], FINANCIAL: [] };
+    w.eval(siteSrc);
+    const links = Array.from(w.document.querySelectorAll('#nav-root a, #footer-root a')) as HTMLAnchorElement[];
+    const nav = links
+      .filter((a) => a.closest('#nav-root'))
+      .map((a) => (a.textContent || '').trim());
+    const out = {
+      navLabels: nav,
+      hrefs: links.map((a) => a.getAttribute('href') || ''),
+      text: links.map((a) => a.textContent || '').join(' | '),
+    };
+    w.close();
+    return out;
+  }
+
+  it('offers Tools, Financial and Support, and no way to sign in', () => {
+    const c = chrome();
+    for (const want of ['Tools', 'Financial Engine', 'Support']) {
+      expect(c.navLabels, `no nav link labelled "${want}"`).toContain(want);
+    }
+    for (const banned of ['Sign in', 'Account', 'Pricing']) {
+      expect(c.text, `nav or footer still says "${banned}"`).not.toContain(banned);
+    }
+    expect(c.hrefs.filter((h) => /(pricing|upgrade|account|usage|receipts)\.html/.test(h))).toEqual([]);
+  });
+
+  it('tool.js has no auth branches to take', () => {
+    expect(['401', '402', 'Clerk', 'getToken', 'Authorization'].filter((w) => toolSrc.includes(w))).toEqual([]);
+  });
+
+  it('ships no stylesheet rule waiting on a signed-in page', () => {
+    // The deleted pages are the only thing these class families ever styled: an account dashboard
+    // (`.acct-*`), the sign-in form (`.auth-*`), the Clerk mount (`.clerk-*`), the PayPal return toast
+    // (`.pay-return*`) and the upgrade page (`.up-*`, `#up-auth`). A rule left behind would be dead code
+    // now, and dead billing CSS is how a removed feature comes back looking supported.
+    const css = readFileSync(join(SITE, 'assets', 'site.css'), 'utf8');
+    const selectors = ['.acct-', '.auth-', '.clerk', 'clerk-', '.pay-return', '.up-', '#up-auth', '.bill-switch', '.nav-auth'];
+    const hits = selectors.filter((s) => css.includes(s));
+    expect(hits, `paid selectors still in site.css: ${hits.join(', ')}`).toEqual([]);
+  });
+
+  it('an anonymous run sends no auth header and reaches no paid route', async () => {
+    const ledger = [
+      'Date,Description,Debit,Credit,Balance',
+      '2026-01-05,Opening balance,0,0,100.00',
+      '2026-01-06,Coffee,25.00,0,75.00',
+      '2026-01-31,Closing balance,0,0,75.00',
+    ].join('\n');
+    const dom = new JSDOM(
+      '<!doctype html><html><body data-base=""><div id="tool-mount" data-tool="ledger-guard" data-name="Ledger Guard"></div></body></html>',
+      { url: 'https://prismfilehero.com/features/ledger-guard.html', runScripts: 'outside-only' },
+    );
+    const w = dom.window as any;
+    const seen: { url: string; auth: boolean }[] = [];
+    w.fetch = (input: any, init: any = {}) => {
+      seen.push({
+        url: String(typeof input === 'string' ? input : input.url),
+        auth: new w.Headers(init.headers || {}).has('authorization'),
+      });
+      return Promise.reject(new Error('no network in this test'));
+    };
+    w.URL.createObjectURL = () => 'blob:stub';
+    w.URL.revokeObjectURL = () => {};
+    for (let i = 0; i < 200 && w.document.readyState !== 'complete'; i++) {
+      await new Promise((r) => w.setTimeout(r, 5));
+    }
+    w.eval(toolSrc);
+    const host = w.document.getElementById('tool-mount') as HTMLElement;
+    const input = host.querySelector('input[type=file]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', {
+      value: [new w.File([ledger], 'ledger.csv', { type: 'text/csv' })],
+      configurable: true,
+    });
+    input.dispatchEvent(new w.Event('change'));
+    const opening = host.querySelector('#opt-opening') as HTMLInputElement | null;
+    if (opening) opening.value = '100.00';
+    const run = host.querySelector('.tool-run') as HTMLButtonElement;
+    expect(run, 'Ledger Guard mounted no browser runner').toBeTruthy();
+    run.click();
+    for (let i = 0; i < 400 && (host.querySelector('.tool-run') as HTMLButtonElement)?.disabled; i++) {
+      await new Promise((r) => w.setTimeout(r, 5));
+    }
+    // The run has to have happened, or the two assertions below are free.
+    expect(host.querySelector('.tool-result-n'), 'the run produced no output').toBeTruthy();
+    expect(seen.filter((s) => s.auth).map((s) => s.url)).toEqual([]);
+    expect(seen.filter((s) => /\/api\/(execute|usage|billing)/.test(s.url)).map((s) => s.url)).toEqual([]);
+    w.close();
+  }, 60000);
+
+  it('generates feature pages that ask for nothing but a file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'prism-free-features-'));
+    try {
+      const res = spawnSync(process.execPath, [resolve(SITE, 'tools/generate-features.mjs')], {
+        encoding: 'utf8',
+        env: { ...process.env, PRISM_FEATURE_OUT: dir },
+      });
+      expect(res.status, res.stderr.slice(0, 400)).toBe(0);
+      const paid = /sign in|upgrade|pricing|premium|subscription|your plan/i;
+      const hits = readdirSync(dir)
+        .filter((f) => f.endsWith('.html'))
+        .flatMap((f) => {
+          const html = readFileSync(join(dir, f), 'utf8');
+          const body = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
+          return [...new Set(body.match(new RegExp(paid.source, 'gi')) || [])].map((m) => `${f}: ${m}`);
+        });
+      expect(hits).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

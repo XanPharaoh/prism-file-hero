@@ -163,20 +163,17 @@
       runs: ["browser"], demo: null, related: ["bank-statement-to-xlsx", "ledger-guard"] }
   ];
 
-  // The React workspace app at /app was retired on 2026-11-30: production is this site alone, so
-  // there is no per-tool app route to hand off to. Anything that used to point there points at
-  // the account page or the tool's own page.
-
-  // Auth wiring: the app uses Clerk (production instance clerk.prismfilehero.com).
-  // This is a PUBLIC client key (safe to ship). account.html mounts real Clerk
-  // sign-in with it, and the account page reads the caller's own billing records
-  // from the Cloudflare Worker with the token it mints.
+  // The React workspace app at /app was retired on 2026-11-30: production is this site alone, so there
+  // is no per-tool app route to hand off to, and every tool runs in the visitor's own tab.
+  //
+  // No shipped page calls the Worker any more: the account, usage, receipts and checkout code that read
+  // this value was stripped in Plan B. It stays because `scripts/build-release.mjs` re-points exactly this
+  // line for the staging artifact, and that binding path is Task B5's to rewrite; deleting it here would
+  // break `npm run release:build:staging` one task before the gate that owns it.
   var WORKER = "https://prism-worker.prismfilehero.workers.dev";
-  var AUTH = { clerkPublishableKey: "pk_live_Y2xlcmsucHJpc21maWxlaGVyby5jb20k" };
 
   g.PRISM = {
     WORKER: WORKER,
-    AUTH: AUTH,
     TOOLS: TOOLS,
     FINANCIAL: FINANCIAL,
     ALL: TOOLS.concat(FINANCIAL),

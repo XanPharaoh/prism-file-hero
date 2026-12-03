@@ -82,21 +82,21 @@
 
 **Files:** Modify `site/assets/site.js`, `site/assets/tool.js`, `site/assets/site.css`, `site/assets/features.data.js`, `site/index.html`, `site/tools.html`, `site/financial.html`, `site/legal.html`, `site/support.html`, `site/404.html`, `site/tools/generate-features.mjs`. Update or delete the tests from `## Tests to review`.
 
-- [ ] **Step 1: Add tests** to `communityFreeSite.test.ts`:
+- [x] **Step 1: Add tests** to `communityFreeSite.test.ts`:
   - `nav/footer links`: nav contains Tools, Financial, and Support links; no Sign in/Account/Pricing.
   - `tool.js has no auth branches`: the source has no `401`, `402`, `Clerk`, `getToken`, or `Authorization`.
   - `anonymous run sends no auth header` (jsdom): spy on `fetch`, run a local tool, and assert no call has an `Authorization` header and no URL matches `/api/(execute|usage|billing)`.
   - `generated feature page has no paid CTA`.
-- [ ] **Step 2:** Run. Expect: FAIL.
-- [ ] **Step 3:** `site.js`: delete auth-aware nav, profile, entitlement, plan, usage, receipt, subscription, checkout-return, and billing fetches. Keep mobile nav, tool mount, financial copy, and footer.
-- [ ] **Step 4:** `tool.js`: delete Clerk imports, token calls, 401/402 handling, and upgrade fallbacks. Keep local runners and the generic 429 message.
-- [ ] **Step 5:** `site.css`: delete the `.acct-*`, checkout, Clerk, and PayPal-return rules.
-- [ ] **Step 6:** Copy: replace premium CTAs with free/community wording. In `legal.html`/`support.html`, remove accounts, subscriptions, renewals, refunds, Clerk, PayPal billing, quotas, and plan enforcement. **Keep** the true cloud-document, support-contact, Formspree, and PostHog disclosures. Remove the pricing CTA from `financial.html`. Delete the Clerk/Auth export from `features.data.js`. Remove paid CTAs from the feature template.
-- [ ] **Step 7:** Delete `accountPage.test.ts`, `upgradePage.test.ts`, `usagePage.test.ts`, `receiptsPage.test.ts`, `siteCheckoutReturn.test.ts`, and the Clerk vendor tests. Rewrite `siteAuthNav.test.ts` to cover mobile nav and tool links only. Change `siteDownloadsRemoval.test.ts` to absence and redirect assertions. Update the pricing expectations in `seoMetadata.test.ts`.
-- [ ] **Step 8:** Regenerate: `node site/tools/generate-features.mjs && node site/tools/generate-sitemap.mjs && node site/tools/asset-version.mjs`.
-- [ ] **Step 9:** Run `npx vitest run tests/communityFreeSite.test.ts tests/siteAuthNav.test.ts tests/siteDownloadsRemoval.test.ts tests/seoMetadata.test.ts --pool=threads`. Expect: PASS.
-- [ ] **Step 10: Mutation.** Add `<a href="/pricing.html">` to `index.html` → FAIL → undo → PASS.
-- [ ] **Step 11:** Commit `refactor(site): remove accounts, quotas, and paid plans`.
+- [x] **Step 2:** Run. Expect: FAIL.
+- [x] **Step 3:** `site.js`: delete auth-aware nav, profile, entitlement, plan, usage, receipt, subscription, checkout-return, and billing fetches. Keep mobile nav, tool mount, financial copy, and footer.
+- [x] **Step 4:** `tool.js`: delete Clerk imports, token calls, 401/402 handling, and upgrade fallbacks. Keep local runners and the generic 429 message.
+- [x] **Step 5:** `site.css`: delete the `.acct-*`, checkout, Clerk, and PayPal-return rules.
+- [x] **Step 6:** Copy: replace premium CTAs with free/community wording. In `legal.html`/`support.html`, remove accounts, subscriptions, renewals, refunds, Clerk, PayPal billing, quotas, and plan enforcement. **Keep** the true cloud-document, support-contact, Formspree, and PostHog disclosures. Remove the pricing CTA from `financial.html`. Delete the Clerk/Auth export from `features.data.js`. Remove paid CTAs from the feature template.
+- [x] **Step 7:** Delete `accountPage.test.ts`, `upgradePage.test.ts`, `usagePage.test.ts`, `receiptsPage.test.ts`, `siteCheckoutReturn.test.ts`, and the Clerk vendor tests. Rewrite `siteAuthNav.test.ts` to cover mobile nav and tool links only. Change `siteDownloadsRemoval.test.ts` to absence and redirect assertions. Update the pricing expectations in `seoMetadata.test.ts`.
+- [x] **Step 8:** Regenerate: `node site/tools/generate-features.mjs && node site/tools/generate-sitemap.mjs && node site/tools/asset-version.mjs`.
+- [x] **Step 9:** Run `npx vitest run tests/communityFreeSite.test.ts tests/siteAuthNav.test.ts tests/siteDownloadsRemoval.test.ts tests/seoMetadata.test.ts --pool=threads`. Expect: PASS.
+- [x] **Step 10: Mutation.** Add `<a href="/pricing.html">` to `index.html` → FAIL → undo → PASS.
+- [x] **Step 11:** Commit `refactor(site): remove accounts, quotas, and paid plans`.
 
 ---
 

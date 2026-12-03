@@ -1,5 +1,5 @@
-/* Prism File Hero: shared shell: nav/footer, tool data, ticker, filters, billing, motion.
-   Each page sets <body data-page="home|tools|financial|pricing"> and provides mount points. */
+/* Prism File Hero: shared shell: nav/footer, tool data, ticker, filters, motion.
+   Each page sets <body data-page="home|tools|financial|support"> and provides mount points. */
 (function () {
   "use strict";
 
@@ -30,45 +30,6 @@
   }
 
   /* ---------------- nav ---------------- */
-  var NAV_AUTH_CLASS = "rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-white/10";
-  var NAV_AUTH_STYLE = "border-color:var(--nav-line);color:var(--nav-ink);";
-  function navAuthHtml(signedIn) {
-    return '<a href="' + BASE + 'account.html" class="' + NAV_AUTH_CLASS + '" style="' + NAV_AUTH_STYLE + '">' + (signedIn ? "Account" : "Sign in") + "</a>";
-  }
-  // What a signed-in visitor recognises as themselves: the username chosen at sign-up, then the
-  // address they signed up with. First and last name are deliberately not consulted.
-  function navAuthLabel(clerk) {
-    var u = (clerk && clerk.user) || {};
-    var username = String(u.username || "").trim();
-    if (username) return { text: "@" + username, generic: false };
-    var email = "";
-    try { email = String((u.primaryEmailAddress && u.primaryEmailAddress.emailAddress) || "").trim(); } catch (e) { email = ""; }
-    if (email) return { text: email, generic: false };
-    return { text: "Account", generic: true };
-  }
-  function syncNavAuth(clerk) {
-    var slot = document.getElementById("nav-auth");
-    if (!slot) return;
-    if (!(clerk && clerk.isSignedIn)) { slot.innerHTML = navAuthHtml(false); return; }
-    var label = navAuthLabel(clerk);
-    var a = document.createElement("a");
-    a.setAttribute("href", BASE + "account.html");
-    a.setAttribute("class", NAV_AUTH_CLASS + (label.generic ? "" : " nav-auth-user"));
-    a.setAttribute("style", NAV_AUTH_STYLE);
-    // A name is typed by the visitor, so it is set as text and never interpolated into markup.
-    a.textContent = label.text;
-    if (!label.generic) a.setAttribute("aria-label", "Account, signed in as " + label.text);
-    slot.replaceChildren(a);
-  }
-  function mountNavAuth() {
-    if (!(window.PRFAuth && window.PRFAuth.enabled)) return;
-    function start() {
-      window.PRFAuth.onChange(syncNavAuth);
-      window.PRFAuth.ensure().then(syncNavAuth).catch(function () { /* keep the signed-out link */ });
-    }
-    if (document.readyState === "complete") start();
-    else window.addEventListener("load", start, { once: true });
-  }
   function mountNav() {
     var root = document.getElementById("nav-root");
     if (!root) return;
@@ -76,14 +37,14 @@
     var links = [
       { k: "tools", t: "Tools", href: BASE + "tools.html" },
       { k: "financial", t: "Financial Engine", href: BASE + "financial.html" },
-      { k: "pricing", t: "Pricing", href: BASE + "pricing.html" }
+      { k: "support", t: "Support", href: BASE + "support.html" }
     ];
     var linkHtml = links.map(function (l) {
       var cur = l.k === page ? ' aria-current="page"' : "";
       return '<a href="' + l.href + '" class="nav-link" data-nav="' + l.k + '"' + cur + ">" + l.t + "</a>";
     }).join("");
-    // The same destinations, at every width. Below lg they live in the drawer behind the menu
-    // button instead of disappearing; the account action is never hidden either.
+    // The same destinations, at every width. Below lg they live in the drawer behind the menu button
+    // instead of disappearing.
     var drawerHtml = links.map(function (l) {
       var cur = l.k === page ? ' aria-current="page"' : "";
       return '<a href="' + l.href + '" class="nav-drawer-link" data-nav="' + l.k + '"' + cur + ">" + l.t + "</a>";
@@ -96,7 +57,6 @@
           '<a href="' + BASE + 'index.html" class="font-display font-semibold tracking-tight text-sm">Prism File Hero</a>' +
           '<div class="hidden lg:flex items-center gap-7 text-xs tracking-wide" style="color:var(--nav-muted);">' + linkHtml + "</div>" +
           '<div class="flex items-center gap-2">' +
-            '<span id="nav-auth" class="inline-block">' + navAuthHtml(false) + "</span>" +
             '<button type="button" id="nav-menu-btn" class="nav-menu-btn" aria-expanded="false" aria-controls="nav-drawer" aria-label="Open menu">' +
               '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg>' +
             "</button>" +
@@ -105,7 +65,6 @@
         "</nav>" +
       "</header>";
     bindNavMenu(root);
-    mountNavAuth();
   }
 
   function bindNavMenu(root) {
@@ -145,9 +104,8 @@
             '<div class="grid grid-cols-2 gap-x-16 gap-y-2 text-sm" style="color:var(--slab-muted);">' +
               '<a href="' + BASE + 'tools.html" class="hover:text-white transition-colors">Tools</a>' +
               '<a href="' + BASE + 'financial.html" class="hover:text-white transition-colors">Financial Engine</a>' +
-              '<a href="' + BASE + 'pricing.html" class="hover:text-white transition-colors">Pricing</a>' +
-              '<a href="' + BASE + 'pricing.html#faq" class="hover:text-white transition-colors">FAQ</a>' +
               '<a href="' + BASE + 'support.html" class="hover:text-white transition-colors">Support</a>' +
+              '<a href="' + BASE + 'legal.html" class="hover:text-white transition-colors">Legal</a>' +
             "</div>" +
           "</div>" +
           '<div class="mt-12 border-t pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm" style="border-color:var(--slab-line);color:var(--slab-muted);">' +
@@ -209,7 +167,7 @@
       if (feat) cells.push({ s: 3, h: card(feat, true) });
       if (!chrome && feat) {
         cells.push({ s: 3, h: '<div class="rounded-2xl col-span-full lg:col-span-3 grid place-items-center" style="border:1px dashed var(--line);">' +
-            '<p class="font-mono text-xs text-muted">every tool, unlimited on Pro &middot; see pricing</p></div>' });
+            '<p class="font-mono text-xs text-muted">every tool, free in your browser</p></div>' });
       }
       rest.forEach(function (t) { cells.push({ s: 2, h: card(t, false) }); });
       if (chrome) {
@@ -220,7 +178,7 @@
       var pad = (6 - (sum % 6)) % 6;
       if (pad) {
         cells.push({ s: pad, h: '<div class="rounded-2xl col-span-full px-4 py-5 lg:col-span-' + pad + ' grid place-items-center text-center" style="border:1px dashed var(--line);">' +
-            '<p class="font-mono text-xs text-muted">every tool, unlimited on Pro &middot; see pricing</p></div>' });
+            '<p class="font-mono text-xs text-muted">every tool, free in your browser</p></div>' });
       }
       return '<section class="tool-group" data-cat="' + cat + '">' +
           '<div class="mt-20 mb-6 flex items-baseline justify-between gap-4">' +
@@ -276,34 +234,6 @@
           '<p class="mt-1.5 text-sm text-muted">' + t.d + "</p>" +
         "</div>";
     }).join("");
-  }
-
-  /* ---------------- billing toggle ---------------- */
-  function mountBilling() {
-    var buttons = Array.prototype.slice.call(document.querySelectorAll(".bill-switch"));
-    if (!buttons.length) return;
-    var prices = Array.prototype.slice.call(document.querySelectorAll("[data-price]"));
-    var notes = Array.prototype.slice.call(document.querySelectorAll("[data-bill-note]"));
-    var ctas = Array.prototype.slice.call(document.querySelectorAll("a[data-plan]"));
-    function apply(mode) {
-      prices.forEach(function (elx) {
-        elx.textContent = "$" + (mode === "monthly" ? elx.getAttribute("data-monthly") : elx.getAttribute("data-annual"));
-      });
-      notes.forEach(function (elx) {
-        elx.textContent = mode === "monthly" ? "· billed monthly" : "· billed annually";
-      });
-      buttons.forEach(function (b) {
-        b.setAttribute("aria-pressed", b.getAttribute("data-bill") === mode ? "true" : "false");
-      });
-      // The cycle the visitor is looking at is the cycle they buy. Carrying it in the link means the
-      // checkout page never has to guess, and a monthly shopper is never silently sold an annual plan.
-      ctas.forEach(function (a) {
-        a.setAttribute("href", "upgrade.html?plan=" + a.getAttribute("data-plan") + "&cycle=" + mode);
-      });
-    }
-    buttons.forEach(function (b) {
-      b.addEventListener("click", function () { apply(b.getAttribute("data-bill")); });
-    });
   }
 
   /* ---------------- hero demo window ---------------- */
@@ -575,642 +505,9 @@
     }
   }
 
-  /* ---------------- Clerk headless auth bridge (lazy; powers AI session tokens) ---------------- */
-  // Clerk needs a real session origin. The production key is bound to prismfilehero.com and cannot
-  // establish a session anywhere else, so the bridge disables itself off-https — loading it would
-  // just spin and get rate-limited ("too many requests"), as measured on a file:// preview. The one
-  // exception is an explicit one: a DEVELOPMENT key (pk_test_) on loopback http, which is exactly
-  // what Clerk builds for local testing. A live key never enables off https, wherever it is served.
-  window.PRFAuth = (function () {
-    function pk() { return (window.PRISM && window.PRISM.AUTH && window.PRISM.AUTH.clerkPublishableKey) || ""; }
-    function testKey() { return pk().indexOf("pk_test_") === 0; }
-    function originAllowed() {
-      try {
-        if (window.location.protocol === "https:") return true;
-        var host = window.location.hostname;
-        return testKey() && (host === "localhost" || host === "127.0.0.1");
-      } catch (e) { return false; }
-    }
-    var inst = null, loading = null, listeners = [];
-    function clerkDomain() { var k = pk(); try { return atob(k.split("_")[2]).slice(0, -1); } catch (e) { return "clerk.prismfilehero.com"; } }
-    function loadScript(src) { return new Promise(function (res, rej) { var s = document.createElement("script"); s.src = src; s.async = true; s.crossOrigin = "anonymous"; s.onload = res; s.onerror = function () { rej(new Error("Clerk script failed: " + src)); }; document.head.appendChild(s); }); }
-    function fire() { listeners.slice().forEach(function (l) { try { l(inst); } catch (e) {} }); }
-    function ensure() {
-      var key = pk();
-      if (!key || !originAllowed()) return Promise.resolve(null);
-      if (inst) return Promise.resolve(inst);
-      if (loading) return loading;
-      loading = new Promise(function (res, rej) {
-        var s = document.createElement("script"); s.async = true; s.crossOrigin = "anonymous";
-        s.src = BASE + "assets/vendor/clerk.browser.js";
-        s.setAttribute("data-clerk-publishable-key", key);
-        s.onload = function () { setTimeout(res, 250); }; s.onerror = function () { rej(new Error("Clerk script failed to load")); };
-        document.head.appendChild(s);
-      })
-        .then(function () {
-          var C = window.Clerk;
-          if (C && typeof C.load === "function") { inst = C; return C.load(); }
-          if (typeof C === "function") { inst = new C(key); return inst.load(); }
-          throw new Error("Clerk unavailable");
-        })
-        .then(function () { fire(); return inst; })
-        .catch(function (e) { loading = null; inst = null; throw e; });
-      return loading;
-    }
-    function onChange(l) { listeners.push(l); if (inst) { try { l(inst); } catch (e) {} } }
-    function getToken() { return ensure().then(function (c) { return (c && c.isSignedIn && c.session) ? c.session.getToken() : null; }).catch(function () { return null; }); }
-    return {
-      enabled: !!pk() && originAllowed(), ensure: ensure, getToken: getToken, onChange: onChange, clerkDomain: clerkDomain,
-      mountSignIn: function (el) { return ensure().then(function (c) { if (c) { c.isSignedIn ? c.mountUserButton(el) : c.mountSignIn(el); } }); },
-      mountSignUp: function (el) { return ensure().then(function (c) { if (c) c.mountSignUp(el); }); },
-      mountUserButton: function (el) { return ensure().then(function (c) { if (c) c.mountUserButton(el); }); },
-      signOut: function () { return (inst && inst.signOut) ? inst.signOut() : Promise.resolve(); }
-    };
-  })();
-
-  /* ---------------- account: sign in, then the signed-in dashboard ---------------- */
-  function acctEl(tag, cls, text) {
-    var n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
-    return n;
-  }
-  function acctBtn(cls, label) {
-    var b = acctEl("button", "acct-btn " + cls, label);
-    b.type = "button";
-    return b;
-  }
-  function acctProfileOf(clerk) {
-    var u = (clerk && clerk.user) || {};
-    var username = String(u.username || "").trim();
-    var email = "";
-    try { email = String((u.primaryEmailAddress && u.primaryEmailAddress.emailAddress) || "").trim(); } catch (e) { email = ""; }
-    var image = "";
-    try { image = String(u.imageUrl || "").trim(); } catch (e) { image = ""; }
-    var initials = (username || email || "PF").replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "PF";
-    return { handle: username ? "@" + username : (email || "Your account"), email: email, image: image, initials: initials };
-  }
-  function acctDate(iso) {
-    var d = new Date(iso);
-    return isNaN(d.getTime()) ? null : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-  }
-  function acctPlanLabel(plan) {
-    return plan === "pro" ? "Pro" : plan === "business" ? "Business" : plan === "free" ? "Free" : String(plan || "Free");
-  }
-
-  function mountAuth() {
-    var root = document.getElementById("clerk-auth-root");
-    if (!root) return;
-    var fb = document.getElementById("auth-fallback");
-    if (!(window.PRFAuth && window.PRFAuth.enabled)) { if (fb) fb.hidden = false; return; }
-    function entry() {
-      root.innerHTML = '<div id="clerk-sign-in"></div><p class="auth-entry-note">Secure sign-in powered by Clerk.</p>';
-      window.PRFAuth.mountSignIn(document.getElementById("clerk-sign-in")).catch(function () {
-        if (fb) fb.hidden = false;
-      });
-    }
-    entry(); // render immediately; never a blank card
-    window.PRFAuth.ensure().then(function (c) {
-      if (c && c.isSignedIn) renderAccount(c);
-    }).catch(function () { /* keep the entry buttons */ });
-  }
-
-  function renderAccount(clerk) {
-    var shell = document.getElementById("account-shell");
-    if (!shell) return;
-    var section = document.getElementById("top");
-    if (section) { section.style.display = "block"; section.style.minHeight = "0"; }
-    shell.style.paddingTop = "8rem";
-    document.title = "Your account | Prism File Hero";
-    var p = acctProfileOf(clerk);
-
-    var head = acctEl("div", "acct-head");
-    head.appendChild(acctEl("p", "acct-kicker", "Prism File Hero account"));
-    head.appendChild(acctEl("h1", "acct-title", "Hi, " + p.handle + "."));
-    head.appendChild(acctEl("p", "acct-lede", "Your plan, your profile and this month's limits — everything below is read from the server, not typed in by the page."));
-
-    var profile = acctEl("section", "acct-card acct-profile");
-    var identity = acctEl("div", "acct-identity");
-    var avatar = acctEl("div", "acct-avatar");
-    if (p.image) { var img = document.createElement("img"); img.src = p.image; img.alt = ""; avatar.appendChild(img); }
-    else avatar.textContent = p.initials;
-    var who = acctEl("div"); who.style.minWidth = "0";
-    who.appendChild(acctEl("p", "acct-handle", p.handle));
-    if (p.email) who.appendChild(acctEl("p", "acct-email", p.email));
-    identity.appendChild(avatar); identity.appendChild(who);
-    profile.appendChild(identity);
-    var edit = acctBtn("acct-btn-accent", "Edit profile");
-    edit.addEventListener("click", function () {
-      try { if (typeof clerk.openUserProfile === "function") clerk.openUserProfile({}); } catch (e) { /* modal unavailable */ }
-    });
-    var out = acctBtn("acct-btn-ghost", "Sign out");
-    out.addEventListener("click", function () { window.PRFAuth.signOut().then(function () { location.href = "/"; }); });
-    var profileActions = acctEl("div", "acct-actions");
-    profileActions.appendChild(edit); profileActions.appendChild(out);
-    profile.appendChild(profileActions);
-
-    var plan = acctEl("section", "acct-card acct-plan");
-
-    var grid = acctEl("div", "acct-grid");
-    grid.appendChild(profile); grid.appendChild(plan);
-    shell.replaceChildren(head, grid);
-
-    loadAccountPlan(plan);
-  }
-
-  // Signed-in subpages (usage.html, receipts.html) share one gate; each passes its own loader.
-  function mountAccountSubpage(root, noun, load) {
-    if (!(window.PRFAuth && window.PRFAuth.enabled)) {
-      root.replaceChildren(acctEl("p", "acct-status", "Sign in to see your " + noun + "."));
-      return;
-    }
-    window.PRFAuth.ensure().then(function (c) {
-      if (!c || !c.isSignedIn) {
-        var p = acctEl("p", "acct-status");
-        p.appendChild(document.createTextNode("Sign in to see your " + noun + " — "));
-        var a = acctEl("a", null, "go to your account");
-        a.setAttribute("href", BASE + "account.html");
-        p.appendChild(a);
-        p.appendChild(document.createTextNode("."));
-        root.replaceChildren(p);
-        return;
-      }
-      load(root);
-    }).catch(function () {
-      root.replaceChildren(acctEl("p", "acct-status", "We couldn't check your session. Refresh to try again."));
-    });
-  }
-
-  function mountUsagePage() {
-    var root = document.getElementById("usage-root");
-    if (!root) return;
-    var monthEl = document.getElementById("usage-month");
-    mountAccountSubpage(root, "usage", function (r) { loadAccountUsage(r, monthEl); });
-  }
-
-  function mountReceiptsPage() {
-    var root = document.getElementById("receipts-root");
-    if (!root) return;
-    mountAccountSubpage(root, "receipts", loadAccountPayments);
-  }
-
-  function loadAccountPlan(card) {
-    var W = (window.PRISM && window.PRISM.WORKER) || "";
-    card.replaceChildren();
-    var planHead = acctEl("div", "acct-plan-head");
-    var left = acctEl("div");
-    left.appendChild(acctEl("p", "acct-kicker", "Your plan"));
-    var name = acctEl("p", "acct-plan-name", "Checking…");
-    left.appendChild(name);
-    var badge = acctEl("span", "acct-badge", "…");
-    badge.setAttribute("data-kind", "muted");
-    planHead.appendChild(left); planHead.appendChild(badge);
-    var status = acctEl("p", "acct-status", "Reading your plan from the server…");
-    var actions = acctEl("div", "acct-actions");
-    var confirm = acctEl("div", "acct-confirm"); confirm.hidden = true;
-    card.appendChild(planHead); card.appendChild(status); card.appendChild(actions); card.appendChild(confirm);
-    var ui = { name: name, badge: badge, status: status, actions: actions, confirm: confirm, manage: null };
-
-    function fail(message, retry) {
-      ui.name.textContent = "—";
-      ui.badge.textContent = "Unavailable";
-      ui.badge.setAttribute("data-kind", "muted");
-      ui.status.textContent = message;
-      ui.status.setAttribute("data-kind", "error");
-      ui.actions.replaceChildren();
-      if (retry) {
-        var b = acctBtn("acct-btn-ghost", "Try again");
-        b.addEventListener("click", function () { loadAccountPlan(card); });
-        ui.actions.appendChild(b);
-      }
-    }
-    window.PRFAuth.getToken().then(function (token) {
-      if (!token) { fail("Sign in again to see your plan.", false); return null; }
-      return fetch(W + "/api/billing/entitlement", { headers: { Authorization: "Bearer " + token } }).then(function (r) {
-        if (r.status === 401) { fail("Sign in again to see your plan.", false); return null; }
-        if (!r.ok) { fail("We couldn't read your plan right now.", true); return null; }
-        return r.json().then(function (ent) { renderPlan(ui, ent, W); });
-      });
-    }).catch(function () { fail("We couldn't reach the server. Check your connection and try again.", true); });
-  }
-
-  function renderPlan(ui, ent, W) {
-    var plan = String(ent.plan || "free");
-    var label = acctPlanLabel(plan);
-    var entitled = !!ent.entitled;
-    var through = ent.paid_until ? acctDate(ent.paid_until) : null;
-    var statusKey = String(ent.subscription_status || "").toUpperCase();
-    ui.name.textContent = label;
-    ui.confirm.hidden = true;
-    ui.confirm.replaceChildren();
-    ui.actions.replaceChildren();
-
-    if (entitled) {
-      if (statusKey === "SUSPENDED") renderPaused(ui, ent, label, through, W);
-      else renderActive(ui, ent, label, through, W);
-      return;
-    }
-    ui.badge.textContent = plan === "free" ? label : plan === "" ? "Free" : "Inactive";
-    ui.badge.setAttribute("data-kind", "muted");
-    if (statusKey === "APPROVAL_PENDING") {
-      ui.status.textContent = "A payment is still awaiting confirmation from PayPal. Nothing is charged twice; this page updates when the confirmation lands.";
-      ui.status.setAttribute("data-kind", "warn");
-    } else if (plan !== "free") {
-      ui.status.textContent = "Your " + label + " subscription is not active right now.";
-      ui.status.setAttribute("data-kind", "warn");
-    } else {
-      ui.status.textContent = "Your account is on the Free plan.";
-    }
-    var up = acctEl("a", "acct-btn acct-btn-accent", statusKey === "CANCELLED" ? "Subscribe again" : "Upgrade to Pro");
-    up.setAttribute("href", BASE + "upgrade.html?plan=pro&cycle=annual");
-    ui.actions.appendChild(up);
-    acctAppendPlanLinks(ui.actions);
-  }
-
-  function acctPlanLinks() {
-    var compare = acctEl("a", "acct-btn acct-btn-ghost", "Compare plans");
-    compare.setAttribute("href", BASE + "pricing.html");
-    var usage = acctEl("a", "acct-btn acct-btn-ghost", "View usage");
-    usage.setAttribute("href", BASE + "usage.html");
-    var receipts = acctEl("a", "acct-btn acct-btn-ghost", "View receipts");
-    receipts.setAttribute("href", BASE + "receipts.html");
-    return [compare, usage, receipts];
-  }
-  function acctAppendPlanLinks(actions) {
-    acctPlanLinks().forEach(function (a) { actions.appendChild(a); });
-  }
-
-  function renderActive(ui, ent, label, through, W) {
-    ui.badge.textContent = "Active";
-    ui.badge.removeAttribute("data-kind");
-    ui.status.textContent = through ? "Paid through " + through + "." : "Active subscription on file.";
-    ui.status.setAttribute("data-kind", "ok");
-    ui.actions.replaceChildren();
-    if (ent.activeSubscriptionId) {
-      ui.manage = acctBtn("acct-btn-ghost", "Manage subscription");
-      ui.manage.addEventListener("click", function () { ui.confirm.hidden = !ui.confirm.hidden; });
-      ui.actions.appendChild(ui.manage);
-      buildManagePanel(ui, ent, label, through, W);
-    }
-    acctAppendPlanLinks(ui.actions);
-  }
-
-  function renderPaused(ui, ent, label, through, W) {
-    ui.badge.textContent = "Paused";
-    ui.badge.setAttribute("data-kind", "muted");
-    ui.status.textContent = "Billing is paused." + (through ? " " + label + " stays active until " + through + "." : "") + " Resume membership any time.";
-    ui.status.setAttribute("data-kind", "warn");
-    ui.confirm.hidden = true;
-    ui.confirm.replaceChildren();
-    ui.actions.replaceChildren();
-    var resume = acctBtn("acct-btn-accent", "Resume membership");
-    resume.addEventListener("click", function () {
-      if (resume.disabled) return;
-      resume.disabled = true;
-      resume.textContent = "Resuming…";
-      billingPost(W, "/api/billing/paypal/resume", ent.activeSubscriptionId).then(function (r) {
-        if (r.ok) { renderActive(ui, ent, label, through, W); return; }
-        return r.json().catch(function () { return {}; }).then(function (body) { billingFail(ui, r.status, body, "resume"); });
-      }).catch(function () { billingFail(ui, 0, null, "resume"); }).then(function () {
-        if (resume.isConnected) { resume.disabled = false; resume.textContent = "Resume membership"; }
-      });
-    });
-    ui.actions.appendChild(resume);
-    acctAppendPlanLinks(ui.actions);
-  }
-
-  function billingPost(W, path, subscriptionId) {
-    return window.PRFAuth.getToken().then(function (token) {
-      if (!token) throw new Error("no-token");
-      return fetch(W + path, {
-        method: "POST",
-        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ subscriptionId: subscriptionId }),
-      });
-    });
-  }
-
-  function billingFail(ui, status, body, verb) {
-    if (status === 401) {
-      ui.status.textContent = "Sign in again to " + verb + ".";
-      ui.status.setAttribute("data-kind", "error");
-    } else if (status === 409) {
-      ui.status.textContent = (body && body.detail) || "That action is not available for this subscription.";
-      ui.status.setAttribute("data-kind", "warn");
-    } else {
-      ui.status.textContent = body && body.detail ? "PayPal refused: " + body.detail : "We couldn't " + verb + " right now. Nothing changed.";
-      ui.status.setAttribute("data-kind", "error");
-    }
-  }
-
-  function fileFeedback(W, action, reason, subscriptionId) {
-    // Fire-and-forget by design: a lost reason must never block or fail the billing action itself.
-    try {
-      window.PRFAuth.getToken().then(function (token) {
-        if (!token) return null;
-        return fetch(W + "/api/billing/feedback", {
-          method: "POST",
-          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-          body: JSON.stringify({ action: action, reason: reason, subscriptionId: subscriptionId }),
-        });
-      }).catch(function () { });
-    } catch (e) { /* the billing action proceeds regardless */ }
-  }
-
-  function pauseMembership(ui, ent, label, through, W, btn) {
-    if (btn.disabled) return;
-    btn.disabled = true;
-    btn.textContent = "Pausing…";
-    billingPost(W, "/api/billing/paypal/suspend", ent.activeSubscriptionId).then(function (r) {
-      if (r.ok) { renderPaused(ui, ent, label, through, W); return; }
-      return r.json().catch(function () { return {}; }).then(function (body) { billingFail(ui, r.status, body, "pause"); });
-    }).catch(function (err) {
-      billingFail(ui, String(err && err.message) === "no-token" ? 401 : 0, null, "pause");
-    }).then(function () {
-      if (btn.isConnected) { btn.disabled = false; btn.textContent = "Pause membership"; }
-    });
-  }
-
-  function stopRenewal(ui, ent, label, through, W, btn) {
-    if (btn.disabled) return;
-    btn.disabled = true;
-    btn.textContent = "Stopping…";
-    var stays = label + " stays active" + (through ? " until " + through : "") + ", then the account moves to Free.";
-    billingPost(W, "/api/billing/paypal/cancel", ent.activeSubscriptionId).then(function (r) {
-      if (r.ok) {
-        ui.confirm.hidden = true;
-        ui.badge.textContent = "Cancelled";
-        ui.badge.setAttribute("data-kind", "muted");
-        ui.status.textContent = "Renewal stopped. " + stays;
-        ui.status.setAttribute("data-kind", "ok");
-        if (ui.manage && ui.manage.parentNode) ui.manage.parentNode.removeChild(ui.manage);
-        return;
-      }
-      return r.json().catch(function () { return {}; }).then(function (body) { billingFail(ui, r.status, body, "stop the renewal"); });
-    }).catch(function (err) {
-      billingFail(ui, String(err && err.message) === "no-token" ? 401 : 0, null, "stop the renewal");
-    }).then(function () {
-      if (btn.isConnected) { btn.disabled = false; btn.textContent = "Still stop renewal"; }
-    });
-  }
-
-  // Two steps: the panel offers pause; choosing to leave anyway swaps to the keep-tools step with an
-  // optional reason, which is stored before (never instead of) the cancel.
-  function buildManagePanel(ui, ent, label, through, W) {
-    function stepManage() {
-      ui.confirm.replaceChildren();
-      var row = acctEl("div", "acct-actions");
-      var pause = acctBtn("acct-btn-accent", "Pause membership");
-      var stop = acctBtn("acct-btn-ghost", "Stop renewal");
-      pause.addEventListener("click", function () { pauseMembership(ui, ent, label, through, W, pause); });
-      stop.addEventListener("click", stepLeave);
-      row.appendChild(pause);
-      row.appendChild(stop);
-      ui.confirm.appendChild(row);
-    }
-
-    function stepLeave() {
-      ui.confirm.replaceChildren();
-      ui.confirm.appendChild(acctEl("p", null, "Before you go — keep the tools and pause instead."));
-      var input = acctEl("input", "acct-feedback");
-      input.type = "text";
-      input.maxLength = 500;
-      input.placeholder = "What made you stop? (optional)";
-      input.setAttribute("aria-label", "What made you stop?");
-      ui.confirm.appendChild(input);
-      var row = acctEl("div", "acct-actions");
-      var pause = acctBtn("acct-btn-accent", "Pause membership");
-      var still = acctBtn("acct-btn-ghost", "Still stop renewal");
-      pause.addEventListener("click", function () {
-        var reason = String(input.value || "").trim();
-        if (reason) fileFeedback(W, "pause_offered", reason, ent.activeSubscriptionId);
-        pauseMembership(ui, ent, label, through, W, pause);
-      });
-      still.addEventListener("click", function () {
-        var reason = String(input.value || "").trim();
-        if (reason) fileFeedback(W, "stop_renewal", reason, ent.activeSubscriptionId);
-        stopRenewal(ui, ent, label, through, W, still);
-      });
-      row.appendChild(pause);
-      row.appendChild(still);
-      ui.confirm.appendChild(row);
-    }
-
-    ui.confirm.hidden = true;
-    stepManage();
-  }
-
-  function acctMoney(amount, currency) {
-    var cur = String(currency || "").toUpperCase();
-    if (amount == null || isNaN(Number(amount))) return "—";
-    var sym = cur === "USD" ? "$" : cur === "EUR" ? "€" : cur === "GBP" ? "£" : "";
-    return sym + Number(amount).toFixed(2) + (cur ? " " + cur : "");
-  }
-
-  function loadAccountPayments(body) {
-    var W = (window.PRISM && window.PRISM.WORKER) || "";
-    window.PRFAuth.getToken().then(function (token) {
-      if (!token) { body.replaceChildren(acctEl("p", "acct-status", "Sign in again to see your receipts.")); return null; }
-      return fetch(W + "/api/billing/payments", { headers: { Authorization: "Bearer " + token } }).then(function (r) {
-        if (!r.ok) { body.replaceChildren(acctEl("p", "acct-status", "We couldn't read your receipts right now.")); return null; }
-        return r.json().then(function (data) { renderPayments(body, data); });
-      });
-    }).catch(function () {
-      body.replaceChildren(acctEl("p", "acct-status", "We couldn't reach the server for your receipts."));
-    });
-  }
-
-  function renderPayments(body, data) {
-    var rows = (data && data.payments) || [];
-    if (!rows.length) {
-      body.replaceChildren(acctEl("p", "acct-empty", "No payments yet — Free plan runs don't appear here."));
-      return;
-    }
-    var list = acctEl("div", "acct-pays");
-    var head = acctEl("div", "acct-pay acct-pays-head");
-    ["Date", "Amount", "Covers", "Status"].forEach(function (h) { head.appendChild(acctEl("span", null, h)); });
-    list.appendChild(head);
-    rows.forEach(function (p) {
-      var row = acctEl("div", "acct-pay acct-pay-row");
-      row.appendChild(acctEl("span", "acct-pay-date", p.capturedAt ? acctDate(p.capturedAt) : "—"));
-      row.appendChild(acctEl("span", "acct-pay-amount", acctMoney(p.grossAmount, p.currency)));
-      var coverStart = p.periodStart ? acctDate(p.periodStart) : null;
-      var coverEnd = p.periodEnd ? acctDate(p.periodEnd) : null;
-      row.appendChild(acctEl("span", "acct-pay-cover", coverStart && coverEnd ? coverStart + " – " + coverEnd : "—"));
-      row.appendChild(acctEl("span", "acct-pay-status", p.status ? String(p.status) : "—"));
-      list.appendChild(row);
-    });
-    body.replaceChildren(list);
-  }
-
-  function loadAccountUsage(body, monthEl) {
-    var W = (window.PRISM && window.PRISM.WORKER) || "";
-    body.replaceChildren(acctEl("p", "acct-status", "Reading this month's usage from the server…"));
-    window.PRFAuth.getToken().then(function (token) {
-      if (!token) { body.replaceChildren(acctEl("p", "acct-status", "Sign in again to see this month's usage.")); return null; }
-      return fetch(W + "/api/usage/summary", { headers: { Authorization: "Bearer " + token } }).then(function (r) {
-        if (!r.ok) { body.replaceChildren(acctEl("p", "acct-status", "We couldn't read this month's usage right now.")); return null; }
-        return r.json().then(function (s) { renderUsage(body, monthEl, s); });
-      });
-    }).catch(function () {
-      body.replaceChildren(acctEl("p", "acct-status", "We couldn't reach the server for this month's usage."));
-    });
-  }
-
-  function acctMeter(label, used, limit) {
-    var wrap = acctEl("div");
-    var labels = acctEl("div", "acct-meter-label");
-    labels.appendChild(acctEl("span", null, label));
-    var count = acctEl("span", "acct-meter-count");
-    count.appendChild(acctEl("strong", null, String(used)));
-    count.appendChild(document.createTextNode(" of " + (limit ? limit.toLocaleString("en-GB") : "—")));
-    labels.appendChild(count);
-    var bar = acctEl("div", "acct-bar");
-    var fill = acctEl("span");
-    fill.style.width = (limit ? Math.min(100, Math.round((used / limit) * 1000) / 10) : 0) + "%";
-    bar.appendChild(fill);
-    bar.setAttribute("role", "progressbar");
-    bar.setAttribute("aria-valuenow", String(used));
-    bar.setAttribute("aria-valuemin", "0");
-    bar.setAttribute("aria-valuemax", String(limit || 0));
-    bar.setAttribute("aria-label", label + " used this month");
-    wrap.appendChild(labels); wrap.appendChild(bar);
-    return wrap;
-  }
-
-  function renderUsage(body, monthEl, s) {
-    var key = String(s.month || "");
-    var week = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
-    var legacyMonth = /^(\d{4})-(\d{2})$/.exec(key);
-    if (week) {
-      monthEl.textContent = "Week of " + new Date(Date.UTC(Number(week[1]), Number(week[2]) - 1, Number(week[3]))).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-    } else if (legacyMonth) {
-      monthEl.textContent = new Date(Date.UTC(Number(legacyMonth[1]), Number(legacyMonth[2]) - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
-    } else {
-      monthEl.textContent = key || "This week";
-    }
-    var meters = acctEl("div", "acct-meters");
-    meters.appendChild(acctMeter("AI pages", Number(s.aiPagesUsed) || 0, Number(s.aiPagesLimit) || 0));
-    meters.appendChild(acctMeter("Operations", Number(s.operationsUsed) || 0, Number(s.operationsLimit) || 0));
-    body.replaceChildren(meters);
-
-    var byTool = s.byTool || {};
-    var rows = Object.keys(byTool).map(function (slug) {
-      var t = byTool[slug] || {};
-      return { slug: slug, operations: Number(t.operations) || 0, aiPages: Number(t.aiPages) || 0 };
-    }).filter(function (t) { return t.operations + t.aiPages > 0; })
-      .sort(function (a, b) { return (b.operations + b.aiPages) - (a.operations + a.aiPages); })
-      .slice(0, 3);
-    if (!rows.length) {
-      body.appendChild(acctEl("p", "acct-empty", "Nothing yet this month — run any tool and it shows up here."));
-      return;
-    }
-    body.appendChild(acctEl("p", "acct-kicker acct-tools-head", "Used most"));
-    var list = acctEl("div", "acct-tools");
-    rows.forEach(function (t) {
-      var row = acctEl("div", "acct-tool");
-      var tool = window.PRISM && window.PRISM.bySlug ? window.PRISM.bySlug(t.slug) : null;
-      row.appendChild(acctEl("span", null, tool && tool.name ? tool.name : t.slug));
-      var parts = [];
-      if (t.operations) parts.push(t.operations + (t.operations === 1 ? " operation" : " operations"));
-      if (t.aiPages) parts.push(t.aiPages + (t.aiPages === 1 ? " AI page" : " AI pages"));
-      row.appendChild(acctEl("span", "acct-tool-count", parts.join(" · ")));
-      list.appendChild(row);
-    });
-    body.appendChild(list);
-  }
-
-
-  /* ---------------- payment return: the root page confirms what the server says ---------------- */
-  // PayPal returns the buyer to /?checkout=… because production is this site alone: the React app is
-  // no longer published and /app only redirects back here. The parameter decides only WHICH MESSAGE is
-  // shown — the plan, the paid-through date and the cancellation all come from the Worker, so a
-  // reloaded or shared URL cannot assert an entitlement, and the parameter is dropped once read.
-  function mountCheckoutReturn() {
-    var q = new URLSearchParams(location.search);
-    var state = q.get("checkout");
-    if (state !== "success" && state !== "cancelled") return;
-    q.delete("checkout");
-    history.replaceState({}, "", location.pathname + (q.toString() ? "?" + q.toString() : "") + location.hash);
-
-    var card = document.createElement("div");
-    card.className = "pay-return";
-    card.setAttribute("role", "status");
-    card.setAttribute("aria-live", "polite");
-    var title = document.createElement("p"); title.className = "pay-return-title";
-    var bodyText = document.createElement("p"); bodyText.className = "pay-return-body";
-    var actions = document.createElement("div"); actions.className = "pay-return-actions";
-    card.appendChild(title); card.appendChild(bodyText); card.appendChild(actions);
-    document.body.appendChild(card);
-
-    function say(tone, t, b, action) {
-      card.className = "pay-return pay-return-" + tone;
-      title.textContent = t; bodyText.textContent = b;
-      actions.replaceChildren();
-      if (action) {
-        var a = document.createElement("a");
-        a.className = "pay-return-btn"; a.href = action.href; a.textContent = action.label;
-        actions.appendChild(a);
-      }
-    }
-
-    if (state === "cancelled") {
-      say("flat", "Checkout cancelled", "PayPal reported the checkout as cancelled. Your plan is whatever the server confirms for your account.");
-      return;
-    }
-
-    say("wait", "Confirming your payment with PayPal…", "This page only reports what PayPal has confirmed server-side — returning here does not unlock anything.");
-    var tries = 0;
-    function fmt(iso) {
-      try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); }
-      catch (e) { return null; }
-    }
-    function ask() {
-      var p = (window.PRFAuth && window.PRFAuth.getToken) ? window.PRFAuth.getToken() : Promise.resolve(null);
-      p.then(function (tok) {
-        if (!tok) return { unauthenticated: true };
-        return fetch((window.PRISM && window.PRISM.WORKER ? window.PRISM.WORKER : "") + "/api/billing/entitlement", {
-          headers: { authorization: "Bearer " + tok },
-        }).then(function (r) {
-          if (r.status === 401) return { unauthenticated: true };
-          if (!r.ok) throw new Error("entitlement " + r.status);
-          return r.json();
-        });
-      }).then(function (e) {
-        if (e.unauthenticated) {
-          say("flat", "Sign in to confirm your subscription",
-            "You returned from PayPal, but this browser has no session, so there is no account to check.",
-            { href: BASE + "account.html", label: "Sign in" });
-          return;
-        }
-        if (e.entitled) {
-          var through = e.paid_until ? fmt(e.paid_until) : null;
-          say("ok", (e.plan || "pro") + " is active",
-            (through ? "Paid through " + through + ". " : "") + "Access is granted by the server from a verified payment, so it survives refresh and sign-out.");
-          return;
-        }
-        tries += 1;
-        if (tries >= 6) {
-          say("warn", "Not confirmed yet",
-            "PayPal has not confirmed a payment covering this period yet" +
-            (e.subscription_status ? " (subscription: " + e.subscription_status + ")" : "") +
-            ". If you paid, check again in a minute — the confirmation arrives with PayPal's webhook.");
-          return;
-        }
-        window.setTimeout(ask, 2000);
-      }).catch(function () {
-        tries += 1;
-        if (tries >= 6) say("warn", "Not confirmed yet", "The payment check could not reach the server. Try again shortly.");
-        else window.setTimeout(ask, 2000);
-      });
-    }
-    ask();
-  }
-
-
   /* ---------------- boot ---------------- */
   function boot() {
-    mountNav(); mountFooter(); mountTicker(); mountTools(); mountFinBand(); mountBilling(); mountDemo(); mountAuth(); mountCheckoutReturn(); mountUsagePage(); mountReceiptsPage(); motion();
+    mountNav(); mountFooter(); mountTicker(); mountTools(); mountFinBand(); mountDemo(); motion();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

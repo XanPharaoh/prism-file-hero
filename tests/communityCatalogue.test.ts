@@ -136,14 +136,15 @@ function runGenerator(outDir: string, extra: Record<string, string> = {}) {
 /**
  * The pages that advertise the product have to agree with the catalogue they link to. A 37-tool sweep
  * left the older number in `<title>`/`<meta>` tags that no data-file scan reads, and three sentences
- * about cloud AI survived on the homepage after the AI routes were deleted. `legal.html` is excluded
- * because privacy wording is the owner's to approve, and `usage.html` because it is the signed-in
- * dashboard Plan B removes along with the accounts.
+ * about cloud AI survived on the homepage after the AI routes were deleted.
+ *
+ * Plan B Task B2 took `legal.html` out of the exclusion: its privacy wording still described accounts,
+ * subscriptions, Clerk and plan enforcement, none of which the site ships any more. A page another
+ * plan's gate steps around is a page nobody checks, so the copy was rewritten to pass this scan instead.
  */
 describe('the marketing pages match the catalogue', () => {
-  const EXCLUDED = ['legal.html'];
   const pages = readdirSync(join(ROOT, 'site'))
-    .filter((f) => f.endsWith('.html') && !EXCLUDED.includes(f))
+    .filter((f) => f.endsWith('.html'))
     .sort();
   // The webmanifest is the sentence an installed PWA shows, so it states the count too.
   const sources = [...pages, 'assets/site.webmanifest'].map((f) => ({
@@ -151,9 +152,9 @@ describe('the marketing pages match the catalogue', () => {
     text: readFileSync(join(ROOT, 'site', f), 'utf8'),
   }));
 
-  it('scans every shipping page but the one owned by another plan', () => {
+  it('scans every shipping page', () => {
     expect(pages).toEqual([
-      '404.html', 'financial.html', 'index.html', 'support.html', 'tools.html',
+      '404.html', 'financial.html', 'index.html', 'legal.html', 'support.html', 'tools.html',
     ]);
   });
 
