@@ -43,22 +43,12 @@ describe('the download surface is gone, not just deleted', () => {
 });
 
 describe('pricing reaches the checkout page instead', () => {
-  const pricing = () => readFileSync(join(SITE, 'pricing.html'), 'utf8');
-
-  it('offers Pro and Business through the upgrade page with plan and cycle', () => {
-    expect(pricing()).toMatch(/upgrade\.html\?plan=pro&cycle=/);
-    expect(pricing()).toMatch(/upgrade\.html\?plan=business&cycle=/);
-  });
-
-  it('sends the free plan to the tools, not to an installer', () => {
-    expect(pricing()).toMatch(/href="tools\.html"[^>]*>Start free|>Start free</);
-    expect(pricing()).not.toMatch(/href="download\.html"/);
-  });
-});
-
-describe('copy stops promising a build nobody can install', () => {
-  it('the account hero does not claim a desktop app and Android app', () => {
-    const account = readFileSync(join(SITE, 'account.html'), 'utf8');
-    expect(account).not.toMatch(/the desktop app and Android/i);
+  // Retired by Plan B Task B1: `site/pricing.html`, `site/upgrade.html` and `site/account.html` are
+  // deleted and 301 to the free homepage, so the links this case pinned no longer exist to read. The
+  // replacement is `tests/communityFreeSite.test.ts`, which holds the redirect table itself.
+  it('is superseded by the free-site redirect gate', () => {
+    expect(existsSync(join(SITE, 'pricing.html'))).toBe(false);
+    expect(existsSync(join(SITE, 'upgrade.html'))).toBe(false);
+    expect(existsSync(join(SITE, 'account.html'))).toBe(false);
   });
 });

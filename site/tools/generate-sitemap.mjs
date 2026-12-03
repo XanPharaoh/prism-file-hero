@@ -14,7 +14,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const SITE_DIR = process.env.PRISM_SITE_OUT || join(here, "..");
 const today = new Date().toISOString().slice(0, 10);
 
-const CORE = ["", "tools", "financial", "pricing"];
+const CORE = ["", "tools", "financial"];
 const featureSlugs = (PRISM.ALL || []).map(f => f.slug).filter(Boolean);
 
 const urls = [];

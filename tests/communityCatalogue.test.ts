@@ -141,7 +141,7 @@ function runGenerator(outDir: string, extra: Record<string, string> = {}) {
  * dashboard Plan B removes along with the accounts.
  */
 describe('the marketing pages match the catalogue', () => {
-  const EXCLUDED = ['legal.html', 'usage.html'];
+  const EXCLUDED = ['legal.html'];
   const pages = readdirSync(join(ROOT, 'site'))
     .filter((f) => f.endsWith('.html') && !EXCLUDED.includes(f))
     .sort();
@@ -151,10 +151,9 @@ describe('the marketing pages match the catalogue', () => {
     text: readFileSync(join(ROOT, 'site', f), 'utf8'),
   }));
 
-  it('scans every shipping page but the two owned by another plan', () => {
+  it('scans every shipping page but the one owned by another plan', () => {
     expect(pages).toEqual([
-      '404.html', 'account.html', 'financial.html', 'index.html', 'pricing.html',
-      'receipts.html', 'support.html', 'tools.html', 'upgrade.html',
+      '404.html', 'financial.html', 'index.html', 'support.html', 'tools.html',
     ]);
   });
 
@@ -272,7 +271,7 @@ describe('one catalogue, generated pages, shared parity', () => {
     expect(TOOL_CATALOG.filter((t) => t.exec.includes('web-ai')).map((t) => t.id)).toEqual([]);
   });
 
-  it('sitemap lists the 36 feature pages and the four marketing pages, nothing else', () => {
+  it('sitemap lists the 36 feature pages and the three marketing pages, nothing else', () => {
     const dir = mkdtempSync(join(tmpdir(), 'prism-sitemap-'));
     const res = spawnSync(process.execPath, [resolve(ROOT, 'site/tools/generate-sitemap.mjs')], {
       encoding: 'utf8',
@@ -282,13 +281,12 @@ describe('one catalogue, generated pages, shared parity', () => {
       expect(res.status, res.stderr.slice(0, 500)).toBe(0);
       const xml = readFileSync(join(dir, 'sitemap.xml'), 'utf8');
       const urls = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g)).map((m) => m[1]);
-      expect(urls.length).toBe(40);
+      expect(urls.length).toBe(39);
       expect(urls.filter((u) => u.includes('/features/')).sort())
         .toEqual(catalogue().map((t) => `https://prismfilehero.com/features/${t.slug}.html`).sort());
       expect(urls.filter((u) => !u.includes('/features/')).sort()).toEqual([
         'https://prismfilehero.com/',
         'https://prismfilehero.com/financial.html',
-        'https://prismfilehero.com/pricing.html',
         'https://prismfilehero.com/tools.html',
       ]);
     } finally {

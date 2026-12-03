@@ -60,7 +60,7 @@
 
 **Files:** Delete `site/pricing.html`, `site/upgrade.html`, `site/account.html`, `site/usage.html`, `site/receipts.html`, `site/assets/upgrade.js`, `site/assets/vendor/clerk.browser.js`, `site/assets/vendor/clerk.lock.json`, and every `*_clerk.browser_*.js` chunk. Modify `site/index.html`, `scripts/build-release.mjs`, `site/tools/generate-sitemap.mjs`. Create `tests/communityFreeSite.test.ts`.
 
-- [ ] **Step 1: Write the tests** (walk every non-vendor `.html/.js/.css` under `site/`):
+- [x] **Step 1: Write the tests** (walk every non-vendor `.html/.js/.css` under `site/`):
   - `paid pages are gone`: the 5 files above do not exist.
   - `no Clerk asset`: no file name contains `clerk`, and no source contains `clerk.browser`.
   - `no paid links`: no `href` or `action` matches `/(pricing|upgrade|account|usage|receipts|checkout|billing)\.html|\/api\/(billing|usage|execute)/`.
@@ -68,13 +68,13 @@
   - `homepage anchors`: `site/index.html` has an element with `id="tools"` and one with `id="free"`.
   - `redirect table`: the router source contains exactly the 6 B1 rows from the guide (5 paid pages → `/#free`, `/download.html` → `/#tools`), all with status `301`.
   - `sitemap has no paid pages`.
-- [ ] **Step 2:** Run `npx vitest run tests/communityFreeSite.test.ts --pool=threads`. Expect: FAIL.
-- [ ] **Step 3:** Delete the files listed above.
-- [ ] **Step 4:** On the current homepage, add a short section `<section id="free">` with the heading `Free for everyone` and one sentence: `Every tool is free, needs no account, and runs in your browser.` Put `id="tools"` on the existing tools section (or add a section linking to `/tools.html`).
-- [ ] **Step 5:** In `scripts/build-release.mjs`, add the 6 redirects, remove the Clerk staging rewrites, and remove Clerk/Supabase origins from the CSP. Never edit `deploy/`.
-- [ ] **Step 6:** Remove pricing/account from the sitemap generator's core list.
-- [ ] **Step 7:** Run the test. Some content tests may still fail until B2. Expect: the file, anchor, redirect, and sitemap tests PASS.
-- [ ] **Step 8:** Commit `refactor(site): delete paid pages and add free-product redirects`.
+- [x] **Step 2:** Run `npx vitest run tests/communityFreeSite.test.ts --pool=threads`. Expect: FAIL.
+- [x] **Step 3:** Delete the files listed above.
+- [x] **Step 4:** On the current homepage, add a short section `<section id="free">` with the heading `Free for everyone` and one sentence: `Every tool is free, needs no account, and runs in your browser.` Put `id="tools"` on the existing tools section (or add a section linking to `/tools.html`).
+- [x] **Step 5:** In `scripts/build-release.mjs`, add the 6 redirects, remove the Clerk staging rewrites, and remove Clerk/Supabase origins from the CSP. Never edit `deploy/`.
+- [x] **Step 6:** Remove pricing/account from the sitemap generator's core list.
+- [x] **Step 7:** Run the test. Some content tests may still fail until B2. Expect: the file, anchor, redirect, and sitemap tests PASS.
+- [x] **Step 8:** Commit `refactor(site): delete paid pages and add free-product redirects`.
 
 ---
 

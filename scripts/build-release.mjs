@@ -10,8 +10,8 @@
  *
  * Rules this enforces, because they are the failure modes that matter:
  *  - retired routes are redirected, not left to rot: `/app` and `/app/*` 301 to the root (PayPal used
- *    to return buyers there, and bookmarks exist), and `/download.html` 301s to `/pricing.html`
- *    because every upgrade CTA pointed at it until the checkout page replaced it;
+ *    to return buyers there, and bookmarks exist), and the retired paid pages 301 to the free section of
+ *    the homepage — see REDIRECTS below, which is the one list the router and the test both read;
  *  - the security headers are applied by the router to EVERY response, because a header set only in
  *    _headers was measured missing on the paths the router itself answered;
  *  - /api/* is NOT routed here: the site calls the Worker by absolute origin, so the hosting project
@@ -22,7 +22,21 @@ import { join } from 'node:path';
 
 const ROOT = process.cwd();
 const DEPLOY = join(ROOT, 'deploy');
-const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com https://clerk.prismfilehero.com https://*.clerk.accounts.dev; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://prism-worker.prismfilehero.workers.dev https://prism-worker-staging.prismfilehero.workers.dev https://*.supabase.co https://*.cloudflare.com https://app.posthog.com https://clerk.prismfilehero.com https://*.clerk.accounts.dev https://formspree.io; frame-src 'self' https://challenges.cloudflare.com https://clerk.prismfilehero.com https://*.clerk.accounts.dev; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://formspree.io";
+// The retired paid pages, in one place: the router below embeds this object and
+// tests/communityFreeSite.test.ts reads it back, so a redirect added without a test row (or the reverse)
+// fails. `/app` is deliberately not here — it predates this table and redirects to the root.
+// Every retired path is keyed twice. Cloudflare Pages canonicalises `X.html` to `X` with a 308 of its own
+// (measured on `wrangler pages dev` on 2026-12-03), so the extensionless spelling is where a bookmark or a
+// typed URL actually lands; with only the `.html` key, /pricing answered the 404 page.
+const REDIRECTS = {
+  '/pricing.html': '/#free', '/pricing': '/#free',
+  '/upgrade.html': '/#free', '/upgrade': '/#free',
+  '/account.html': '/#free', '/account': '/#free',
+  '/usage.html': '/#free', '/usage': '/#free',
+  '/receipts.html': '/#free', '/receipts': '/#free',
+  '/download.html': '/#tools', '/download': '/#tools',
+};
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://prism-worker.prismfilehero.workers.dev https://prism-worker-staging.prismfilehero.workers.dev https://*.cloudflare.com https://app.posthog.com https://formspree.io; frame-src 'self' https://challenges.cloudflare.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://formspree.io";
 // Staging must never be indexed; the router has to carry the header itself because responses it
 // produces (the /app redirect) bypass _headers.
 const NOINDEX = process.argv.includes('--noindex');
@@ -47,6 +61,7 @@ cpSync(join(ROOT, 'site'), DEPLOY, { recursive: true });
 writeFileSync(join(DEPLOY, '_worker.js'), [
   '// Prism File Hero release router: the marketing/tools site at /, /app retired to a redirect.',
   'const ROBOTS = ' + String(NOINDEX) + '; // set at build time by --noindex (staging)',
+  'const REDIRECTS = ' + JSON.stringify(REDIRECTS) + ';',
   'const CORS_ORIGIN = ROBOTS ? "*" : "https://prismfilehero.com";',
   'const SECURITY_HEADERS = {',
   '  "access-control-allow-origin": CORS_ORIGIN,',
@@ -71,10 +86,10 @@ writeFileSync(join(DEPLOY, '_worker.js'), [
   '    if ((url.pathname === "/app" || url.pathname.startsWith("/app/")) && (method === "GET" || method === "HEAD")) {',
   '      return withSecurity(new Response(null, { status: 301, headers: { location: "/" } }));',
   '    }',
-  '    // The download page was the destination of every upgrade CTA while offering installers that',
-  '    // publish nothing. It is gone; its traffic goes to the page that actually sells something.',
-  '    if (url.pathname === "/download.html" && (method === "GET" || method === "HEAD")) {',
-  '      return withSecurity(new Response(null, { status: 301, headers: { location: "/pricing.html" } }));',
+  '    // The paid pages are retired with this product. Each answers 301 with the free section of the',
+  '    // homepage, so old bookmarks, search hits and mail links land on something true.',
+  '    if (REDIRECTS[url.pathname] && (method === "GET" || method === "HEAD")) {',
+  '      return withSecurity(new Response(null, { status: 301, headers: { location: REDIRECTS[url.pathname] } }));',
   '    }',
   '    // Everything else — pages, assets, genuinely missing files — is the asset store, so a missing',
   '    // .js/.css answers 404 instead of receiving the homepage.',
@@ -91,29 +106,27 @@ writeFileSync(join(DEPLOY, '_worker.js'), [
 ].join('\n'));
 writeFileSync(join(DEPLOY, '_redirects'), '# No catch-all rule: every path is resolved by _worker.js against the asset store, so a real 404 stays a 404.\n');
 
-// Staging must never carry a production binding, and the marketing bundle embeds two: the live
-// Worker origin and the live Clerk publishable key (site/assets/features.data.js). Rewrite them in
-// the copied artifact from .env.staging — the source file, and therefore production, is untouched.
+// Staging must never carry a production binding. The marketing bundle embeds the live Worker origin, so
+// it is re-pointed in the copied artifact from .env.staging — the source file, and therefore production, is
+// untouched. There is no Clerk binding left to rewrite: the SDK left the site in Task B1.
 if (NOINDEX) {
   const envFile = '.env.staging';
   if (!existsSync(envFile)) {
-    console.error('--noindex requires .env.staging (VITE_WORKER_URL + VITE_CLERK_PUBLISHABLE_KEY) so staging cannot inherit production bindings');
+    console.error('--noindex requires .env.staging (VITE_WORKER_URL) so staging cannot inherit production bindings');
     process.exit(2);
   }
   const read = (key) => (readFileSync(envFile, 'utf8').match(new RegExp(`^${key}=(.*)$`, 'm')) || [])[1]?.trim() || '';
   const worker = read('VITE_WORKER_URL');
-  const clerkKey = read('VITE_CLERK_PUBLISHABLE_KEY');
   const dataFile = join(DEPLOY, 'assets', 'features.data.js');
-  if (!worker || !clerkKey) { console.error('.env.staging is missing VITE_WORKER_URL or VITE_CLERK_PUBLISHABLE_KEY'); process.exit(2); }
+  if (!worker) { console.error('.env.staging is missing VITE_WORKER_URL'); process.exit(2); }
   let src = readFileSync(dataFile, 'utf8');
   const before = src;
-  // No comments are injected: the publishable key sits inside an object literal, and a trailing
+  // No comments are injected: the value sits inside an object literal, and a trailing
   // `//` there swallows the closing brace (measured, not hypothetical).
   src = src.replace(/var WORKER = "[^"]*";/, `var WORKER = "${worker}";`);
-  src = src.replace(/clerkPublishableKey: "[^"]*"/, `clerkPublishableKey: "${clerkKey}"`);
   if (src === before) { console.error('staging rewrite found no production bindings to replace — the artifact layout changed'); process.exit(2); }
   writeFileSync(dataFile, src);
-  console.log('staging: marketing bundle re-pointed at the staging Worker and the Clerk development instance');
+  console.log('staging: marketing bundle re-pointed at the staging Worker');
 }
 
 // Browser hardening applies to production and staging. Staging adds noindex on top.

@@ -37,7 +37,7 @@ describe('sitemap + robots', () => {
     expect(xml).toMatch(/^<\?xml version="1\.0"/);
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
     for (const s of slugs) expect(xml).toContain(`https://prismfilehero.com/features/${s}.html`);
-    for (const p of ['https://prismfilehero.com/', 'https://prismfilehero.com/tools.html', 'https://prismfilehero.com/pricing.html']) {
+    for (const p of ['https://prismfilehero.com/', 'https://prismfilehero.com/tools.html', 'https://prismfilehero.com/financial.html']) {
       expect(xml).toContain(p);
     }
     // balanced <url> tags
