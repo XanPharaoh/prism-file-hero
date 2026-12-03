@@ -52,3 +52,56 @@ to prevent.
 
 No Plan C file has been touched to write this. The 308 is host behaviour, identical in production Pages, and
 it is why the extensionless retired paths had to be added to `REDIRECTS` during B1.
+
+## C1: the mockups, and the numbers they were built from (measured 2026-12-03)
+
+Mockups and screenshots are throwaway approval artifacts in the plan's ignored workspace, not production
+files: `.superpowers/sdd/C-task-first-redesign-seo/mockups/{home,tool,financial}.html` plus 9 PNGs
+(the 6 the plan names, and 3 full-page shots so the whole design can be judged, not just its first screen).
+Regenerate with `node .superpowers/sdd/C-task-first-redesign-seo/make-mockups.mjs && node …/shoot.mjs`.
+The tile list is read from `site/assets/features.data.js` at build time, so all 36 names, slugs and tags are
+the shipped ones — nothing in the mockup is invented.
+
+**The tint set C2 must assert** (chosen here, measured with the WCAG relative-luminance formula in
+`…/contrast.mjs`; every pair at or above its floor):
+
+| Token | Value | Icon mark on it | mark:tile ratio |
+|---|---|---|---|
+| `--tint-coral` (Organize) | `#FBE7E2` | `#C43C2C` | 4.37:1 |
+| `--tint-amber` (Convert) | `#FCEFD6` | `#A8630B` | 4.14:1 |
+| `--tint-sky` (Optimize) | `#E2EEF9` | `#1F5FA8` | 5.47:1 |
+| `--tint-mint` (Security) | `#DFF2E6` | `#17713E` | 5.18:1 |
+| `--tint-lavender` (OCR) | `#E9E6F8` | `#5B44B8` | 5.78:1 |
+| `--tint-teal` (Financial) | `#DAEFEF` | `#0F6E74` | 5.02:1 |
+
+Text pairs, same script: ink/bg 15.73, muted/bg 5.25, muted/surface 5.49, white/accent 5.21,
+white/accent-hover 6.78, line-strong/bg 3.66, line-strong/surface 3.82, ink/tint-coral 13.81,
+muted/tint-coral 4.61, ink/tint-teal 13.77, muted/tint-teal 4.59 — all ≥ their floor (4.5 text, 3 non-text).
+Tile text always sits on `--surface`, never on a tint; only the 40 px icon chip is tinted, which is why the
+muted-on-tint numbers are reported but not load-bearing.
+
+**Measured layout facts** (Playwright Chromium, viewport screenshots, `shoot.mjs`):
+
+| shot | tiles | horizontal overflow | uploader top | clipped tiles |
+|---|---|---|---|---|
+| home-desktop 1440×1000 | 36/36 | 0 px | — | 0 |
+| home-mobile 390×844 | 36/36 | 0 px | — | 0 |
+| tool-desktop 1440×1000 | 3 related | 0 px | 294 | 0 |
+| tool-mobile 390×844 | 3 related | 0 px | 291 | 0 |
+| financial-desktop 1440×1000 | 3 | 0 px | — | 0 |
+| financial-mobile 390×844 | 3 | 0 px | — | 0 |
+
+`tool-mobile`'s uploader at y=291 is the C6/C8 `y < 520` target with 229 px to spare, so the upload-first
+template has room for the badge and one promise line and still lands above the fold.
+
+Three things the first render got wrong and the screenshots caught (recorded because C2–C8 will re-tread them):
+a skip link that was visible instead of focus-only; a nav whose flex row was never applied, so the wordmark
+and links stacked; and a ≤420 px rule that hid the whole tile label instead of just its tag line, leaving
+nameless boxes on mobile. All three are fixed in the generator; the mobile tiles now keep the tool name and
+drop only the tag.
+
+**Two copy/count facts for the owner, not blockers:**
+- The catalogue's real name is `Add Stamp Badge`; the execution guide's table calls it "Add Stamp or Badge".
+  The mockup uses the shipped name. C5 writes titles from the data file, so the guide's table is what is stale.
+- The mock nav already shows "Buy me a coffee" → `/donate`, which Plan D builds. C2's test therefore checks
+  required and banned links rather than a count, exactly as the guide requires.
