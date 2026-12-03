@@ -222,3 +222,42 @@ redirect.
 - `worker/src/verifyDeviceToken`/`allowDeviceRequest` lost their only caller in Plan A (the AI route was the
   place a `pfd_` token was verified). The activation routes and KV records remain and are inert for
   verification until D or the owner decides.
+
+## Pages `.html` handling, measured locally (2026-12-03, B1, at the owner's request)
+
+Method: `node scripts/build-release.mjs`, then `npx wrangler pages dev deploy --port 8791`, then
+`curl -sI` per path (`--noproxy '*'`; the server was stopped as soon as the probing was done). Nothing here
+is inferred from wrangler docs — every row is a response header from the artifact in this repo.
+
+| Path | Before B1's extensionless keys | After |
+| :--- | :--- | :--- |
+| `/pricing.html` | 301 → `/#free` | 301 → `/#free` |
+| `/pricing` `/upgrade` `/account` `/usage` `/receipts` | **404** | 301 → `/#free` |
+| `/download.html` | 301 → `/#tools` | 301 → `/#tools` |
+| `/download` | **404** | 301 → `/#tools` |
+| `/app/merge-pdf` | 301 → `/` | 301 → `/` |
+| `/tools.html` `/financial.html` | 308 → `/tools` `/financial` | unchanged |
+| `/features/merge-pdf.html` | 308 → `/features/merge-pdf` (200) | unchanged |
+| `/features/merge-pdf` | 200 | 200 |
+| `/nope.html` | 404 (the real 404 page, not the homepage) | 404 |
+
+Three facts that were not knowable from the source:
+
+1. **Pages canonicalises `X.html` to `X` with a 308 before the router's `.html` key can matter to a
+   visitor who never types the extension.** A redirect table keyed only on `/pricing.html` therefore leaves
+   `/pricing` — the URL Pages itself promotes — answering the 404 page. `REDIRECTS` now carries both
+   spellings for all six retired pages (12 keys), and `tests/communityFreeSite.test.ts` derives its
+   expectation from the six retired paths so a key can be added on one spelling only by failing the gate.
+2. **The router's 301 wins over the 308 cleanup** where the file is genuinely gone: `/pricing.html` gets one
+   hop to `/#free`, not 308 → 404. Verified, not assumed.
+3. **Real pages are canonical at the extensionless URL.** `site/features/*.html` carries
+   `<link rel="canonical" href="…/features/merge-pdf.html">` and the sitemap advertises the `.html` form, so
+   both point at a URL that 308s. That is Plan C's to fix, not B1's — see
+   `docs/superpowers/plans/notes/C-discovery.md`.
+
+One correction found on the way: B1's first sitemap change dropped `tools.html` and added `support.html`
+and `legal.html`. Plan B Step 6 says only "remove pricing/account from the sitemap generator's core list",
+so `CORE` is `["", "tools", "financial"]` — 39 URLs — and the three sitemap assertions say the same.
+`support.html` and `legal.html` were absent from the sitemap before this plan and stay absent; whether to
+advertise them is an SEO call that belongs to Plan C.
+
