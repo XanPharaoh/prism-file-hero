@@ -1,5 +1,11 @@
 # Account management implementation plan
 
+<!-- Superseded 2026-12-03 -->
+> **Superseded 2026-12-03 by the community pivot.** Prism File Hero is now a free,
+> browser-only project: the account, receipt, retention and pause-first flows it builds were removed. Nothing here is to be implemented from. The current design is
+> `docs/superpowers/specs/2026-12-03-community-edition-design.md` and the work is plans A–D under
+> `docs/superpowers/plans/community/`. Kept because the reasoning is still worth reading.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (native) to implement
 > this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

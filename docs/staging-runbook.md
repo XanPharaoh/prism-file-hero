@@ -1,5 +1,13 @@
 # Staging release runbook
 
+<!-- Historical record — 2026-12-03 -->
+> **Historical record.** This documents measurements of the paid product. The staging evidence below was gathered while the product still billed users. The commands named below —
+> `supabase start`, `scripts/local-jwks.mjs`, `npm run tokens:local`, and the
+> `check:backend`/`check:privilege`/`check:quota`/`check:auth-isolation`/`check:checkout`/`check:paid-output`/
+> `check:schema-release` gates — were deleted with that product (Plan B, Task B5). For what the tree verifies
+> today, read `AGENTS.md` §2 and `docs/community-cutover-owner-actions.md`. The numbers below are not re-runnable
+> and must not be quoted as current.
+
 Isolated pre-production target: **staging Worker + staging Supabase project + staging Pages
 project**, PayPal **sandbox**, Clerk **development instance**, no paid AI provider keys.
 

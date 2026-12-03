@@ -1,5 +1,11 @@
 # Upgrade page + downloads removal Implementation Plan
 
+<!-- Superseded 2026-12-03 -->
+> **Superseded 2026-12-03 by the community pivot.** Prism File Hero is now a free,
+> browser-only project: the upgrade page, the pricing page, and the checkout it wired were removed. Nothing here is to be implemented from. The current design is
+> `docs/superpowers/specs/2026-12-03-community-edition-design.md` and the work is plans A–D under
+> `docs/superpowers/plans/community/`. Kept because the reasoning is still worth reading.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the dead-end download surface with a real checkout page at `/upgrade.html`, and repoint every CTA that used to send a buyer to `download.html`.

@@ -4,36 +4,44 @@
 
 | Concern | The one place it lives | What enforces it |
 | :--- | :--- | :--- |
-| Database schema, RLS, ledger RPCs | `supabase/migrations/` | `npm run check:schema-release` (fresh install, upgrade path, backup/restore) |
-| Tool catalogue, processing class, plan ceilings | `src/registry/toolRegistry.ts` + `services/usageConfig.ts` | `npm run check:quota` proves both lists equal the SQL allowlist in `check_usage_limit` |
-| Billing state | `billing_events` (raw inbox) → `apply_paypal_event` → `billing_payments` → `refresh_user_coverage` → `user_plans` | `npm run check:backend`, `npm run check:privilege` |
-| Release packaging | `npm run release:build` (production) / `release:build:staging` assemble `./deploy` | `npm run check:release` boots the artifact in a Pages runtime against a real Worker + real Postgres |
-| Environment bindings | `worker/wrangler.toml` — every environment restates its own `vars`, because wrangler does **not** inherit `[vars]` into `[env.*]` | `npm run check:clerk-pair`, `scripts/staging-probe.mjs` |
+| Tool catalogue and what each tool actually does | `src/registry/toolRegistry.ts` | `npm test` — `tests/toolRegistry.test.ts` and `tests/noCloudAI.test.ts` (33 handlers, none needing a sign-in, none reaching a provider) |
+| Database schema | `supabase/migrations/` — immutable history, changed only by a **forward** migration | `tests/communitySchemaRetirement.test.ts` (always) and `node scripts/schema-retirement-probe.mjs` (fresh install, upgrade in place, dump/restore) |
+| What ships | `npm run release:build` (production) / `release:build:staging` assemble `./deploy` | `npm run check:release` boots the artifact in a Pages runtime against a real Worker — and no database |
+| Retired paths and where they redirect to | the one `REDIRECTS` table in `scripts/build-release.mjs` | `tests/communityFreeSite.test.ts` and the artifact section of `scripts/release-artifact-check.mjs` |
+| Environment bindings | `worker/wrangler.toml` — every environment restates its own `vars`, because wrangler does **not** inherit `[vars]` into `[env.*]` | `npm run check:worker`, `node scripts/staging-probe.mjs` |
 
-There is exactly **one** metering system: `usage_logs` + `reserve_usage` / `settle_usage` / `check_usage_limit`.
-A parallel credit ledger is how the Paddle-era tables ended up unread and unreconciled against PayPal.
-`supabase/migrations/20261015000001_production_schema_hardening.sql` retired it; nothing may bring a
-second one back.
+The product is free. There is no plan table, no entitlement RPC, no meter, and no payment record:
+`supabase/migrations/20261203000010_retire_billing_and_usage.sql` drops the ledger that held them, and nothing
+may bring one — or a second one — back. Money moves in one direction only, through a donation (Plan D): a
+PayPal order with no user state behind it and no access gated by it.
+
+Applying that migration to production is the owner's action, after a verified backup. No CI step, npm script,
+or agent run applies a migration anywhere.
 
 `supabase/legacy/` is not a migration directory and `supabase db push` never applies it. Files there
 are dead features' specifications kept on purpose — read the header before using one.
 
 ## 2. Mandatory verification gates
 
-Run, in this order, before committing anything that touches schema, billing, quota, auth or UI:
+Run, in this order, before committing anything that touches schema, Worker, site, or UI:
 
 1. `npx tsc --noEmit` and `npm run typecheck --prefix worker`
 2. `npm test` (vitest)
-3. `npm run check:schema-release` — when `supabase/migrations/` changed
-4. `npm run check:backend`, `npm run check:privilege`, `npm run check:quota`, `npm run check:auth-isolation`,
-   `npm run check:worker` — these need the local stack: `supabase start`, `node scripts/local-jwks.mjs`
-   (:8799), `npm run tokens:local`, and `wrangler dev --env localtest` on :8788
-5. `npm run release:build && npm run check:release` — needs the default-env Worker on :8787
-6. Staging work: `npm run release:build:staging && PRISM_ARTIFACT_ENV=staging npm run check:release`,
+3. `node scripts/schema-retirement-probe.mjs` — when `supabase/migrations/` changed. It runs throwaway
+   `postgres:17-alpine` containers, needs docker, and exits 2 rather than reporting a pass it could not
+   measure. It never connects to the project database.
+4. `npm run check:worker` — needs the localtest Worker: `cd worker && npx wrangler dev --env localtest --port 8788`
+5. `npm run check:site-guard && npm run check:asset-integrity && npm run check:secrets`
+6. `npm run release:build && npm run check:release` — needs the default-env Worker on :8787 (`npm run dev --prefix worker`)
+7. Staging work: `npm run release:build:staging && PRISM_ARTIFACT_ENV=staging npm run check:release`,
    then `node scripts/staging-probe.mjs` against the deployed staging URLs
 
-Start `wrangler dev` for `--env localtest` **before** the default environment: both bind the miniflare
-inspector at `127.0.0.1:9229`, and the second one dies with `Address already in use` plus an esbuild
+No local stack is needed for any of it: `supabase start`, `scripts/local-jwks.mjs`, and `npm run tokens:local`
+are gone, along with the gates that required them (Task B5). If a script tells you to start one of those, that
+script is the bug.
+
+When two `wrangler dev` environments run at once, start `--env localtest` **before** the default one: both bind
+the miniflare inspector at `127.0.0.1:9229`, and the second dies with `Address already in use` plus an esbuild
 deadlock dump that looks like a code error.
 
 ## 3. THE GOLDEN RULE: no ghost claims
@@ -67,8 +75,9 @@ measured, and what the corrected result is.
 
 - Do not summarize a change where the reader needs the code, and do not present a plan as a result.
 - Do not assume file state from an earlier context window; read it fresh.
-- Do not add a second copy of a schema, a plan table, a tool list, or a quota rule "for convenience"
-  — the parity checks exist so the lists can be kept equal.
+- Do not add a second copy of a schema or a tool list "for convenience", and do not reinstate a plan,
+  quota, or entitlement table — the registry tests and the schema-retirement probe are what keep the lists
+  equal, and a second copy is a list nobody checks.
 - Do not put secrets in tracked files: `worker/.dev.vars*`, `.env.*`, `evidence/**/*token*` are
   ignored for that reason; neither are credentials to be pasted into chat, commits, or logs.
 - Do not mutate production resources, push code, or deploy without an explicit, scoped instruction.
