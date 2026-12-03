@@ -52,6 +52,12 @@ describe('the Worker has no cloud AI provider chain', () => {
     expect(files.map((p) => mentions(join(ROOT, p))).flat()).toEqual([]);
   });
 
+  // The CSP is written into the artifact by the release builder, not by the Worker, so a provider host
+  // left there is a ghost the Worker scan above cannot see.
+  it('keeps every retired provider out of the release CSP', () => {
+    expect(mentions(join(ROOT, 'scripts/build-release.mjs'))).toEqual([]);
+  });
+
   it('answers 404 for a POST to the retired AI route', async () => {
     expect((await dispatch('/api/ai')).status).toBe(404);
   });

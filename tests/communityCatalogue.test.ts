@@ -133,6 +133,56 @@ function runGenerator(outDir: string, extra: Record<string, string> = {}) {
   });
 }
 
+/**
+ * The pages that advertise the product have to agree with the catalogue they link to. A 37-tool sweep
+ * left the older number in `<title>`/`<meta>` tags that no data-file scan reads, and three sentences
+ * about cloud AI survived on the homepage after the AI routes were deleted. `legal.html` is excluded
+ * because privacy wording is the owner's to approve, and `usage.html` because it is the signed-in
+ * dashboard Plan B removes along with the accounts.
+ */
+describe('the marketing pages match the catalogue', () => {
+  const EXCLUDED = ['legal.html', 'usage.html'];
+  const pages = readdirSync(join(ROOT, 'site'))
+    .filter((f) => f.endsWith('.html') && !EXCLUDED.includes(f))
+    .sort();
+  // The webmanifest is the sentence an installed PWA shows, so it states the count too.
+  const sources = [...pages, 'assets/site.webmanifest'].map((f) => ({
+    f,
+    text: readFileSync(join(ROOT, 'site', f), 'utf8'),
+  }));
+
+  it('scans every shipping page but the two owned by another plan', () => {
+    expect(pages).toEqual([
+      '404.html', 'account.html', 'financial.html', 'index.html', 'pricing.html',
+      'receipts.html', 'support.html', 'tools.html', 'upgrade.html',
+    ]);
+  });
+
+  it('states the catalogue count everywhere a count appears', () => {
+    const size = catalogue().length;
+    const stale = sources.flatMap(({ f, text }) =>
+      [...text.matchAll(/(\d{1,3})\s+(?:document\s+)?tools\b/gi)]
+        .filter((m) => Number(m[1]) !== size)
+        .map((m) => `${f}: "${m[0]}"`),
+    );
+    expect(stale).toEqual([]);
+  });
+
+  it('states the count in words as thirty-six, never an older number', () => {
+    const hits = sources.flatMap(({ f, text }) =>
+      [...text.matchAll(/\b(?:twenty|thirty|forty)[- ]?(?:one|two|three|four|five|six|seven|eight|nine|ty)\b/gi)]
+        .filter((m) => !/^thirty[- ]six$/i.test(m[0]))
+        .map((m) => `${f}: "${m[0]}"`),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it('promises no AI capability on any page', () => {
+    const hits = sources.flatMap(({ f, text }) => [...text.matchAll(/\bAI\b/g)].map(() => `${f}: AI`));
+    expect(hits).toEqual([]);
+  });
+});
+
 describe('one catalogue, generated pages, shared parity', () => {
   it('generator writes one page per slug and deletes the page of a slug that is gone', () => {
     const dir = mkdtempSync(join(tmpdir(), 'prism-features-'));

@@ -1,7 +1,7 @@
 {
   "name": "Prism File Hero",
   "short_name": "PFH",
-  "description": "Thirty-seven local-first document tools plus a South African financial engine.",
+  "description": "Thirty-six local-first document tools plus a South African financial engine.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0b0f16",

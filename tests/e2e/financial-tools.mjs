@@ -188,19 +188,27 @@ try {
     await page.close();
   }
 
-  // 5. Portfolio page loads with an uploader (the run itself needs a holdings statement fixture).
+  // 5. Portfolio, run for real: a bank statement has no holdings, so the page must say so rather than
+  //    hand back a workbook built from a file it could not read.
   {
     const page = await openTool('features/portfolio-statements.html');
     ok('portfolio: the uploader is present', (await page.locator('.tool-drop').count()) === 1);
-    await page.screenshot({ path: join(OUT, 'portfolio.png') });
     await noPaywall(page, 'portfolio-statements');
+    await runWith(page, july);
+    const dlCount = await page.locator('.tool-result-dl').count();
+    const errText = await page.locator('.tool-error').innerText().catch(() => '');
+    ok('portfolio: a bank statement yields no workbook', dlCount === 0, `${dlCount} download control(s)`);
+    ok('portfolio: the refusal names what is missing', /holding/i.test(errText), errText.trim().slice(0, 160) || 'no .tool-error');
+    await page.screenshot({ path: join(OUT, 'portfolio-refused.png') });
     await page.close();
   }
 
   // 6. Nothing reached the network, and no worker/core asset failed to load.
   {
     const all = results.flatMap((r) => r.issues.map((i) => `${r.path} ${i}`));
-    const assetFailures = all.filter((i) => /Failed to load|404|worker|core|\.wasm|\.mjs/i.test(i));
+    // A bare "404" would match the server's ephemeral port, so statuses come from the http entries the
+    // collector already prefixes.
+    const assetFailures = all.filter((i) => /Failed to load|worker|core|\.wasm|\.mjs/i.test(i) || /http [45]\d\d:/i.test(i));
     ok('console: no failed load for worker or core files', assetFailures.length === 0, assetFailures.join(' | '));
     ok('network: no request left the local server', blocked.length === 0, [...new Set(blocked)].join(' | '));
     if (all.length) console.log(`NOTE  console/http messages seen (not asserted): ${all.length}\n      ${all.slice(0, 12).join('\n      ')}`);

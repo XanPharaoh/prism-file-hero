@@ -2735,3 +2735,74 @@ sha256 `16f1ce37f5c6708c94e4a5455f35bded84b009d30e8f3ebb8c217b201a01f772` (build
 and the e2e deliberately scopes its wording check to the page body. `npm run check:quota` is still red
 by design until Plan B tears the metering lists down. The Worker's internal-desktop device activation
 lost its only verifier with the AI route and awaits the owner's decision.
+
+## 2026-12-03 — Plan A final review: marketing copy, release CSP, and a browser proof for portfolio
+
+A fresh reviewer read the whole branch (`32217b7..3f6e1b0`, 11 commits) and found three things the
+per-task gates could not see. Each is now fixed with a test that failed first.
+
+**1. The 37→36 sweep was partial.** Task A5 updated the visible strings ("Browse all 37 tools" → 36 in
+`site/404.html`) but left the number in `<title>`/og/twitter meta tags and in one FAQ sentence, and left
+"Thirty-seven" in `site/index.html:107` and in the PWA description
+(`site/assets/site.webmanifest:4`). A visitor could read 37 on the tools page title while the page body
+said thirty-six. Measured before the fix: 7 numeric and 2 spelled-out stale counts.
+
+**2. Cloud AI survived on the public pages.** Nine sentences still advertised it — "Local tools run on
+your device; cloud AI is opt-in" (three times on the homepage), "the full AI suite", "Full AI Labs
+suite", "Highest AI-page and global caps" and a data-flow sentence on `site/pricing.html`, and "Cloud AI
+runs server-side only when you choose a tool that needs it" on `site/upgrade.html`. The AI Labs family is
+not in the catalogue (groups are organize/convert/optimize/security/ocr/financial), so these described a
+feature the product no longer has. The homepage's "and 30 more" was the same arithmetic error in another
+form: seven named actions plus 30 is 37, so it now reads "and 29 more".
+
+**3. The release CSP still allowed the retired AI provider.** `scripts/build-release.mjs:25` carried
+`https://integrate.api.nvidia.com` in `connect-src`, so every published response granted a browser
+permission for a host no code calls. The Worker scan in `tests/workerAiRemoval.test.ts` only read
+`worker/src`, `worker/wrangler.toml` and three site scripts, which is why it stayed green.
+
+New assertions, all RED before the fixes and GREEN after:
+
+| Test | RED measured | Now |
+| :--- | :--- | :--- |
+| `communityCatalogue.test.ts` → "states the catalogue count everywhere a count appears" | 7 stale counts | pass |
+| `communityCatalogue.test.ts` → "states the count in words as thirty-six, never an older number" | `assets/site.webmanifest: "Thirty-seven"`, `index.html: "Thirty-seven"` | pass |
+| `communityCatalogue.test.ts` → "promises no AI capability on any page" | 9 `AI` matches across `index/pricing/upgrade` | pass |
+| `workerAiRemoval.test.ts` → "keeps every retired provider out of the release CSP" | `['scripts/build-release.mjs: nvidia']` | pass |
+
+`legal.html` and `usage.html` are deliberately outside that scan: privacy wording is the owner's to
+approve, and `usage.html` is the signed-in dashboard that leaves with the accounts in Plan B. That
+exclusion is a test line, not a comment, so removing it is a visible decision.
+
+**4. The portfolio page had never been run in a browser.** Task A9 checked that its uploader renders.
+It now runs `features/portfolio-statements.html` against `July 2026.pdf` (a bank statement) and requires
+no download control plus a `.tool-error` naming holdings. To prove the two assertions bite,
+`site/assets/tool.js:622` was pointed at the bank runner: **17 passed / 2 failed**
+("a bank statement yields no workbook — 1 download control(s)", "the refusal names what is missing — no
+.tool-error"); restored, **19 passed / 0 failed**, twice, with `external requests blocked: 0`. No
+holdings-bearing statement PDF exists in `tests/fixtures` — all four are bank pages — so the portfolio
+*success* path is still only proven in vitest against the Sanlam/FNB layouts in
+`tests/investmentExtractService.test.ts`. A real portfolio statement is an owner action.
+
+While re-running that gate, one assertion flipped red on a single run and passed on the others: the
+console filter tested the string `404` against messages that embed the server's ephemeral port, and that
+run happened to bind `40451`. The filter now reads statuses from the collector's own `http <code>:`
+prefix instead of hunting a bare number in free text.
+
+**Not done, and why.** The internal desktop activation screen
+(`src/components/InternalActivationGate.tsx:45`) still says "unlimited runs"; that component is not in
+the published artifact and whether to keep internal activation at all is one of the three open owner
+decisions. `CHANGELOG.md` gets no entry — its last commit is 2026-10-26 and this file is the record.
+`.tool-result-note` still has no CSS rule, which is a styling pass for Plan C. The portfolio adapter
+still builds its workbook before reading the review flag; because that page has no Validated/draft
+control, `finOut()` labels the download "Unverified draft. …" whenever `requiresReview` is set, so the
+user gets a labelled file rather than a silent claim.
+
+| Gate | Result |
+| :--- | :--- |
+| `npx tsc --noEmit` | exit 0 |
+| `npm run typecheck --prefix worker` | exit 0 |
+| `npm test` | 106 files, 1082 passed / 4 skipped (1086), exit 0 |
+| `npm run check:asset-integrity` | exit 0 — 47 pages, 225 fingerprinted refs, 182 SRI-pinned |
+| `npm run release:build` | exit 0 — `nvidia` gone from `deploy/_worker.js` and `deploy/_headers` |
+| `PAGES_PORT=8791 npm run check:release` | 44 passed, 0 failed |
+| `node tests/e2e/financial-tools.mjs` | 19 passed, 0 failed, 0 external requests |
