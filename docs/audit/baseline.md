@@ -2670,3 +2670,68 @@ crossed it yet. No real sign-in/dashboard session was driven on production after
 credentials used); receipts and the pause/stop flows were exercised against the local Worker and the
 preview. The retention-ladder pass 2 (discounted revise + 3-month auto-resume cron) remains
 spec-pending, with the live-catalog creation as a terminal handoff.
+
+## 2026-12-03 — Plan A finished: 36 browser-only tools, no cloud AI, measured in a real browser
+
+Plan A (`docs/superpowers/plans/community/A-community-catalogue-local-tools.md`, tasks A0–A9) moved the
+public product to 36 tools that run in the tab, on the visitor's file, with no account and no cloud AI
+provider anywhere in the Worker. Branch `community/a-catalogue`; nothing was deployed.
+
+**What the end-to-end gate caught (both were real, both are now fixed)**
+
+- `site/tools/generate-features.mjs` wrote a paywall into every tool page it generated: a
+  `Compare plans` link to `pricing.html` in the hero and a closing slab reading *"Unlimited runs,
+  advanced OCR and the AI suite are what Pro unlocks"* with an `Upgrade to Pro` button. 36 pages ×
+  5 forbidden strings = **180 hits**. The data-level scan in `tests/communityCatalogue.test.ts` could
+  not see it because the copy lives in the template, not in `features.data.js`. The template now
+  carries one `Use this tool` anchor and the line *"No install and no account · it runs in this tab,
+  on your file."*
+- `site/assets/tool.js` closed every failed run with *"Try the app for this file."* — a pointer at the
+  `/app` surface retired on 2026-11-30. The sentence is gone; the error keeps the real reason.
+
+**Gates, as measured for this entry**
+
+| Gate | Result |
+| :--- | :--- |
+| `npx tsc --noEmit` | exit 0 |
+| `npm run typecheck --prefix worker` | exit 0 |
+| `npm test` | 106 files, **1077 passed / 4 skipped of 1081**, exit 0 (the 4 informational `FAIL` strings in the log are the pre-existing evidence rows also present in the A0 baseline capture) |
+| `npm run build:financial` | exit 0, 1 chunk, 0 assets |
+| `node site/tools/generate-features.mjs` | **36** pages written, 0 stale removed |
+| `node site/tools/generate-sitemap.mjs` | sitemap.xml **40** urls |
+| `node site/tools/asset-version.mjs` | 0 pages needed a pin change, 9 distinct fingerprints |
+| `npm run check:asset-integrity` | exit 0 — 47 pages, 225 fingerprinted references, 182 SRI |
+| `node tests/e2e/financial-tools.mjs` | **17 passed, 0 failed**, 0 external requests |
+| `npm run release:build` | `deploy/` 163 files, 35,758,784 bytes |
+| `npm run check:release` | **44 passed, 0 failed** (default-env Worker on :8787; `PAGES_PORT=8791` because a stale preview server still holds :8790) |
+
+The two new tests were watched red first: the generated-page copy scan failed with the 180 hits above
+and passes now; `names no retired app when a run fails` failed against the old sentence
+(`1 failed | 20 skipped`) and passes with it removed.
+
+**What the browser run proves** (`tests/e2e/financial-tools.mjs`, Playwright over a static server on
+127.0.0.1 with every other host aborted, so no request can leave the machine)
+
+- `features/pdf-to-excel.html`: a text-layer PDF → a real download named `pdf-to-excel.xlsx` (6,401 bytes).
+- `features/bank-statement-to-xlsx.html`: `July 2026.pdf` with the default `Validated workbook` mode →
+  `bank-statement.xlsx` (9,241 bytes). With `Unverified draft` selected the page shows that label, and
+  the run answers with a file, a label, or an error — never silence.
+- `scanned-statement.pdf` is refused honestly: *"Couldn't run that here. This PDF is a scan with no
+  readable text layer. Run OCR to Searchable PDF first, then extract again."*
+- `features/portfolio-statements.html` mounts its uploader.
+- No console failure and no 4xx/5xx naming a worker or core asset (the pdf.js worker and the financial
+  bundle both load from disk), and no page body on any of the three carries sign-in / upgrade /
+  consent / premium wording. The 41 console messages the run collected are warnings from the pipeline
+  itself (Tailwind CDN notice, canvas `willReadFrequently`, and the scan's blank-page OCR retries); they
+  are printed by the script and not asserted on.
+- Evidence: `evidence/e2e-financial/{pdf-to-excel,bank-validated,bank-scanned-error,bank-draft-error,portfolio}.png`
+  and the two downloaded workbooks beside them (directory is git-ignored).
+
+Financial bundle at this commit: `site/assets/generated/financial-tools.js`, 5,548,766 bytes,
+sha256 `16f1ce37f5c6708c94e4a5455f35bded84b009d30e8f3ebb8c217b201a01f772` (build output, not in git).
+
+**Not proven, and not claimed:** production behaviour; no deploy performed. The nav still renders a
+`Sign in` chip outside `<main>` and a `Pricing` link — Plan B removes the account and pricing surfaces,
+and the e2e deliberately scopes its wording check to the page body. `npm run check:quota` is still red
+by design until Plan B tears the metering lists down. The Worker's internal-desktop device activation
+lost its only verifier with the AI route and awaits the owner's decision.

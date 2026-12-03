@@ -211,14 +211,14 @@
 
 **Files:** Create `tests/e2e/financial-tools.mjs`. Append to `docs/audit/baseline.md`.
 
-- [ ] **Step 1:** Write a Playwright script. Serve `site/` after `npm run build:financial`, then:
+- [x] **Step 1:** Write a Playwright script. Serve `site/` after `npm run build:financial`, then:
   - `/features/pdf-to-excel.html`: upload the A1 fixture → a download named `pdf-to-excel.xlsx` appears.
   - `/features/bank-statement-to-xlsx.html`: upload `July 2026.pdf` → the Export mode select shows `Validated workbook` → a download appears.
   - Same page, upload `scanned-statement.pdf` → either a download appears, or an honest error appears. The console has no `Failed to load` / 404 for worker or core files.
   - Choose `Unverified draft` → the label text is visible on the page.
   - `/features/portfolio-statements.html` → the page loads and the uploader is present.
   - On all three pages: no element matching `/sign in|upgrade|consent|premium/i`.
-- [ ] **Step 2: Run every gate** and record each pass count:
+- [x] **Step 2: Run every gate** and record each pass count:
   - `npx tsc --noEmit`
   - `npm run typecheck --prefix worker`
   - `npm test`
@@ -226,7 +226,7 @@
   - `npm run check:asset-integrity`
   - `node tests/e2e/financial-tools.mjs`
   - `npm run release:build && npm run check:release` (local Worker on :8787)
-- [ ] **Step 3:** Append a dated entry to `docs/audit/baseline.md` with the pass counts, `36` generated slugs, the bundle bytes plus `sha256sum` of the bundle, screenshot paths, and a line `Not proven: production behaviour; no deploy performed.`
-- [ ] **Step 4:** Commit `test(tools): verify the local-only 36-tool catalogue`.
+- [x] **Step 3:** Append a dated entry to `docs/audit/baseline.md` with the pass counts, `36` generated slugs, the bundle bytes plus `sha256sum` of the bundle, screenshot paths, and a line `Not proven: production behaviour; no deploy performed.`
+- [x] **Step 4:** Commit `test(tools): verify the local-only 36-tool catalogue`.
 
 **Plan A done when:** every gate passes and the failing-test list is no longer than the baseline.

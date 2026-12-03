@@ -741,7 +741,7 @@
       }).catch(function (err) {
         outCol.innerHTML = "";
         var reasons = err && Array.isArray(err.reasons) ? err.reasons : null;
-        if (!reasons) { outCol.appendChild(el("div", "tool-error", "Couldn't run that here. " + ((err && err.message) || "") + " Try the app for this file.")); }
+        if (!reasons) { outCol.appendChild(el("div", "tool-error", "Couldn't run that here. " + ((err && err.message) || ""))); }
         else {
           // A refused validated export has nothing to download yet, so the page says why and how to
           // get the draft instead of pretending a file exists.

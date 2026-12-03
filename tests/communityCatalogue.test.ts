@@ -165,6 +165,28 @@ describe('one catalogue, generated pages, shared parity', () => {
     }
   });
 
+  it('generated tool pages carry no paywall or AI copy in their body', () => {
+    const out = mkdtempSync(join(tmpdir(), 'prism-features-'));
+    const res = runGenerator(out);
+    try {
+      expect(res.status, res.stderr.slice(0, 500)).toBe(0);
+      const pages = readdirSync(out).filter((f) => f.endsWith('.html'));
+      expect(pages.length).toBe(36);
+      const soft = /sign in|upgrade|consent|premium|pricing/i;
+      const hard = /\bAI\b|\bPro\b/;
+      const hits = pages.flatMap((f) => {
+        const html = readFileSync(join(out, f), 'utf8');
+        const body = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
+        const found = [...new Set(body.match(new RegExp(soft.source, 'gi')) || [])];
+        const exact = [...new Set(body.match(new RegExp(hard.source, 'g')) || [])];
+        return [...found, ...exact].map((m) => `${f}: ${m}`);
+      });
+      expect(hits).toEqual([]);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+
   it('site.js renders the tool grid from the catalogue, not from its own list', () => {
     expect(siteSrc).not.toMatch(/var TOOLS = \[/);
     expect(siteSrc).not.toMatch(/var FINANCIAL = \[/);

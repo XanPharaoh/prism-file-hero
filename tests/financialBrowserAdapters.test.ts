@@ -463,4 +463,16 @@ describe('the financial bundle in the site tool UI', () => {
     expect(scripts(t)).toBe(1);
     expect(t.text('.tool-error')).toContain('the financial bundle loaded without defining PrismFinancial');
   });
+
+  it('names no retired app when a run fails', async () => {
+    const t = await siteTool('bank-statement-to-xlsx', 'Bank Statement to XLSX');
+    const fin = finStub({
+      bankStatementToXlsx: () => Promise.reject(new Error('This PDF is a scan with no readable text layer.')),
+    });
+    t.w.PrismFinancial = fin.stub;
+    await pressRun(t, [pdfStub()]);
+
+    expect(t.text('.tool-error')).toContain('This PDF is a scan with no readable text layer.');
+    expect(t.text('.tool-error')).not.toMatch(/app\b/i);
+  });
 });
