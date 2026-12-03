@@ -60,7 +60,6 @@ export const TOOL_CATALOG: CatalogTool[] = [
   // Convert
   { id: 'pdf-to-excel', siteSlug: 'pdf-to-excel', runner: 'pdf-to-excel', appId: 'pdf-to-excel', family: 'Convert', exec: ['desktop', 'web-ai'] },
   { id: 'pdf-to-word', siteSlug: 'pdf-to-word', runner: 'pdf-to-word', appId: 'pdf-to-word', family: 'Convert', exec: ['desktop', 'web-ai'] },
-  { id: 'pdf-to-docx', siteSlug: 'pdf-to-word', runner: null, appId: 'pdf-to-docx', family: 'Convert', exec: ['desktop'] },
   { id: 'pdf-to-text', siteSlug: 'pdf-to-plain-text', runner: 'pdf-to-plain-text', appId: 'pdf-to-text', family: 'Convert', exec: ['browser', 'desktop', 'offline'] },
   { id: 'pdf-to-md', siteSlug: 'pdf-to-markdown', runner: 'pdf-to-markdown', appId: 'ocr-to-md', family: 'Convert', exec: ['web-ai', 'desktop'] },
   { id: 'pdf-to-jpg', siteSlug: 'pdf-to-jpg', runner: 'pdf-to-jpg', appId: 'pdf-to-jpg', family: 'Convert', exec: ['browser', 'desktop', 'offline'] },
@@ -86,24 +85,15 @@ export const TOOL_CATALOG: CatalogTool[] = [
   // OCR / AI Labs
   { id: 'ocr-searchable', siteSlug: 'ocr-to-searchable-pdf', runner: 'ocr-to-searchable-pdf', appId: null, family: 'OCR', exec: ['desktop', 'web-ai', 'offline'] },
   { id: 'ocr-to-md', siteSlug: 'ocr-to-markdown', runner: 'ocr-to-markdown', appId: 'ocr-to-md', family: 'OCR', exec: ['web-ai', 'desktop'] },
-  { id: 'ocr', siteSlug: 'ocr-to-markdown', runner: null, appId: 'ocr', family: 'OCR', exec: ['desktop'] },
-  // AI Labs — these four have a real site AI adapter (tool.js aiCall) + app handler.
-  { id: 'compare', siteSlug: 'compare-pdf', runner: 'compare-pdf', appId: 'compare', family: 'AI Labs', exec: ['web-ai', 'desktop'], siteAi: true, siteExecutable: true },
-  { id: 'grammar-check', siteSlug: 'grammar-and-spell-check', runner: 'grammar-and-spell-check', appId: 'grammar-check', family: 'AI Labs', exec: ['web-ai'], siteAi: true, siteExecutable: true },
-  { id: 'pdf-qa', siteSlug: 'pdf-qa-assistant', runner: 'pdf-qa-assistant', appId: 'pdf-qa', family: 'AI Labs', exec: ['web-ai'], siteAi: true, siteExecutable: true },
-  { id: 'pdf-summary', siteSlug: 'pdf-summary', runner: 'pdf-summary', appId: 'pdf-summary', family: 'AI Labs', exec: ['web-ai'], siteAi: true, siteExecutable: true },
 
   // Finance — availability recorded HONESTLY. `siteExecutable:false` + no runner/adapter means
   // the SITE cannot run them today (they open the desktop app). `impl` is where the capability
   // actually lives; a null impl means it is NOT implemented anywhere (an advertised-but-missing
   // capability the UI must not present as working).
   { id: 'ledger-guard', siteSlug: 'ledger-guard', runner: 'ledger-guard', appId: null, family: 'Finance', exec: ['desktop', 'web-ai'], impl: 'services/ledgerGuard + reconciliationService', siteExecutable: true },
-  { id: 'bank-statement-to-xlsx', siteSlug: 'bank-statement-to-xlsx', runner: null, appId: 'pdf-to-excel', family: 'Finance', exec: ['desktop', 'web-ai'], impl: 'services/documentService (app only)', siteExecutable: false },
-  { id: 'vat-ready-workbooks', siteSlug: 'vat-ready-workbooks', runner: null, appId: null, family: 'Finance', exec: ['desktop', 'web-ai'], impl: 'pipeline/workbookPreProcessor.mjs (CLI; not a UI handler)', siteExecutable: false },
-  { id: 'per-client-rules-engine', siteSlug: 'per-client-rules-engine', runner: null, appId: null, family: 'Finance', exec: ['desktop'], impl: 'pipeline/clientRulesEngine.mjs (CLI; not a UI handler)', siteExecutable: false },
+  { id: 'bank-statement-to-xlsx', siteSlug: 'bank-statement-to-xlsx', runner: 'bank-statement-to-xlsx', appId: 'pdf-to-excel', family: 'Finance', exec: ['browser', 'desktop'], impl: 'services/documentService', siteExecutable: true },
   // NOT implemented anywhere — the site/app must present this as unavailable, not as a feature.
-  { id: 'industry-templates', siteSlug: 'industry-templates', runner: null, appId: null, family: 'Finance', exec: ['desktop'], impl: null, siteExecutable: false, available: false },
-  { id: 'portfolio-statements', siteSlug: 'portfolio-statements', runner: null, appId: 'portfolio-statements', family: 'Finance', exec: ['desktop', 'web-ai'], impl: 'services/investmentExtractService (app handler)', siteExecutable: false },
+  { id: 'portfolio-statements', siteSlug: 'portfolio-statements', runner: 'portfolio-statements', appId: 'portfolio-statements', family: 'Finance', exec: ['browser', 'desktop'], impl: 'services/investmentExtractService', siteExecutable: true },
 ];
 
 export const CATALOG_BY_SLUG: Record<string, CatalogTool> = (() => {

@@ -140,7 +140,7 @@
 
 **Files:** Modify `site/assets/features.data.js`. Create `tests/communityCatalogue.test.ts`.
 
-- [ ] **Step 1: Write the tests:**
+- [x] **Step 1: Write the tests:**
   - `has exactly 36 unique slugs`.
   - `removed slugs are absent` (the 7 from the guide).
   - `every related slug exists`.
@@ -149,10 +149,10 @@
   - `every entry runs in the browser`: `runs` deep-equals `["browser"]`.
   - `every slug has a runner in tool.js` (read the `tool.js` source and look for each slug as a config key).
   - `no AI/Pro/pricing words` in any string field: `/\bAI\b|Pro\b|pricing|premium|upgrade/i`.
-- [ ] **Step 2:** Run it. Expect: FAIL (43 entries).
-- [ ] **Step 3:** Edit the data: delete the 7 entries, remove their slugs from every `related` list, rename and retag `pdf-to-excel`, set `runs: ["browser"]` everywhere, and add `group` using the guide table.
-- [ ] **Step 4:** Run it. Expect: PASS.
-- [ ] **Step 5:** Commit `feat(site): reduce the catalogue to 36 browser tools`.
+- [x] **Step 2:** Run it. Expect: FAIL (43 entries).
+- [x] **Step 3:** Edit the data: delete the 7 entries, remove their slugs from every `related` list, rename and retag `pdf-to-excel`, set `runs: ["browser"]` everywhere, and add `group` using the guide table.
+- [x] **Step 4:** Run it. Expect: PASS.
+- [x] **Step 5:** Commit `feat(site): reduce the catalogue to 36 browser tools`.
 
 ---
 

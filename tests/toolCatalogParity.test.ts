@@ -71,14 +71,15 @@ describe('catalog ↔ advertised ↔ runner consistency', () => {
       const t = TOOL_CATALOG.find(x => x.id === id)!;
       expect(advertised.get(t.siteSlug) || []).not.toContain('browser');
     }
-    // Genuinely unimplemented capabilities (no runner, no app id, no pipeline impl). portfolio-
-    // statements is wired to services/investmentExtractService, so only industry-templates remains.
+    // Genuinely unimplemented capabilities (no runner, no app id, no pipeline impl). None may exist:
+    // Plan A removed `industry-templates` from the catalogue instead of leaving an advertised feature
+    // with no implementation behind it.
     const unimplemented = TOOL_CATALOG.filter((t) => !t.runner && !t.appId && !t.impl).map((t) => t.id);
-    expect(unimplemented).toEqual(['industry-templates']);
+    expect(unimplemented).toEqual([]);
     // Whatever is marked available:false must be the SAME thing the unimplemented set reports —
     // the UI cannot present it as working while the catalog says it is not implemented.
     const unavailable = TOOL_CATALOG.filter((t) => t.available === false).map((t) => t.id);
-    expect(unavailable).toEqual(['industry-templates']);
+    expect(unavailable).toEqual([]);
     for (const id of unavailable) {
       const t = TOOL_CATALOG.find((x) => x.id === id)!;
       expect(advertised.get(t.siteSlug) || []).not.toContain('browser');

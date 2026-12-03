@@ -213,3 +213,31 @@ type-check it. Task A3's Vite build is the compile gate for this file.
 - Ledger Guard statuses come from `tool.js:606`: any issue → `WARN`, and `badRows / txn > 0.3` →
   `BLOCKED`. The fixture drives the latter with three movements whose stated balances contradict every
   running balance, plus a closing row 25.00 away from `opening + sum`.
+
+## Catalogue facts (Task A5)
+
+- `site/assets/features.data.js` is the only site catalogue: `TOOLS` + `FINANCIAL`, `ALL = TOOLS.concat(FINANCIAL)`.
+  The data file has no `PRISM` export statement — it assigns `window.PRISM_DATA`-style globals, so the test loads it
+  with `new Function('window', src)` on a sandbox object and reads `sandbox.PRISM.ALL`. A plain `import` would not
+  run the assignment.
+- Entries now carry `group: "organize|convert|optimize|security|ocr|financial"` inserted right after `family`,
+  because `family` is a display string ("Organize", "Security") and the counts in the execution guide are keyed to
+  the lowercase group ids. A6 reads `group` from `PRISM.ALL` instead of a hard-coded list in `site.js`.
+- The 7 pruned slugs (`compare-pdf`, `grammar-and-spell-check`, `pdf-qa-assistant`, `pdf-summary`,
+  `vat-ready-workbooks`, `per-client-rules-engine`, `industry-templates`) are deleted by brace-counting each
+  `{ slug:` object, not by regex over the whole file — a nested `related: [...]` line makes a naive `},` split
+  drop the wrong brace.
+- Pruning the site data alone breaks `tests/toolCatalogParity.test.ts` (its first assertion maps
+  `TOOL_CATALOG.siteSlug` against `features.data.js`), so A5 had to pull forward part of A6 Step 5:
+  9 rows deleted from `shared/catalog/toolCatalog.ts` — the 7 above plus two alias duplicates
+  (`pdf-to-docx`, `ocr`) that pointed at the same app handlers as other rows. 37 `siteSlug:` rows remain;
+  A6 reduces this to one per public slug.
+- `bank-statement-to-xlsx` and `portfolio-statements` are now truthful in the shared catalog: `runner` set
+  (A3/A4 wired them), `exec: ['browser','desktop']`, `siteExecutable: true`, and the app ids they reuse
+  (`pdf-to-excel` for the bank statement, since the app's generic extractor is the same code path).
+- `tests/toolCatalogParity.test.ts` expected `['industry-templates']` in two "reported honestly" assertions.
+  With the entry gone from the catalogue those became `[]`, which is the stricter form of the same rule:
+  an advertised feature with no implementation may not exist at all.
+- `site/assets/tool.js` still defines 4 runner keys for slugs nothing advertises any more (the `web-ai`
+  adapters and their fallbacks). Dead but harmless; A7/A8 delete them with the AI chain, and the A5 test
+  asserts only that every advertised slug has a key — not the converse.
