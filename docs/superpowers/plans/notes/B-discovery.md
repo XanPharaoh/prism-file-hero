@@ -306,3 +306,16 @@ Discovered while making `npm run check:release` honest without a stack:
    fail, and the reverted files make them pass.
 4. `package.json` also still carried `test:internal-desktop`, which runs `tests/internalAiAuth.test.ts` —
    a file Plan A deleted. A command that can only fail is not a fallback, so it went with the rest.
+
+
+## B5 → B6: the script B6 Step 2 tells you to rewrite no longer exists
+
+`scripts/schema-release-check.mjs` was deleted in B5 (its whole body was the PayPal-era fresh-install vs
+upgrade comparison plus the billing-table coverage assertions, and it read
+`20261010000006_paypal_billing.sql` as its split point). Plan B Task B6 Steps 2, 3, 5 and 6 still name
+`npm run check:schema-release`. The intent survives, and it belongs in the test B6 already creates:
+`tests/communitySchemaRetirement.test.ts` is the place for the "after applying every migration, zero
+retired objects remain" query, run against a throwaway Postgres — because the migration file itself is
+immutable history and nothing else executes it. B6 should be worked that way and say so in its ledger
+line; if the owner wants a standalone `npm run` gate back, it has to be written from scratch, not
+"rewritten".

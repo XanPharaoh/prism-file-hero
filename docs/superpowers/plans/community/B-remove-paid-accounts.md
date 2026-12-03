@@ -141,13 +141,13 @@
 
 **Files:** Modify `scripts/release-artifact-check.mjs`, `scripts/staging-probe.mjs`, `.github/workflows/deploy.yml`, `package.json`, and overlapping tests. Delete retired scripts.
 
-- [ ] **Step 1: Add release-fixture tests:** the built artifact has none of the 5 paid HTML files, no `clerk` file or string, no `/api/billing` or `/api/usage`, and no Supabase/Clerk origin in the CSP. It does contain the 6 B1 redirects. The staging probe source sends no credentials.
-- [ ] **Step 2:** Run `npm run release:build && npm run check:release`. Expect: FAIL on the old paid assertions.
-- [ ] **Step 3:** `release-artifact-check.mjs`: remove the paid, checkout, entitlement, Clerk, and Supabase assertions, and add the free-catalogue and redirect checks. `staging-probe.mjs`: anonymous static checks, removed routes return 404, plus noindex/robots behaviour.
-- [ ] **Step 4:** `deploy.yml`: keep install, audit, typecheck, tests, and release checks. Remove Clerk/Supabase build secrets, database setup, **any automatic migration step**, and the paid artifact assertions. Add no PayPal values.
-- [ ] **Step 5:** Delete scripts that exist only for subscriptions, plans, quotas, Clerk journeys, auth isolation, paid output, checkout, and remote billing, along with their `package.json` commands. Keep secret scanning, asset integrity, uploader/site-guard, OCR, and generic browser checks.
-- [ ] **Step 6:** Run `npm run release:build && npm run check:release` (local Worker on :8787), `npm run check:asset-integrity`, and `npm test`. Expect: PASS.
-- [ ] **Step 7:** Commit `test(release): gate the free product and delete paid checks`.
+- [x] **Step 1: Add release-fixture tests:** the built artifact has none of the 5 paid HTML files, no `clerk` file or string, no `/api/billing` or `/api/usage`, and no Supabase/Clerk origin in the CSP. It does contain the 6 B1 redirects. The staging probe source sends no credentials.
+- [x] **Step 2:** Run `npm run release:build && npm run check:release`. Expect: FAIL on the old paid assertions.
+- [x] **Step 3:** `release-artifact-check.mjs`: remove the paid, checkout, entitlement, Clerk, and Supabase assertions, and add the free-catalogue and redirect checks. `staging-probe.mjs`: anonymous static checks, removed routes return 404, plus noindex/robots behaviour.
+- [x] **Step 4:** `deploy.yml`: keep install, audit, typecheck, tests, and release checks. Remove Clerk/Supabase build secrets, database setup, **any automatic migration step**, and the paid artifact assertions. Add no PayPal values.
+- [x] **Step 5:** Delete scripts that exist only for subscriptions, plans, quotas, Clerk journeys, auth isolation, paid output, checkout, and remote billing, along with their `package.json` commands. Keep secret scanning, asset integrity, uploader/site-guard, OCR, and generic browser checks.
+- [x] **Step 6:** Run `npm run release:build && npm run check:release` (local Worker on :8787), `npm run check:asset-integrity`, and `npm test`. Expect: PASS.
+- [x] **Step 7:** Commit `test(release): gate the free product and delete paid checks`.
 
 ---
 
