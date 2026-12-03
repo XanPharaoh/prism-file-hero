@@ -29,7 +29,7 @@ export interface FileIntake {
 
 /**
  * Single intake path for every entry point (workspace dropzone and tool landing page).
- * The page total it returns is what the quota gate bills AI work against, so an entry
+ * The page total it returns is what the quota gate measures a run against, so an entry
  * point that skipped it would both show "0 pages" and under-report usage. Unlock PDF is
  * the sole exception: a user-locked file is queued with 0 pages until its password screen
  * can establish the real count before execution.

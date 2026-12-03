@@ -132,13 +132,8 @@ interface AppState {
     metaProducer: string;
     stripMetadata: boolean;
     targetSize: number;
-    allowAIFallback: boolean;
     resizeMode: 'fit' | 'fill' | 'stretch' | 'clip';
-    ocrEngine: 'tesseract' | 'gemini' | 'hybrid';
     unlockPassword: string;
-    qaQuestion: string;
-    summaryLength: 'short' | 'medium' | 'detailed';
-    summaryFocus: string;
     docxQuality: 'standard' | 'high';
     blankPageThreshold: number;
     stampText: string;
@@ -381,13 +376,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     metaProducer: '',
     stripMetadata: false,
     targetSize: 10,
-    allowAIFallback: false,
     resizeMode: 'fit',
-    ocrEngine: 'tesseract',
     unlockPassword: '',
-    qaQuestion: '',
-    summaryLength: 'medium',
-    summaryFocus: '',
     docxQuality: 'standard',
     blankPageThreshold: 0.05,
     stampText: 'APPROVED',

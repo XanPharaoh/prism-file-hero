@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChevronRight, ChevronDown } from 'lucide-react';
+import { TOOL_REGISTRY } from '../../registry/toolRegistry';
 
 interface PopularToolsGridProps {
   onSelectTool: (toolId: string) => void;
@@ -8,7 +9,7 @@ interface PopularToolsGridProps {
 
 const POPULAR_TOOLS = [
   {
-    id: 'pdf-to-word',
+    id: 'pdf-to-docx',
     name: 'PDF to Word',
     desc: 'Convert PDFs to editable Word documents',
   },
@@ -28,13 +29,13 @@ const POPULAR_TOOLS = [
     desc: 'Fill forms, sign, and black out sensitive data',
   },
   {
-    id: 'pdf-to-excel',
+    id: 'bank-statement-to-xlsx',
     name: 'Bank Statement Extraction',
     desc: 'Extract statements into clean, reconciled spreadsheets',
   },
   {
     id: 'pdf-to-excel',
-    name: 'Bank Statement to Excel',
+    name: 'PDF to Excel',
     desc: 'Reconcile bank statements with clean math',
     isPro: true,
   },
@@ -97,7 +98,7 @@ export default function PopularToolsGrid({
           onClick={onToggleAllTools}
           className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl border border-slate-200/70 dark:border-white/10 bg-white/80 dark:bg-white/5 hover:bg-white dark:hover:bg-white/10 backdrop-blur-xl text-xs font-bold text-slate-800 dark:text-slate-200 shadow-xs transition-all hover:scale-[1.01]"
         >
-          <span>See All 37 PDF Tools</span>
+          <span>See All {TOOL_REGISTRY.length} PDF Tools</span>
           <ChevronDown className="w-4 h-4" />
         </button>
       </div>

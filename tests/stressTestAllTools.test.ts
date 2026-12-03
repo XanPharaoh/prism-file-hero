@@ -10,42 +10,6 @@ import { TOOL_REGISTRY, getToolById, getToolsByCategory } from '../src/registry/
 import type { ToolID, ToolExecutionPayload } from '../src/types';
 import * as pdfService from '../services/pdfService';
 
-// Mock processWithAI to simulate AI responses for AI Labs tools
-vi.mock('../services/geminiService', () => ({
-  processWithAI: vi.fn(async (toolId: string, images: any[], options?: any) => {
-    switch (toolId) {
-      case 'pdf-to-word':
-        return { data: '# Reconstructed Document\n\nThis is a high-fidelity Markdown reconstruction from PDF.' };
-      case 'ocr':
-      case 'ocr-to-md':
-        return { data: '# OCR Transcript\n\n- Account Number: 123456789\n- Statement Date: 2026-08-04\n- Total Balance: R 15,250.00' };
-      case 'compare':
-        return { data: '## Document Comparison Report\n\n- Page 1: Opening balance match\n- Page 2: 3 additional transactions detected in Document B' };
-      case 'grammar-check':
-        return { data: '## Grammar & Spell Check Report\n\nNo major spelling or grammar errors detected. Style conforms to standard business correspondence.' };
-      case 'pdf-qa':
-        return { data: `### Answer to: "${options?.qaQuestion || 'Document Query'}"\n\nThe total closing balance on page 3 is R 12,450.00 as of 31 July 2026.` };
-      case 'pdf-summary':
-        return { data: '### Executive Summary\n\n- **Type**: Bank Statement\n- **Period**: June - July 2026\n- **Key Finding**: Net positive cash flow across 3 months.' };
-      case 'redact':
-        return {
-          data: [
-            { page: 1, text: 'CONFIDENTIAL_DATA', category: 'Account Number', x: 10, y: 10, width: 20, height: 5 },
-          ],
-        };
-      case 'pdf-to-excel':
-        return {
-          rows: [
-            { Date: '2026-06-15', Description: 'Deposit Transfer', Amount: '1250.00', Balance: '5000.00' },
-          ],
-          document_metadata: { OpeningBalance: '3750.00', ClosingBalance: '5000.00' },
-        };
-      default:
-        return { data: 'AI processed result successfully.' };
-    }
-  }),
-}));
-
 function loadFixture(filename: string): File {
   const filePath = path.resolve(__dirname, 'fixtures/statements', filename);
   const buffer = fs.readFileSync(filePath);
@@ -69,7 +33,7 @@ async function parsePdf(blob: Blob): Promise<PDFDocument> {
   return PDFDocument.load(buffer, { ignoreEncryption: true });
 }
 
-describe('PDF Tool Stress-Tester & Quality Auditor - All 37 Registered Tools', () => {
+describe('PDF Tool Stress-Tester & Quality Auditor - every registered tool', () => {
   let sbsaFile: File;
   let julyFile: File;
   let junJulFile: File;
@@ -84,10 +48,13 @@ describe('PDF Tool Stress-Tester & Quality Auditor - All 37 Registered Tools', (
     testFile = loadFixture('Test.pdf');
   });
 
-  it('verifies all 38 registered tools exist in the registry with valid metadata', () => {
-    expect(TOOL_REGISTRY.length).toBe(38);
+  it('verifies all 33 registered tools exist in the registry with valid metadata', () => {
+    expect(TOOL_REGISTRY.length).toBe(33);
     const uniqueIds = new Set(TOOL_REGISTRY.map(t => t.id));
-    expect(uniqueIds.size).toBe(38);
+    expect(uniqueIds.size).toBe(33);
+    const ids = TOOL_REGISTRY.map(t => t.id);
+    expect(ids.filter(i => ['pdf-to-word', 'compare', 'ocr-to-md', 'grammar-check', 'pdf-qa', 'pdf-summary'].includes(i))).toEqual([]);
+    expect(ids).toContain('bank-statement-to-xlsx');
 
     for (const tool of TOOL_REGISTRY) {
       expect(tool.id).toBeTruthy();
@@ -465,14 +432,25 @@ describe('PDF Tool Stress-Tester & Quality Auditor - All 37 Registered Tools', (
       expect(result.blob!.size).toBeGreaterThan(0);
     });
 
-    it('20. pdf-to-excel: parses statements and returns Excel spreadsheet with mapped rows', async () => {
+    it('20. pdf-to-excel: turns the tables a PDF carries into one sheet per page', async () => {
       const handler = getHandler('pdf-to-excel');
+
+      const result = await handler(payload([julyFile]));
+      expect(result.blob).toBeInstanceOf(Blob);
+      expect(result.filename).toMatch(/_Table\.xlsx$/);
+      expect(result.blob!.size).toBeGreaterThan(0);
+    });
+
+    it('20b. bank-statement-to-xlsx: parses statements and returns Excel spreadsheet with mapped rows', async () => {
+      const handler = getHandler('bank-statement-to-xlsx');
 
       const result = await handler(payload([sbsaFile]));
       expect(result.blob).toBeInstanceOf(Blob);
       expect(result.filename).toMatch(/_Extracted\.xlsx$/);
       expect(result.blob!.size).toBeGreaterThan(0);
-      expect(result.data).toBeDefined();
+      const rows = (result.data as { rows: Record<string, unknown>[] }).rows;
+      expect(rows.length).toBeGreaterThan(0);
+      expect(Object.keys(rows[0])).toEqual(expect.arrayContaining(['date', 'description', 'amount', 'direction', 'bankCode', 'confidence']));
     });
 
     it('21. pdf-to-jpg: converts PDF pages to JPGs packaged in ZIP archive', async () => {
@@ -651,98 +629,27 @@ describe('PDF Tool Stress-Tester & Quality Auditor - All 37 Registered Tools', (
   });
 
   // -------------------------------------------------------------
-  // AI LABS CATEGORY (7 Tools)
+  // The seven cases this file used to run against a mocked provider are gone with the provider
+  // modules. The local behaviour they stood in for is exercised with real bytes and the network
+  // removed in tests/noCloudAI.test.ts and tests/features/ocr-extraction.test.ts.
   // -------------------------------------------------------------
-  describe('AI Labs Category Tools', () => {
-    it('31. pdf-to-word: reconstructs document as structured Markdown', async () => {
-      const handler = getHandler('pdf-to-word');
-
-      const result = await handler(payload([julyFile]));
-      expect(result.blob).toBeInstanceOf(Blob);
-      expect(result.filename).toMatch(/^Document_\d+\.md$/);
-
-      const text = await result.blob!.text();
-      expect(text).toContain('# Reconstructed Document');
+  describe('Tools that used to escalate to a provider', () => {
+    it('31. the six provider-only ids resolve to no handler', () => {
+      for (const id of ['pdf-to-word', 'compare', 'ocr-to-md', 'grammar-check', 'pdf-qa', 'pdf-summary']) {
+        expect(getToolById(id as ToolID)).toBeUndefined();
+      }
     });
 
-    it('32. ocr (transcript mode): runs the OCR handler and produces a PDF', async () => {
-      // The default OCR output is now a *searchable overlay* (preserved page image +
-      // positioned invisible text) which needs the local Tesseract engine — verified in a
-      // real browser, not under this mocked fetch transport. This case exercises the
-      // explicitly-requested transcript mode, which runs over the mocked AI path.
-      const handler = getHandler('ocr');
-
-      const result = await handler(payload([robbieFile], { ocrMode: 'transcript' }));
-      expect(result.blob).toBeInstanceOf(Blob);
-      expect(result.filename).toMatch(/_OCR_Transcript\.pdf$/);
-
-      const doc = await parsePdf(result.blob!);
-      expect(doc.getPageCount()).toBeGreaterThan(0);
+    it('32. ocr is a registered local handler with no account gate', () => {
+      const tool = getToolById('ocr');
+      expect(typeof tool?.handler).toBe('function');
+      expect(tool?.requiresAuth).not.toBe(true);
     });
 
-    it('33. ocr-to-md: extracts structured Markdown from document pages', async () => {
-      const handler = getHandler('ocr-to-md');
-
-      const result = await handler(payload([robbieFile]));
-      expect(result.blob).toBeInstanceOf(Blob);
-      expect(result.filename).toMatch(/_OCR\.md$/);
-
-      const text = await result.blob!.text();
-      expect(text).toContain('# OCR Transcript');
-    });
-
-    it('34. compare: spots differences across two PDF document versions', async () => {
-      const handler = getHandler('compare');
-
-      const result = await handler(payload([julyFile, junJulFile]));
-      expect(result.blob).toBeInstanceOf(Blob);
-      expect(result.filename).toMatch(/^Comparison_Report_\d+\.txt$/);
-
-      const text = await result.blob!.text();
-      expect(text).toContain('Document Comparison Report');
-
-      // Edge case: requires exactly 2 files
-      await expect(
-        handler(payload([julyFile]))
-      ).rejects.toThrow('Comparison requires exactly 2 PDF files.');
-    });
-
-    it('35. grammar-check: performs grammar, spelling, and tone analysis', async () => {
-      const handler = getHandler('grammar-check');
-
-      const result = await handler(payload([julyFile]));
-      expect(result.blob).toBeInstanceOf(Blob);
-      expect(result.filename).toMatch(/_GrammarCheck\.md$/);
-
-      const text = await result.blob!.text();
-      expect(text).toContain('Grammar & Spell Check Report');
-    });
-
-    it('36. pdf-qa: answers user questions grounded in document content', async () => {
-      const handler = getHandler('pdf-qa');
-
-      const result = await handler(payload([julyFile], {
-        qaQuestion: 'What is the total closing balance on page 3?',
-      }));
-      expect(result.blob).toBeInstanceOf(Blob);
-      expect(result.filename).toMatch(/_QA_Answer\.md$/);
-
-      const text = await result.blob!.text();
-      expect(text).toContain('closing balance');
-    });
-
-    it('37. pdf-summary: creates executive summary with key takeaways and action items', async () => {
-      const handler = getHandler('pdf-summary');
-
-      const result = await handler(payload([sbsaFile], {
-        summaryLength: 'detailed',
-        summaryFocus: 'Financial cash flow and transactions',
-      }));
-      expect(result.blob).toBeInstanceOf(Blob);
-      expect(result.filename).toMatch(/_Summary\.md$/);
-
-      const text = await result.blob!.text();
-      expect(text).toContain('Executive Summary');
+    it('33. redact is a registered local handler with no account gate', () => {
+      const tool = getToolById('redact');
+      expect(typeof tool?.handler).toBe('function');
+      expect(tool?.requiresAuth).not.toBe(true);
     });
   });
 });

@@ -575,8 +575,9 @@ export async function processDocumentExcel(file: File, options: any): Promise<Do
     const hasSpecializedExtractor = knownBanksWithExtractors.includes(bankCode);
 
     // Phase 2: Conditional validation AFTER full bank detection (skip for known banks).
-    // Instead of halting on blank/compression issues, we flag the PDF for AI vision extraction.
-    let needsAIVision = false;
+    // Instead of halting on blank/compression issues, we flag that only an OCR pass can make the
+    // pages readable, and let the strategies try before the failure message.
+    let rasterOnly = false;
     let validation = await validatePDF(workingFile);
     if (!hasSpecializedExtractor && !validation.canExtract) {
         console.warn('[DocumentService] PDF validation issues detected.', validation.issues);
@@ -586,17 +587,17 @@ export async function processDocumentExcel(file: File, options: any): Promise<Do
             throw new Error('This PDF is password protected. Please provide the password or upload an unprotected version.');
         }
 
-        // For blank pages / compression issues: do NOT halt — route to AI vision
+        // For blank pages / compression issues: do NOT halt — the pages are raster
         const isBlankOrCompression = validation.issues.some(
             (i) => i.includes('blank') || i.toLowerCase().includes('compression') || i.toLowerCase().includes('flate')
         );
         if (isBlankOrCompression) {
-            console.warn('[DocumentService] PDF has blank/compression issues — routing directly to AI vision extraction.');
-            needsAIVision = true;
+            console.warn('[DocumentService] PDF has blank/compression issues — an OCR pass is needed first.');
+            rasterOnly = true;
         } else {
-            // Other validation failures (corrupted structure, etc.) — also try AI as last resort
-            console.warn('[DocumentService] PDF validation failed — will attempt AI vision as last resort.');
-            needsAIVision = true;
+            // Other validation failures (corrupted structure, etc.) — the local strategies still get a turn
+            console.warn('[DocumentService] PDF validation failed — continuing with local extraction.');
+            rasterOnly = true;
         }
     }
 
@@ -973,7 +974,7 @@ export async function processDocumentExcel(file: File, options: any): Promise<Do
     }
 
     // Phase 2b: Generic layout-classified rescue path
-    // Slots in ONLY after specialized extractors fail / return empty, BEFORE Vision AI / universal pipeline.
+    // Slots in ONLY after specialized extractors fail / return empty, on the local pipeline path.
     if ((!result || result.rows.length === 0) && bankCode !== 'UNKNOWN') {
         try {
             const { fullText, textItemCount } = await extractPdfTextLayer(workingFile);
@@ -1022,7 +1023,6 @@ export async function processDocumentExcel(file: File, options: any): Promise<Do
             const extractionOptions: ExtractionOptions = {
                 password: options?.password,
                 enhanceForOcr: true,
-                allowAIFallback: options?.allowAIFallback === true,
             };
 
             const extractionResult = await extractDocument(workingFile, extractionOptions);
@@ -1161,7 +1161,7 @@ export async function processDocumentExcel(file: File, options: any): Promise<Do
     if (!result) {
         const hasCompression =
             compressionIssues ||
-            needsAIVision ||
+            rasterOnly ||
             validationIssues.some(
                 issue =>
                     issue.toLowerCase().includes('compression') ||
@@ -1169,10 +1169,9 @@ export async function processDocumentExcel(file: File, options: any): Promise<Do
                     issue.toLowerCase().includes('blank')
             );
         if (hasCompression) {
-            // Surface a clear, actionable error that the toolRegistry AI fallback can catch
             const err = new Error(
-                'This PDF uses unusual compression or has blank pages. ' +
-                'Local extraction could not process it. AI vision extraction may be able to help.'
+                'This PDF is a scan with no readable text layer. ' +
+                'Run OCR to Searchable PDF first, then extract again.'
             );
             (err as any).code = 'COMPRESSION_UNREADABLE';
             throw err;
@@ -1198,7 +1197,7 @@ export async function processDocumentExcel(file: File, options: any): Promise<Do
     if (result.rows.length === 0) {
         const hasCompression =
             compressionIssues ||
-            needsAIVision ||
+            rasterOnly ||
             validationIssues.some(
                 issue =>
                     issue.toLowerCase().includes('compression') ||
@@ -1208,15 +1207,15 @@ export async function processDocumentExcel(file: File, options: any): Promise<Do
             );
         if (hasCompression) {
             const err = new Error(
-                'This PDF uses unusual compression or has blank pages. ' +
-                'Local extraction could not process it. AI vision extraction may be able to help.'
+                'This PDF is a scan with no readable text layer. ' +
+                'Run OCR to Searchable PDF first, then extract again.'
             );
             (err as any).code = 'COMPRESSION_UNREADABLE';
             throw err;
         }
         throw new Error(
-            'Unable to extract data from this PDF. The document may be corrupted, password-protected, or use an unsupported format. ' +
-                'Please try re-saving the PDF or uploading a different file.'
+            'No statement table was found in this PDF. If it is a scan, run OCR to Searchable PDF first, ' +
+                'then extract again.'
         );
     }
 

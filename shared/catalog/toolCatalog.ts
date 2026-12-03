@@ -55,13 +55,13 @@ export const TOOL_CATALOG: CatalogTool[] = [
   { id: 'header-footer', siteSlug: 'header-and-footer', runner: 'header-and-footer', appId: 'header-footer', family: 'Organize', exec: ['desktop', 'offline'] },
   { id: 'n-up', siteSlug: 'multi-page-layout', runner: 'multi-page-layout', appId: 'n-up', family: 'Organize', exec: ['desktop', 'offline'] },
   { id: 'stamp', siteSlug: 'add-stamp-badge', runner: 'add-stamp-badge', appId: 'stamp', family: 'Organize', exec: ['desktop', 'offline'] },
-  { id: 'remove-blank-pages', siteSlug: 'remove-blank-pages', runner: 'remove-blank-pages', appId: 'remove-blank-pages', family: 'Organize', exec: ['desktop', 'offline'] },
+  { id: 'remove-blank-pages', siteSlug: 'remove-blank-pages', runner: 'remove-blank-pages', appId: 'remove-blank-pages', family: 'Optimize', exec: ['desktop', 'offline'] },
 
   // Convert
   { id: 'pdf-to-excel', siteSlug: 'pdf-to-excel', runner: 'pdf-to-excel', appId: 'pdf-to-excel', family: 'Convert', exec: ['browser', 'desktop'] },
-  { id: 'pdf-to-word', siteSlug: 'pdf-to-word', runner: 'pdf-to-word', appId: 'pdf-to-word', family: 'Convert', exec: ['browser', 'desktop'] },
+  { id: 'pdf-to-word', siteSlug: 'pdf-to-word', runner: 'pdf-to-word', appId: 'pdf-to-docx', family: 'Convert', exec: ['browser', 'desktop'] },
   { id: 'pdf-to-text', siteSlug: 'pdf-to-plain-text', runner: 'pdf-to-plain-text', appId: 'pdf-to-text', family: 'Convert', exec: ['browser', 'desktop', 'offline'] },
-  { id: 'pdf-to-md', siteSlug: 'pdf-to-markdown', runner: 'pdf-to-markdown', appId: 'ocr-to-md', family: 'Convert', exec: ['browser', 'desktop'] },
+  { id: 'pdf-to-md', siteSlug: 'pdf-to-markdown', runner: 'pdf-to-markdown', appId: null, family: 'Convert', exec: ['browser', 'desktop'] },
   { id: 'pdf-to-jpg', siteSlug: 'pdf-to-jpg', runner: 'pdf-to-jpg', appId: 'pdf-to-jpg', family: 'Convert', exec: ['browser', 'desktop', 'offline'] },
   { id: 'jpg-to-pdf', siteSlug: 'jpg-to-pdf', runner: 'jpg-to-pdf', appId: 'jpg-to-pdf', family: 'Convert', exec: ['browser', 'desktop', 'android', 'offline'] },
   { id: 'extract-images', siteSlug: 'extract-images', runner: 'extract-images', appId: 'extract-images', family: 'Convert', exec: ['desktop', 'offline'] },
@@ -72,7 +72,7 @@ export const TOOL_CATALOG: CatalogTool[] = [
   { id: 'crop-resize', siteSlug: 'crop-and-resize', runner: 'crop-and-resize', appId: 'crop-resize', family: 'Optimize', exec: ['desktop', 'offline'] },
   { id: 'scan-effect', siteSlug: 'scanner-paper-look', runner: 'scanner-paper-look', appId: 'scan-effect', family: 'Optimize', exec: ['desktop', 'android', 'offline'] },
   { id: 'invert-colors', siteSlug: 'invert-colors', runner: 'invert-colors', appId: 'invert-colors', family: 'Optimize', exec: ['desktop', 'offline'] },
-  { id: 'flatten', siteSlug: 'flatten-pdf', runner: 'flatten-pdf', appId: 'flatten-pdf', family: 'Optimize', exec: ['desktop', 'offline'] },
+  { id: 'flatten', siteSlug: 'flatten-pdf', runner: 'flatten-pdf', appId: 'flatten-pdf', family: 'Security', exec: ['desktop', 'offline'] },
 
   // Security
   { id: 'protect', siteSlug: 'protect-pdf', runner: 'protect-pdf', appId: 'protect', family: 'Security', exec: ['desktop', 'offline'] },
@@ -82,15 +82,15 @@ export const TOOL_CATALOG: CatalogTool[] = [
   { id: 'metadata-edit', siteSlug: 'edit-metadata', runner: 'edit-metadata', appId: 'metadata-edit', family: 'Security', exec: ['browser', 'desktop', 'offline'] },
   { id: 'sanitize', siteSlug: 'sanitize-pdf', runner: 'sanitize-pdf', appId: 'sanitize', family: 'Security', exec: ['desktop', 'offline'] },
 
-  // OCR / AI Labs
-  { id: 'ocr-searchable', siteSlug: 'ocr-to-searchable-pdf', runner: 'ocr-to-searchable-pdf', appId: null, family: 'OCR', exec: ['browser', 'desktop', 'offline'] },
-  { id: 'ocr-to-md', siteSlug: 'ocr-to-markdown', runner: 'ocr-to-markdown', appId: 'ocr-to-md', family: 'OCR', exec: ['browser', 'desktop'] },
+  // OCR
+  { id: 'ocr-searchable', siteSlug: 'ocr-to-searchable-pdf', runner: 'ocr-to-searchable-pdf', appId: 'ocr', family: 'OCR', exec: ['browser', 'desktop', 'offline'] },
+  { id: 'ocr-to-md', siteSlug: 'ocr-to-markdown', runner: 'ocr-to-markdown', appId: null, family: 'OCR', exec: ['browser', 'desktop'] },
 
   // Finance — `impl` is where the capability lives and `runner` is the local browser
   // implementation shipped in Tasks A3/A4. `appId` is null where the app has no route of its
   // own; the site runs these from the financial bundle either way.
   { id: 'ledger-guard', siteSlug: 'ledger-guard', runner: 'ledger-guard', appId: null, family: 'Finance', exec: ['browser', 'desktop'], impl: 'services/ledgerGuard + reconciliationService', siteExecutable: true },
-  { id: 'bank-statement-to-xlsx', siteSlug: 'bank-statement-to-xlsx', runner: 'bank-statement-to-xlsx', appId: 'pdf-to-excel', family: 'Finance', exec: ['browser', 'desktop'], impl: 'services/documentService', siteExecutable: true },
+  { id: 'bank-statement-to-xlsx', siteSlug: 'bank-statement-to-xlsx', runner: 'bank-statement-to-xlsx', appId: 'bank-statement-to-xlsx', family: 'Finance', exec: ['browser', 'desktop'], impl: 'services/documentService', siteExecutable: true },
   // NOT implemented anywhere — the site/app must present this as unavailable, not as a feature.
   { id: 'portfolio-statements', siteSlug: 'portfolio-statements', runner: 'portfolio-statements', appId: 'portfolio-statements', family: 'Finance', exec: ['browser', 'desktop'], impl: 'services/investmentExtractService', siteExecutable: true },
 ];

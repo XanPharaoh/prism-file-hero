@@ -309,13 +309,13 @@ describe('A. ocr — local/offline tesseract.js → searchable PDF', () => {
   it('confirms classification + zero cloud credit for the local path', () => {
     const cost = TOOL_COSTS['ocr'];
     rec({
-      tool: 'ocr (billing)', fixture: 'usageConfig.ts:63 + live usage_logs', promised: 'hybrid: browser work, no cloud page',
+      tool: 'ocr (billing)', fixture: 'usageConfig.ts + live usage_logs', promised: 'local: browser work, no cloud page',
       measured: `processing=${cost.processing}, featureType=${cost.featureType}, aiPagesPerPage=${cost.aiPagesPerPage}; `
-        + `getFeatureType('ocr')='${getFeatureType('ocr')}' (usageConfig.ts:112 books 'local' for hybrid), `
-        + `getProcessing='hybrid'; ledger ai rows subject ${before.n}->${after.n}, tool_id=ocr&ai ${ocrAiBefore.n}->${ocrAiAfter.n}`,
-      verdict: cost.processing === 'hybrid' && after.n === before.n && ocrAiAfter.n === ocrAiBefore.n ? 'PASS' : 'PARTIAL',
+        + `getFeatureType('ocr')='${getFeatureType('ocr')}', getProcessing='${getProcessing('ocr')}'; `
+        + `ledger ai rows subject ${before.n}->${after.n}, tool_id=ocr&ai ${ocrAiBefore.n}->${ocrAiAfter.n}`,
+      verdict: cost.processing === 'local' && after.n === before.n && ocrAiAfter.n === ocrAiBefore.n ? 'PASS' : 'PARTIAL',
     });
-    expect(getProcessing('ocr')).toBe('hybrid');
+    expect(getProcessing('ocr')).toBe('local');
     expect(after.n).toBe(before.n);
     expect(ocrAiAfter.n).toBe(ocrAiBefore.n);
   });
@@ -368,29 +368,26 @@ describe('B. pdf-to-excel — workbook re-read with the xlsx library', () => {
     expect(pdfs.length).toBeGreaterThan(0);
   });
 
-  it('image-only scan: does the local path answer it, or escalate to the cloud?', async () => {
+  it('image-only scan: the bank tool either answers locally or tells the user to run OCR', async () => {
     const started = Date.now();
+    const run = getToolById('bank-statement-to-xlsx')!.handler!({
+      files: [loadFile(SCAN, 'scanned-statement.pdf')], options: {},
+    } as any).then((res: any) => ({ rows: res?.data?.rows ?? [], message: '' }))
+      .catch((error: Error) => ({ rows: [], message: error.message }));
     const r: any = await Promise.race([
-      processDocumentExcel(loadFile(SCAN, 'scanned-statement.pdf'), {}).catch((error: Error) => ({
-        rows: [], metadata: { source: 'ERROR', confidence: 0, error: error.message },
-      })),
-      new Promise(res => setTimeout(() => res({ rows: [], metadata: { source: 'NO-ANSWER-WITHIN-60S' } }), 60000)),
+      run,
+      new Promise(res => setTimeout(() => res({ rows: [], message: 'NO-ANSWER-WITHIN-60S' }), 60000)),
     ]);
-    const tool = getToolById('pdf-to-excel');
-    const timedOut = r.metadata?.source === 'NO-ANSWER-WITHIN-60S';
-    const cloudBlocked = /cloud AI/i.test(r.metadata?.error || '');
+    const toldTheUser = /searchable pdf/i.test(r.message);
     rec({
-      tool: 'pdf-to-excel', fixture: 'scanned-statement.pdf (image-only)', promised: 'extraction from scans',
-      measured: `processDocumentExcel rows=${r.rows.length} source=${r.metadata.source} `
-        + `confidence=${r.metadata.confidence} after ${((Date.now() - started) / 1000).toFixed(1)}s; `
-        + (timedOut
-          ? 'the OCR bridge (ocrService.ts:310/414 Tesseract.recognize(canvas)) never answered under a Node harness'
-          : 'local answer') + `; with rows=0 the registry handler escalates to processWithAI `
-        + `(toolRegistry.ts:141-166) booking aiPagesPerPage=${TOOL_COSTS['pdf-to-excel'].aiPagesPerPage} `
-        + `(featureType=${TOOL_COSTS['pdf-to-excel'].featureType})`,
-      verdict: timedOut ? 'UNPROVEN' : (r.rows.length > 0 || cloudBlocked ? 'PASS' : 'FAIL'),
+      tool: 'bank-statement-to-xlsx', fixture: 'scanned-statement.pdf (image-only)', promised: 'extraction from scans',
+      measured: `handler rows=${r.rows.length} after ${((Date.now() - started) / 1000).toFixed(1)}s; `
+        + `message="${r.message}" — ${toldTheUser ? 'directed to the local OCR pass' : 'answered locally'}; `
+        + `featureType=${TOOL_COSTS['bank-statement-to-xlsx'].featureType} `
+        + `aiPagesPerPage=${TOOL_COSTS['bank-statement-to-xlsx'].aiPagesPerPage}`,
+      verdict: r.rows.length > 0 || toldTheUser ? 'PASS' : 'FAIL',
     });
-    expect(r.rows.length > 0 || cloudBlocked).toBe(true);
+    expect(r.rows.length > 0 || toldTheUser).toBe(true);
   }, 150000);
 
   it.each(FIXTURES)('re-reads the emitted workbook: $bank $f', async (t) => {

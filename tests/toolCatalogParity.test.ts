@@ -4,16 +4,12 @@
  * browser-executable truly runs in the browser, and that app/Worker-only tools do not claim
  * browser execution. A tool with no implementation anywhere is reported, not excused.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { TOOL_CATALOG } from '../shared/catalog/toolCatalog';
 import { getToolById } from '../src/registry/toolRegistry';
-
-vi.mock('../services/geminiService', () => ({
-  processWithAI: vi.fn(async () => ({ data: [], coverage: { status: 'complete' } })),
-}));
 
 const handlerFor = (id: string) => getToolById(id as any)?.handler;
 

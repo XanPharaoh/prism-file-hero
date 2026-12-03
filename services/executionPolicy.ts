@@ -26,7 +26,7 @@ export function resolveExecutionPolicy({
   if (signedIn) {
     return { allowed: true, requiresAuth: false, localOnly: false, skipServerAuthorization: false };
   }
-  if (toolId === 'pdf-to-excel' && guestTaskCount < 1) {
+  if (toolId === 'bank-statement-to-xlsx' && guestTaskCount < 1) {
     return { allowed: true, requiresAuth: false, localOnly: true, skipServerAuthorization: true };
   }
   if (isFreeTool(toolId)) {

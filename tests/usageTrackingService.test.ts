@@ -29,7 +29,7 @@ afterEach(() => {
 describe('usageTrackingService', () => {
   // A hybrid tool that is running locally must not be blocked by the cloud-page ceilings: the
   // pages it books are the provider's, and only the AI worker knows whether it was called.
-  it('governs a hybrid local run by the local ceilings, not the cloud budget', async () => {
+  it('governs a statement run by the local ceilings, not the cloud budget', async () => {
     localStorage.setItem(CACHE_KEY, JSON.stringify({
       userId: null,
       expiresAt: Date.now() + 60_000,
@@ -51,15 +51,14 @@ describe('usageTrackingService', () => {
       },
     }));
 
-    const hybrid = await checkLimit('pdf-to-excel', 3, null);
-    expect(hybrid.allowed).toBe(true);
-    expect(hybrid.daily?.featureType).toBe('local');
+    const bank = await checkLimit('bank-statement-to-xlsx', 3, null);
+    expect(bank.allowed).toBe(true);
+    expect(bank.daily?.featureType).toBe('local');
 
-    // The same tool escalated to the provider is a cloud call and is metered as one.
-    const cloud = await checkLimit('pdf-to-word', 3, null);
-    expect(cloud.allowed).toBe(false);
-    expect(cloud.daily?.featureType).toBe('ai');
-    expect(cloud.reason).toContain('daily limit of 0 pages for PDF to Word');
+    // Nothing escalates to a provider any more, so no statement run is metered as cloud work.
+    const generic = await checkLimit('pdf-to-excel', 3, null);
+    expect(generic.allowed).toBe(true);
+    expect(generic.daily?.featureType).toBe('local');
   });
 
   it('allows standard free tools within freemium operations limit', async () => {
@@ -118,34 +117,7 @@ describe('usageTrackingService', () => {
 
   // Regression: the daily AI ceiling used to be read as the free-tier lockout (0) for
   // every plan, so a paid user was denied by the browser after the backend allowed it.
-  it('allows a paid user an AI operation with no daily ceiling', async () => {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({
-      userId: null,
-      expiresAt: Date.now() + 60_000,
-      summary: {
-        plan: 'pro',
-        localGlobalUsed: 0,
-        localGlobalCap: 3,
-        aiGlobalUsed: 0,
-        aiGlobalCap: -1,
-        toolBreakdown: {},
-        nextResetUtc: new Date(Date.now() + 60_000).toISOString(),
-        aiPagesUsed: 0,
-        aiPagesLimit: 500,
-        operationsUsed: 0,
-        operationsLimit: -1,
-        byTool: {},
-        localPagesUsedToday: 0,
-        aiPagesUsedToday: 0,
-      },
-    }));
-
-    const result = await checkLimit('pdf-to-word', 2, null);
-    expect(result.allowed).toBe(true);
-    expect(result.daily).toEqual({ featureType: 'ai', toolUsed: 0, toolLimit: -1, globalUsed: 0, globalCap: -1 });
-  });
-
-  it('keeps a paid user past the free tier daily ceiling, bounded only by the weekly budget', async () => {
+  it('keeps a paid user past the free tier daily ceiling on a local statement run', async () => {
     localStorage.setItem(CACHE_KEY, JSON.stringify({
       userId: null,
       expiresAt: Date.now() + 60_000,
@@ -155,7 +127,7 @@ describe('usageTrackingService', () => {
         localGlobalCap: 3,
         aiGlobalUsed: 100,
         aiGlobalCap: -1,
-        toolBreakdown: { 'pdf-to-word': 100 },
+        toolBreakdown: { 'bank-statement-to-xlsx': 100 },
         nextResetUtc: new Date(Date.now() + 60_000).toISOString(),
         aiPagesUsed: 100,
         aiPagesLimit: 115,
@@ -167,34 +139,7 @@ describe('usageTrackingService', () => {
       },
     }));
 
-    const result = await checkLimit('pdf-to-word', 10, null);
+    const result = await checkLimit('bank-statement-to-xlsx', 10, null);
     expect(result.allowed).toBe(true);
-  });
-
-  it('enforces the weekly AI budget for a paid user independently of the daily ceiling', async () => {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({
-      userId: null,
-      expiresAt: Date.now() + 60_000,
-      summary: {
-        plan: 'pro',
-        localGlobalUsed: 0,
-        localGlobalCap: 3,
-        aiGlobalUsed: 0,
-        aiGlobalCap: 6,
-        toolBreakdown: {},
-        nextResetUtc: new Date(Date.now() + 60_000).toISOString(),
-        aiPagesUsed: 115,
-        aiPagesLimit: 115,
-        operationsUsed: 4,
-        operationsLimit: -1,
-        byTool: {},
-        localPagesUsedToday: 0,
-        aiPagesUsedToday: 0,
-      },
-    }));
-
-    const result = await checkLimit('pdf-to-word', 1, null);
-    expect(result.allowed).toBe(false);
-    expect(result.reason).toBe('Weekly premium page limit reached.');
   });
 });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layout, History, Camera, Wand2 } from '../ui/Icon';
+import { Layout, History, Camera } from '../ui/Icon';
 import { useAppStore } from '../../store/appStore';
 import { saveAndShareFile, scanDocuments } from '../../../services/nativeBridge';
 
@@ -61,24 +61,6 @@ export const MobileBottomNav: React.FC = () => {
         >
           <Layout className={`w-5 h-5 ${isHomeActive ? 'stroke-[2.5]' : 'stroke-2'}`} />
           <span className="text-[10px] mt-0.5 tracking-tight font-medium">Tools</span>
-        </button>
-
-        {/* Tab 2: AI Labs */}
-        <button
-          type="button"
-          onClick={() => navigateAwayFromTool(() => {
-            s.setActiveCategory('AI Labs');
-            s.setSelectedTool(null);
-            s.setShowHistory(false);
-          })}
-          className={`flex flex-col items-center py-1 px-3 rounded-2xl transition-all duration-200 ${
-            s.activeCategory === 'AI Labs' && !s.selectedTool && !s.showHistory
-              ? 'text-brand-400 font-bold scale-105'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Wand2 className="w-5 h-5" />
-          <span className="text-[10px] mt-0.5 tracking-tight font-medium">AI Labs</span>
         </button>
 
         {/* Center Floating Action: standalone capture-and-save scanner */}

@@ -1,16 +1,15 @@
-export type ToolCategory = 'All' | 'Organize' | 'Optimize' | 'Convert' | 'Security' | 'AI Labs';
+export type ToolCategory = 'All' | 'Organize' | 'Optimize' | 'Convert' | 'Security';
 
 export type ToolID =
   | 'merge' | 'split' | 'compress'
-  | 'pdf-to-word' | 'pdf-to-excel' | 'pdf-to-jpg' | 'jpg-to-pdf'
+  | 'pdf-to-excel' | 'bank-statement-to-xlsx' | 'pdf-to-jpg' | 'jpg-to-pdf'
   | 'protect' | 'redact' | 'watermark'
-  | 'ocr' | 'compare' | 'rotate'
-  | 'ocr-to-md' | 'grammar-check'
+  | 'ocr' | 'rotate'
   | 'delete-pages' | 'extract-pages' | 'page-numbers'
   | 'unlock-pdf' | 'pdf-to-text' | 'pdf-repair'
   | 'reorder-pages' | 'header-footer' | 'crop-resize'
   | 'metadata-edit' | 'remove-blank-pages' | 'flatten-pdf'
-  | 'pdf-to-docx' | 'pdf-qa' | 'pdf-summary'
+  | 'pdf-to-docx'
   | 'sanitize' | 'extract-images' | 'n-up'
   | 'scan-effect' | 'invert-colors' | 'auto-rotate' | 'stamp'
   | 'portfolio-statements';
@@ -77,7 +76,7 @@ export interface CanonicalTransaction {
   confidence: number;
   /** Raw text fragment from the source document (used for audit trail). */
   raw?: string;
-  /** Extractor source identifier (e.g. 'docling', 'fnb-position', 'generic-text'). */
+  /** Extractor source identifier (e.g. 'fnb-position', 'generic-text', 'ocr'). */
   source?: string;
   metadata?: Record<string, unknown>;
 }
@@ -173,13 +172,8 @@ export interface ToolOptions {
   metaProducer: string;
   stripMetadata: boolean;
   targetSize: number;
-  allowAIFallback: boolean;
   resizeMode: 'fit' | 'fill' | 'stretch' | 'clip';
-  ocrEngine: 'tesseract' | 'gemini' | 'hybrid';
   unlockPassword: string;
-  qaQuestion: string;
-  summaryLength: 'short' | 'medium' | 'detailed';
-  summaryFocus: string;
   docxQuality: 'standard' | 'high';
   blankPageThreshold: number;
   stampText: string;

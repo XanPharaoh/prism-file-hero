@@ -12,7 +12,7 @@ import type { DocumentType, ExtractionResult } from './extractionPipeline';
 import type { SpatialTextItem } from './spatialTableExtractor';
 import { discoverColumnBoundaries, assignCells, mergeMultiLineRows } from './spatialTableExtractor';
 import { ocrRectToNormalized } from './pdfCoordinateAdapter';
-import { parseMatrixWithLLM } from './semanticCellParser';
+import { parseMatrix } from './semanticCellParser';
 import { detectBank } from './bankRegistry';
 import { appOcrWorkerOptions, siteOcrWorkerOptions, SITE_ROOT_GLOBAL, type OcrWorkerOptions } from '../shared/ocr/assets';
 import {
@@ -384,7 +384,7 @@ export async function ocrPdfToTextItems(file: File, maxPages = 10): Promise<Text
 export async function extractWithOCR(
   file: File,
   docType: DocumentType,
-  options: { password?: string; enhanceForOcr?: boolean; allowAIFallback?: boolean }
+  options: { password?: string; enhanceForOcr?: boolean }
 ): Promise<ExtractionResult> {
   try {
     // 1. Convert PDF to Images
@@ -602,9 +602,7 @@ export async function extractWithOCR(
     }
 
     // 6. Semantic Cell Parsing (LLM as Cleaner)
-    const structuredRows = await parseMatrixWithLLM(dataMatrix, headers, docType, {
-      allowCloudAI: options.allowAIFallback === true,
-    });
+    const structuredRows = parseMatrix(dataMatrix, headers, docType);
 
     return {
       rows: structuredRows,

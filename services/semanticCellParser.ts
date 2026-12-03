@@ -1,125 +1,15 @@
 /**
  * SEMANTIC CELL PARSER
- * Uses LLM to clean and map the raw 2D matrix into structured JSON objects.
- * Processes in chunks to prevent token-limit truncation and hallucinations.
+ *
+ * Maps the raw 2D table matrix into structured rows without leaving the machine: each column's role is
+ * inferred from the cell contents (date / money / text) and values are cleaned locally — Cr/Dr
+ * suffixes, the R prefix, and date formats. The cloud "LLM cleaner" that used to run in front of this
+ * is gone, so this offline mapping is the only path and the matrix never travels anywhere.
  */
 
 import type { DocumentType } from './extractionPipeline';
-import { getAuthToken } from './authService';
-import { isInternalDesktopDistribution } from '../src/config/distribution';
-import { getInternalAiHeaders } from './internalDeviceAuth';
-import { WORKER_BASE_URL } from './apiConfig';
-const CHUNK_SIZE = 40; // Process 40 rows at a time
 
-async function getAiHeaders(): Promise<Record<string, string>> {
-  if (isInternalDesktopDistribution) {
-    return getInternalAiHeaders();
-  }
-
-  const token = await getAuthToken();
-  if (!token) {
-    throw new Error('Sign in required for premium AI extraction.');
-  }
-
-  return {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${token}`,
-  };
-}
-
-export async function parseMatrixWithLLM(
-  matrix: string[][],
-  headers: string[],
-  docType: DocumentType,
-  options: { allowCloudAI?: boolean } = {}
-): Promise<Record<string, any>[]> {
-  if (matrix.length === 0) return [];
-  if (options.allowCloudAI !== true) {
-    return mapMatrixOffline(matrix, headers, docType);
-  }
-
-  const allParsedRows: Record<string, any>[] = [];
-  const schema = getTargetSchema(docType);
-
-  // Chunk the matrix to guarantee we never hit LLM output token limits
-  for (let i = 0; i < matrix.length; i += CHUNK_SIZE) {
-    const chunk = matrix.slice(i, i + CHUNK_SIZE);
-    
-    // Format as CSV for maximum token efficiency
-    const csvData = [
-      headers.join(','),
-      ...chunk.map(row => row.map(cell => `"${(cell || '').replace(/"/g, '""')}"`).join(','))
-    ].join('\n');
-
-    const prompt = `
-      You are an enterprise data normalization engine. 
-      I have extracted a raw CSV table from a ${docType}.
-      Your job is NOT to invent data, but to map these raw columns to a strict JSON schema.
-      
-      RAW CSV DATA:
-      ${csvData}
-      
-      TARGET JSON SCHEMA:
-      ${schema}
-      
-      INSTRUCTIONS:
-      1. Map the CSV columns to the JSON schema based on semantic meaning.
-      2. Clean dates to YYYY-MM-DD. Clean currency to raw numbers (no symbols).
-      3. If a required field is missing in the CSV, use null.
-      4. Return ONLY a valid JSON array of objects. No markdown, no explanations.
-    `;
-    
-    try {
-      const response = await fetch(`${WORKER_BASE_URL}/api/ai`, {
-        method: 'POST',
-        headers: await getAiHeaders(),
-        body: JSON.stringify({
-          toolId: 'pdf-to-excel',
-          messages: [{ role: 'user', content: prompt }],
-          options: { docType, temperature: 0.1 } // Low temperature for strict formatting
-        }),
-      });
-      
-      // Network/non-OK response: fall back to offline mapping instead of dumping raw rows
-      if (!response.ok) {
-        throw new Error(`LLM worker returned ${response.status}`);
-      }
-
-      const data = await response.json();
-      const text = data.choices?.[0]?.message?.content || '';
-      
-      if (!text || !text.trim()) {
-        throw new Error('LLM returned empty content');
-      }
-
-      // Strip markdown code blocks if the LLM adds them anyway
-      const cleanJson = text.replace(/```json\n?|\n?```/g, '').trim();
-      const parsedChunk = JSON.parse(cleanJson);
-      
-      if (Array.isArray(parsedChunk)) {
-        allParsedRows.push(...parsedChunk);
-      } else {
-        throw new Error('LLM did not return a JSON array');
-      }
-    } catch (error) {
-      console.warn(`LLM parse failed for chunk ${i / CHUNK_SIZE}, using offline mapping:`, error);
-      // Robust offline fallback: map columns by semantic type detection and
-      // clean values locally. Produces structured output without an LLM.
-      const offlineRows = mapMatrixOffline(chunk, headers, docType);
-      allParsedRows.push(...offlineRows);
-    }
-  }
-  
-  return allParsedRows;
-}
-
-/**
- * Offline schema mapping — used when the LLM worker is unavailable.
- * Detects column types by inspecting cell contents (date / money / text) and
- * maps each row to the target schema for the document type, with local
- * value cleaning (Cr/Dr suffixes, R prefix, date normalization).
- */
-function mapMatrixOffline(
+export function parseMatrix(
   matrix: string[][],
   headers: string[],
   docType: DocumentType
@@ -335,18 +225,5 @@ function assignBankMoney(
     const headerName = (headers[amountColIdx] || '').toLowerCase();
     if (/debit|withdrawal/.test(headerName)) { obj['Debit'] = Math.abs(moneyValues[0].value); }
     else if (/credit|deposit/.test(headerName)) { obj['Credit'] = Math.abs(moneyValues[0].value); }
-  }
-}
-
-function getTargetSchema(docType: DocumentType): string {
-  switch(docType) {
-    case 'bank-statement': 
-      return `[ { "Date": "YYYY-MM-DD", "Description": "string", "Debit": "number|null", "Credit": "number|null", "Balance": "number|null" } ]`;
-    case 'invoice': 
-      return `[ { "Description": "string", "Quantity": "number", "UnitPrice": "number", "Total": "number" } ]`;
-    case 'receipt': 
-      return `[ { "Item": "string", "Qty": "number", "Price": "number", "Total": "number" } ]`;
-    default: 
-      return `[ { "Field1": "string", "Field2": "string", "Field3": "string" } ]`;
   }
 }

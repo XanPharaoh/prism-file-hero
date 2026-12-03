@@ -73,7 +73,6 @@
     "@capacitor/splash-screen": "^8.0.2",
     "@capacitor/status-bar": "^8.0.3",
     "@clerk/react": "^6.12.8",
-    "@google/genai": "^1.40.0",
     "@pdfsmaller/pdf-encrypt-lite": "^1.0.1",
     "@playwright/test": "^1.58.2",
     "@supabase/supabase-js": "^2.98.0",

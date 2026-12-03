@@ -36,7 +36,7 @@ export default function PricingPreview({ onUpgrade, onSelectFree }: PricingPrevi
               <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-600" /> 1 free task with zero sign-up</li>
               <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-600" /> 3 free tasks per day (signed in)</li>
               <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-600" /> All standard PDF tools included</li>
-              <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-600" /> Local tools in-browser; cloud AI is opt-in</li>
+              <li className="flex items-center gap-2"><Check className="w-4 h-4 text-emerald-600" /> Every tool runs in your browser</li>
             </ul>
           </div>
           <button

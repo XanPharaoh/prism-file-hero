@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import HeaderMegaMenu from '../../src/components/navigation/HeaderMegaMenu';
+import { TOOL_CATALOG } from '../../shared/catalog/toolCatalog';
 
 describe('HeaderMegaMenu', () => {
   it('renders Tools trigger and Pricing link', () => {
@@ -24,7 +25,7 @@ describe('HeaderMegaMenu', () => {
     expect(screen.getByText('Organize')).toBeDefined();
     expect(screen.getByText('Convert')).toBeDefined();
     expect(screen.getByText('Optimize & Secure')).toBeDefined();
-    expect(screen.getByRole('link', { name: 'All 37 tools' }).getAttribute('href')).toBe('/tools.html');
+    expect(screen.getByRole('link', { name: `All ${TOOL_CATALOG.length} tools` }).getAttribute('href')).toBe('/tools.html');
   });
 
   it('calls onSelectTool and closes dropdown when a tool is clicked', () => {
@@ -69,7 +70,7 @@ describe('HeaderMegaMenu', () => {
     expect(onNavigateBankStatement).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back to onSelectTool("pdf-to-excel") if onNavigateBankStatement is not provided', () => {
+  it('falls back to onSelectTool("bank-statement-to-xlsx") if onNavigateBankStatement is not provided', () => {
     const onSelectTool = vi.fn();
     const onNavigatePricing = vi.fn();
     render(<HeaderMegaMenu onSelectTool={onSelectTool} onNavigatePricing={onNavigatePricing} />);
@@ -77,7 +78,7 @@ describe('HeaderMegaMenu', () => {
     const bankBtn = screen.getByRole('button', { name: /bank statements/i });
     fireEvent.click(bankBtn);
 
-    expect(onSelectTool).toHaveBeenCalledWith('pdf-to-excel');
+    expect(onSelectTool).toHaveBeenCalledWith('bank-statement-to-xlsx');
   });
 
   it('closes dropdown when clicking outside', () => {

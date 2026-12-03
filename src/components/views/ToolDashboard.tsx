@@ -18,6 +18,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { useAppStore } from '../../store/appStore';
+import { TOOL_REGISTRY } from '../../registry/toolRegistry';
+import { TOOL_CATALOG } from '../../../shared/catalog/toolCatalog';
 import type { ToolID } from '../../types';
 import PopularToolsGrid from '../home/PopularToolsGrid';
 import PricingPreview from '../home/PricingPreview';
@@ -30,30 +32,31 @@ interface ToolDashboardProps {
 const SECURITY_PILLARS = [
   {
     title: 'Local-first execution',
-    desc: 'Core PDF and statement tools run in your browser. Cloud AI is a separate, explicit opt-in.',
+    desc: 'Every tool runs in your browser on the copy of the file already on your device.',
   },
   {
     title: 'No original-document retention',
-    desc: 'Prism does not store original documents. Opt-in cloud AI and limited usage metadata are described in the Privacy Policy.',
+    desc: 'Prism does not store original documents. Limited usage metadata is described in the Privacy Policy.',
   },
   {
     title: 'Privacy controls',
-    desc: 'Local processing, explicit cloud-AI consent, authenticated API routes, and server-derived entitlements reduce exposure.',
+    desc: 'Local processing, authenticated API routes, and server-derived entitlements reduce exposure.',
   },
   {
     title: 'Complete document toolkit',
-    desc: 'Merge, split, compress, redact, OCR, convert, compare, and extract tables from one workspace.',
+    desc: 'Merge, split, compress, redact, OCR, convert, and extract tables from one workspace.',
   },
 ];
 
 const FAQS = [
   {
     q: 'What can I do with Prism File Hero?',
-    a: 'Prism combines 37 browser-based document tools in one workspace: merge, split, compress, repair, redact, OCR, convert, compare, summarise, extract tables, and more.',
+    a: `Prism combines ${TOOL_REGISTRY.length} browser-based document tools in one workspace: merge, split, compress, repair, redact, OCR, convert, watermark, stamp, and extract tables.`,
+
   },
   {
     q: 'Do my documents leave my device?',
-    a: 'Standard PDF and local extraction tools run in your browser. Cloud AI is optional and only sends the pages or extracted data needed for the operation when you enable it.',
+    a: 'Every tool in the workspace runs in your browser. Files are not uploaded for processing.',
   },
   {
     q: 'Can I try it without creating an account?',
@@ -172,7 +175,7 @@ export default function ToolDashboard({ onSelectTool, onSelectFilesAndTool }: To
               <ArrowRight className="w-4 h-4" />
             </button>
             <a href="/tools.html" className="btn-quiet">
-              Explore All 37 Tools
+              Explore All {TOOL_CATALOG.length} Tools
             </a>
           </div>
 
@@ -328,7 +331,7 @@ export default function ToolDashboard({ onSelectTool, onSelectFilesAndTool }: To
             </div>
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-              <span>No original-document storage • Cloud AI opt-in</span>
+              <span>No original-document storage</span>
             </div>
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -358,7 +361,7 @@ export default function ToolDashboard({ onSelectTool, onSelectFilesAndTool }: To
               Privacy by design
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 ">
-              Your financial and business documents contain sensitive records. Local tools keep them on your device; opt-in cloud AI is disclosed before use.
+              Your financial and business documents contain sensitive records. Every tool keeps them on your device.
             </p>
           </div>
 
@@ -430,7 +433,7 @@ export default function ToolDashboard({ onSelectTool, onSelectFilesAndTool }: To
               Ready to simplify your document workflow?
             </h2>
             <p className="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-lg mx-auto">
-              Convert, merge, and secure PDFs with local-first tools and opt-in cloud AI.
+              Convert, merge, and secure PDFs with local-first tools.
             </p>
           </div>
 
@@ -455,7 +458,7 @@ export default function ToolDashboard({ onSelectTool, onSelectFilesAndTool }: To
           </div>
 
           <p className="text-[11px] text-slate-500 font-mono pt-2">
-            No credit card required • Local tools stay in your browser • Cloud AI is opt-in
+            No credit card required • Tools stay in your browser
           </p>
         </div>
       </section>
@@ -467,7 +470,7 @@ export default function ToolDashboard({ onSelectTool, onSelectFilesAndTool }: To
             {/* Privacy note pill */}
             <div className="flex items-center gap-2 bg-slate-50 px-4 py-2 rounded-full border border-slate-200/60 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
               <Lock className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0" />
-              <span>Local-first processing. Cloud AI is opt-in.</span>
+              <span>Local-first processing.</span>
             </div>
 
             {/* Links */}

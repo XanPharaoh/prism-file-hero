@@ -50,7 +50,6 @@ export async function bankStatementToXlsx(
 ): Promise<BrowserFinancialResult> {
   const result = await processDocumentExcel(file, {
     openingBalance: options.openingBalance,
-    allowAIFallback: false,
   });
   const metadata = result.metadata;
   assertBankExportable(

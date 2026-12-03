@@ -4,8 +4,8 @@ import type { ToolID, ToolCategory } from '../src/types';
 import { TOOL_COSTS, isAiTool } from '../services/usageConfig';
 
 describe('Tool Registry', () => {
-  it('should have all 38 tools registered', () => {
-    expect(TOOL_REGISTRY.length).toBe(38);
+  it('should have all 33 tools registered', () => {
+    expect(TOOL_REGISTRY.length).toBe(33);
   });
 
   it('keeps usage configuration limited to registered UI tools', () => {
@@ -14,17 +14,17 @@ describe('Tool Registry', () => {
     );
   });
 
-  it('meters bank statement extraction as an AI tool because its recovery path calls the AI worker', () => {
-    expect(getToolById('pdf-to-excel')).toMatchObject({
-      id: 'pdf-to-excel',
+  it('meters bank statement extraction as a local tool that spends no cloud page', () => {
+    expect(getToolById('bank-statement-to-xlsx')).toMatchObject({
+      id: 'bank-statement-to-xlsx',
       name: 'Bank Statement Extraction',
     });
-    expect(isAiTool('pdf-to-excel')).toBe(true);
-    expect(TOOL_COSTS['pdf-to-excel']).toMatchObject({
-      category: 'ai',
-      featureType: 'ai',
-      aiPagesPerPage: 1,
-      operationCost: 0,
+    expect(isAiTool('bank-statement-to-xlsx')).toBe(false);
+    expect(TOOL_COSTS['bank-statement-to-xlsx']).toMatchObject({
+      category: 'free',
+      featureType: 'local',
+      processing: 'local',
+      aiPagesPerPage: 0,
     });
   });
 
@@ -92,16 +92,12 @@ describe('Tool Registry', () => {
     expect(allTools.length).toBe(TOOL_REGISTRY.length);
   });
 
-  it('AI Labs tools should require auth', () => {
-    for (const tool of TOOL_REGISTRY) {
-      if (tool.category === 'AI Labs') {
-        expect(tool.requiresAuth).toBe(true);
-      }
-    }
+  it('no tool gates its own use behind an account', () => {
+    expect(TOOL_REGISTRY.filter((tool) => tool.requiresAuth).map((t) => t.id)).toEqual([]);
   });
 
   it('should have tools in each category', () => {
-    const categories: ToolCategory[] = ['Organize', 'Optimize', 'Convert', 'Security', 'AI Labs'];
+    const categories: ToolCategory[] = ['Organize', 'Optimize', 'Convert', 'Security'];
     for (const category of categories) {
       const tools = getToolsByCategory(category);
       expect(tools.length).toBeGreaterThan(0);
@@ -117,8 +113,8 @@ describe('Tool Registry', () => {
   });
 
   it('allowedFileTypes should be consistent with tool purpose', () => {
-    const pdfTools = ['merge', 'split', 'compress', 'pdf-to-word', 'pdf-to-excel', 'pdf-to-jpg',
-      'protect', 'redact', 'watermark', 'ocr', 'compare', 'rotate', 'ocr-to-md', 'grammar-check'];
+    const pdfTools = ['merge', 'split', 'compress', 'pdf-to-docx', 'pdf-to-excel', 'pdf-to-jpg',
+      'protect', 'redact', 'watermark', 'ocr', 'rotate', 'bank-statement-to-xlsx'];
     const imageTool = 'jpg-to-pdf';
 
     for (const toolId of pdfTools) {

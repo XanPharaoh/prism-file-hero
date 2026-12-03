@@ -4,11 +4,6 @@ import {
   extractRowsFromOCRText,
   type TesseractPageData,
 } from '../services/ocrService';
-import {
-  compressVisionImage,
-  compressVisionImages,
-  type ImageInput,
-} from '../services/aiExtractionService';
 
 describe('OCR spatial fallback chain (mapTesseractDataToSpatialItems)', () => {
   const bbox = (x0: number, y0: number, x1: number, y1: number) => ({ x0, y0, x1, y1 });
@@ -141,89 +136,6 @@ describe('OCR spatial fallback chain (mapTesseractDataToSpatialItems)', () => {
     const items = mapTesseractDataToSpatialItems(data, 1);
     expect(items).toHaveLength(1);
     expect(items[0].str).toBe('a');
-  });
-});
-
-describe('Vision AI image compression', () => {
-  let createElementSpy: ReturnType<typeof vi.spyOn> | undefined;
-  let OriginalImage: typeof Image;
-
-  beforeEach(() => {
-    OriginalImage = globalThis.Image;
-  });
-
-  afterEach(() => {
-    globalThis.Image = OriginalImage;
-    createElementSpy?.mockRestore();
-    vi.restoreAllMocks();
-  });
-
-  it('skips compression when base64 is already under the size threshold', async () => {
-    const small: ImageInput = { base64: 'a'.repeat(1000), pageNumber: 1 };
-    const result = await compressVisionImage(small);
-    expect(result).toBe(small);
-    expect(result.base64.length).toBe(1000);
-  });
-
-  it('resizes and re-encodes large images', async () => {
-    class MockImage {
-      width = 2400;
-      height = 1800;
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      set src(_v: string) {
-        Promise.resolve().then(() => this.onload?.());
-      }
-    }
-    // @ts-expect-error test mock
-    globalThis.Image = MockImage;
-
-    const mockCanvas = {
-      width: 0,
-      height: 0,
-      getContext: vi.fn().mockReturnValue({ drawImage: vi.fn() }),
-      toDataURL: vi.fn().mockReturnValue('data:image/jpeg;base64,' + 'b'.repeat(2000)),
-    };
-    createElementSpy = vi.spyOn(document, 'createElement').mockReturnValue(mockCanvas as any);
-
-    const large: ImageInput = { base64: 'x'.repeat(600000), pageNumber: 2 };
-    const result = await compressVisionImage(large);
-
-    expect(result.pageNumber).toBe(2);
-    expect(result.base64).toBe('b'.repeat(2000));
-    expect(result.base64.length).toBeLessThan(large.base64.length);
-    expect(mockCanvas.width).toBe(1200);
-    expect(mockCanvas.height).toBe(900);
-    expect(mockCanvas.toDataURL).toHaveBeenCalledWith('image/jpeg', 0.7);
-  });
-
-  it('falls back to original image when Image fails to load', async () => {
-    class FailingImage {
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      set src(_v: string) {
-        Promise.resolve().then(() => this.onerror?.());
-      }
-    }
-    // @ts-expect-error test mock
-    globalThis.Image = FailingImage;
-
-    const large: ImageInput = { base64: 'z'.repeat(600000), pageNumber: 7 };
-    const result = await compressVisionImage(large);
-    expect(result).toBe(large);
-  });
-
-  it('compressVisionImages processes a batch and returns same page numbers', async () => {
-    const images: ImageInput[] = [
-      { base64: 'a'.repeat(100), pageNumber: 1 },
-      { base64: 'b'.repeat(200), pageNumber: 2 },
-    ];
-    const result = await compressVisionImages(images);
-    expect(result).toHaveLength(2);
-    expect(result.map((i) => i.pageNumber)).toEqual([1, 2]);
-    // Small images pass through unchanged
-    expect(result[0].base64.length).toBe(100);
-    expect(result[1].base64.length).toBe(200);
   });
 });
 

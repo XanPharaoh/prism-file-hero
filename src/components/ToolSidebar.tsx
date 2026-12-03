@@ -1,13 +1,12 @@
 import React from 'react';
-import { LayoutGrid as Layout, Scissors, Zap, FileType2 as FileType, ShieldCheck, WandSparkles as Wand2, History, Shield, ArrowUpRight } from 'lucide-react';
+import { LayoutGrid as Layout, Scissors, Zap, FileType2 as FileType, ShieldCheck, History, Shield, ArrowUpRight } from 'lucide-react';
 import { BrandHeader } from './ui/Brand';
 import type { ToolCategory } from '../types';
 import { useAppStore } from '../store/appStore';
-import { getToolById, getToolsByCategory } from '../registry/toolRegistry';
+import { getToolById, getToolsByCategory, TOOL_REGISTRY } from '../registry/toolRegistry';
 
 const CATEGORIES: { id: ToolCategory; label: string; icon: React.FC<any> }[] = [
   { id: 'All' as ToolCategory, label: 'All Tools', icon: Layout },
-  { id: 'AI Labs' as ToolCategory, label: 'AI & Banking', icon: Wand2 },
   { id: 'Organize' as ToolCategory, label: 'Organize', icon: Scissors },
   { id: 'Optimize' as ToolCategory, label: 'Optimize', icon: Zap },
   { id: 'Convert' as ToolCategory, label: 'Convert', icon: FileType },
@@ -41,12 +40,12 @@ export const SidebarContent: React.FC = () => {
         <div className="space-y-1">
           <p className="px-3 text-[10px] font-bold uppercase text-slate-400 dark:text-slate-500 tracking-wider mb-2 flex items-center justify-between">
             <span>Workspaces</span>
-            <span className="font-mono text-[9px] text-slate-400">37</span>
+            <span className="font-mono text-[9px] text-slate-400">{TOOL_REGISTRY.length}</span>
           </p>
           {CATEGORIES.map((cat) => {
             const isActive = activeCategory === cat.id && !showHistory;
             const CategoryIcon = cat.icon;
-            const toolCount = cat.id === 'All' ? 37 : getToolsByCategory(cat.id).length;
+            const toolCount = cat.id === 'All' ? TOOL_REGISTRY.length : getToolsByCategory(cat.id).length;
 
             return (
               <button

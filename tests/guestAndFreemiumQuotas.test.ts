@@ -27,23 +27,27 @@ describe('Tool Tier Classification', () => {
     expect(isFreeTool('compress')).toBe(true);
   });
 
-  it('identifies financial and AI tools as pro/ai tools', () => {
-    expect(isAiTool('pdf-to-excel')).toBe(true);
-    expect(isAiTool('ocr')).toBe(true);
+  it('identifies no tool in the catalogue as an AI tool', () => {
+    expect(isAiTool('bank-statement-to-xlsx')).toBe(false);
+    expect(isAiTool('pdf-to-excel')).toBe(false);
+    expect(isAiTool('ocr')).toBe(false);
+    expect(isAiTool('redact')).toBe(false);
   });
 
   it('has valid tool cost entries with category and featureType', () => {
     expect(TOOL_COSTS['merge'].category).toBe('free');
-    expect(TOOL_COSTS['pdf-to-excel'].category).toBe('ai');
+    expect(TOOL_COSTS['bank-statement-to-xlsx'].category).toBe('free');
+    expect(TOOL_COSTS['bank-statement-to-xlsx'].featureType).toBe('local');
   });
 
-  it('provides isProTool helper identifying pro and ai tools', () => {
-    expect(isProTool('pdf-to-excel')).toBe(true);
-    expect(isProTool('ocr')).toBe(true);
-    expect(isProTool('redact')).toBe(true);
+  it('provides isProTool helper that finds no AI-backed premium tool', () => {
+    expect(isProTool('bank-statement-to-xlsx')).toBe(false);
+    expect(isProTool('ocr')).toBe(false);
+    expect(isProTool('redact')).toBe(false);
+    expect(isProTool('merge')).toBe(false);
+    // The password tools still carry the hard-coded entitlement flag; Plan B removes it with the plans.
     expect(isProTool('protect')).toBe(true);
     expect(isProTool('unlock-pdf')).toBe(true);
-    expect(isProTool('merge')).toBe(false);
   });
 });
 

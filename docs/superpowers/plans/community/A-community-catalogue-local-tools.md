@@ -180,17 +180,17 @@
 
 **Files:** Modify `src/types.ts`, `src/registry/toolRegistry.ts`, `src/store/appStore.ts`, `App.tsx`, `services/semanticCellParser.ts`, `services/extractionPipeline.ts`, `services/documentService.ts`, `services/ocrService.ts`, **`site/tools/financial-entry.ts`**, `package.json`. Delete `services/geminiService.ts`, `services/aiExtractionService.ts`, `services/doclingService.ts`, `services/hy3VerifyService.ts`, `src/hooks/useExtractionVerification.ts`. Tests: `tests/toolRegistry.test.ts`, `tests/aiProcess.test.ts`, `tests/features/ocr-extraction.test.ts`, redaction suites.
 
-- [ ] **Step 1: Write the registry tests:** removed IDs `pdf-to-word`, `compare`, `ocr-to-md`, `grammar-check`, `pdf-qa`, `pdf-summary` are absent; the handler count equals `handlers_expected_after` from discovery (33); `pdf-to-excel` calls `genericPdfToExcel` and makes no fetch; `bank-statement-to-xlsx` exists; no handler has `requiresAuth`; Redact and OCR run with `fetch` stubbed to throw.
-- [ ] **Step 2: Write a source-scan test:** no file under `src/`, `services/`, or `site/tools/` contains `processWithAI`, `allowAIFallback`, `qaQuestion`, `@google/genai`, `docling`, or `hy3`.
-- [ ] **Step 3:** Run both. Expect: FAIL.
-- [ ] **Step 4:** Registry: delete the 6 AI handlers, rename the bank handler to `bank-statement-to-xlsx`, add the generic `pdf-to-excel`, remove `requiresAuth` and AI options, and route `/pdf-to-excel` → generic and `/bank-statement-to-excel` → bank.
-- [ ] **Step 5:** Services: remove the AI PII pass from Redact (keep keyword and custom-term redaction), remove the AI transcript branch from OCR, make `semanticCellParser` offline-only, and delete the 5 listed files.
-- [ ] **Step 6:** In `site/tools/financial-entry.ts`, delete `allowAIFallback: false` (the option no longer exists).
-- [ ] **Step 7:** Run `npm uninstall @google/genai`, then `npx tsc --noEmit`. Expect: PASS.
-- [ ] **Step 8:** Replace AI-success tests with no-network local tests, and delete `tests/aiProcess.test.ts` if nothing local remains to test. Run `npx vitest run tests/toolRegistry.test.ts tests/features/ocr-extraction.test.ts tests/redactionHardening.test.ts tests/redactionRemoval.test.ts tests/redactGeometry.test.ts tests/financialBrowserAdapters.test.ts --pool=threads`. Expect: PASS.
-- [ ] **Step 9:** Run `npm run build:financial`. Expect: exit 0.
-- [ ] **Step 10: Mutation.** Add `import { processWithAI } from '...'` to the Redact file → source-scan FAILS → undo → PASS.
-- [ ] **Step 11:** Commit `refactor(app): remove cloud AI and keep local deterministic tools`.
+- [x] **Step 1: Write the registry tests:** removed IDs `pdf-to-word`, `compare`, `ocr-to-md`, `grammar-check`, `pdf-qa`, `pdf-summary` are absent; the handler count equals `handlers_expected_after` from discovery (33); `pdf-to-excel` calls `genericPdfToExcel` and makes no fetch; `bank-statement-to-xlsx` exists; no handler has `requiresAuth`; Redact and OCR run with `fetch` stubbed to throw.
+- [x] **Step 2: Write a source-scan test:** no file under `src/`, `services/`, or `site/tools/` contains `processWithAI`, `allowAIFallback`, `qaQuestion`, `@google/genai`, `docling`, or `hy3`.
+- [x] **Step 3:** Run both. Expect: FAIL.
+- [x] **Step 4:** Registry: delete the 6 AI handlers, rename the bank handler to `bank-statement-to-xlsx`, add the generic `pdf-to-excel`, remove `requiresAuth` and AI options, and route `/pdf-to-excel` → generic and `/bank-statement-to-excel` → bank.
+- [x] **Step 5:** Services: remove the AI PII pass from Redact (keep keyword and custom-term redaction), remove the AI transcript branch from OCR, make `semanticCellParser` offline-only, and delete the 5 listed files.
+- [x] **Step 6:** In `site/tools/financial-entry.ts`, delete `allowAIFallback: false` (the option no longer exists).
+- [x] **Step 7:** Run `npm uninstall @google/genai`, then `npx tsc --noEmit`. Expect: PASS.
+- [x] **Step 8:** Replace AI-success tests with no-network local tests, and delete `tests/aiProcess.test.ts` if nothing local remains to test. Run `npx vitest run tests/toolRegistry.test.ts tests/features/ocr-extraction.test.ts tests/redactionHardening.test.ts tests/redactionRemoval.test.ts tests/redactGeometry.test.ts tests/financialBrowserAdapters.test.ts --pool=threads`. Expect: PASS.
+- [x] **Step 9:** Run `npm run build:financial`. Expect: exit 0.
+- [x] **Step 10: Mutation.** Add `import { processWithAI } from '...'` to the Redact file → source-scan FAILS → undo → PASS.
+- [x] **Step 11:** Commit `refactor(app): remove cloud AI and keep local deterministic tools`.
 
 ---
 

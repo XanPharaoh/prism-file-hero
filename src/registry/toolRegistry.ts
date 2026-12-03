@@ -10,7 +10,7 @@ import {
   sanitizePdf, extractEmbeddedImages, nUpPageLayout,
   scannerEffect, invertPdfColors, autoRotatePdf, stampPdf,
 } from '../../services/pdfService';
-import { processWithAI } from '../../services/geminiService';
+import { genericPdfToExcel } from '../../services/genericPdfToExcel';
 import { processDocumentExcel } from '../../services/documentService';
 import { getExcelBlob, downloadAsExcel } from '../../services/excelService';
 import { extractInvestmentStatement } from '../../services/investmentExtractService';
@@ -84,161 +84,49 @@ export const TOOL_REGISTRY: ToolHandler[] = [
     },
   },
   {
-    id: 'pdf-to-word',
-    category: 'Convert',
-    name: 'PDF to Markdown',
-    description: 'AI-powered document reconstruction with formatting preserved as Markdown.',
-    icon: 'FileText',
-    color: 'bg-blue-600',
-    requiresAuth: true,
-    allowedFileTypes: ['application/pdf'],
-    maxFiles: 1,
-    supportsBatchProcessing: false,
-    handler: async ({ files, onProgress }: ToolExecutionPayload): Promise<ToolResult> => {
-      // convertPdfToImages statically imported
-      const images = await convertPdfToImages(files[0], (p: number) => onProgress?.(Math.round(p * 0.5)), 20, true);
-      onProgress?.(50);
-      const result = await processWithAI('pdf-to-word', images);
-      const mdContent = (result.data ?? result.summary ?? 'No content extracted.') as string;
-      const blob = new Blob([mdContent], { type: 'text/markdown' });
-      return { blob, filename: `Document_${Date.now()}.md` };
-    },
-  },
-  {
     id: 'pdf-to-excel',
     category: 'Convert',
-    name: 'Bank Statement Extraction',
-    description: 'Extract bank statements into reconciled XLSX and CSV spreadsheets.',
-    icon: 'FileSpreadsheet',
+    name: 'PDF to Excel',
+    description: 'Turn the tables a PDF already carries into an editable XLSX workbook, one sheet per page.',
+    icon: 'Table',
     color: 'bg-green-600',
     requiresAuth: false,
     allowedFileTypes: ['application/pdf'],
     maxFiles: 1,
     supportsBatchProcessing: false,
+    handler: async ({ files, onProgress }: ToolExecutionPayload): Promise<ToolResult> => {
+      const { blob, rows, metadata } = await genericPdfToExcel(files[0]);
+      onProgress?.(90);
+      return {
+        blob,
+        filename: `${files[0].name.replace(/\.pdf$/i, '')}_Table.xlsx`,
+        data: { rows, metadata },
+      };
+    },
+  },
+  {
+    id: 'bank-statement-to-xlsx',
+    category: 'Convert',
+    name: 'Bank Statement Extraction',
+    description: 'Extract bank statements into reconciled XLSX spreadsheets, in your browser.',
+    icon: 'FileSpreadsheet',
+    color: 'bg-emerald-600',
+    requiresAuth: false,
+    allowedFileTypes: ['application/pdf'],
+    maxFiles: 1,
+    supportsBatchProcessing: false,
     handler: async ({ files, options, onProgress }: ToolExecutionPayload): Promise<ToolResult> => {
-      let result: { rows: Record<string, unknown>[]; metadata?: Record<string, unknown> } | undefined;
-      let lastError: Error | null = null;
-
-      try {
-        const docResult = await processDocumentExcel(files[0], options);
-        if (docResult?.rows?.length > 0 && (docResult.metadata?.confidence ?? 1) >= 0.3) {
-          result = docResult;
-        }
-      } catch (err: any) {
-        const msg = err?.message || String(err || '');
-        const code = err?.code || '';
-
-        // Password-protected PDFs cannot be fixed by AI — throw immediately
-        if (msg.toLowerCase().includes('password')) {
-          throw err instanceof Error ? err : new Error(msg);
-        }
-
-        // For compression / blank / unreadable PDFs, fall through to AI vision
-        const isCompressionError =
-          code === 'COMPRESSION_UNREADABLE' ||
-          msg.includes('unusual compression') ||
-          msg.includes('blank pages') ||
-          msg.includes('AI vision extraction may be able to help');
-
-        if (isCompressionError) {
-          console.warn('[pdf-to-excel] Compression/blank error — routing to AI vision fallback:', msg);
-        } else {
-          console.warn('[pdf-to-excel] Local extraction failed, trying AI fallback:', msg);
-        }
-        lastError = err instanceof Error ? err : new Error(msg);
-      }
-
-      if (!result?.rows?.length) {
-        // Reaching a cloud provider is a spend the user has to have asked for. A scan of a bank
-        // statement has no text layer, so local extraction always fails here, and this path used to
-        // charge one credit per page silently, mid-run, on a tool labelled as a table converter.
-        if (!options?.allowAIFallback) {
-          throw new Error(
-            'This document has no readable text layer, so the table can only be read by sending its pages ' +
-            'to cloud AI — which costs one credit per page. Turn on "Read with cloud AI" under the options ' +
-            'and run it again if you want that.',
-          );
-        }
-        // AI Vision fallback: convert PDF pages to images and send to AI
-        try {
-          // First try normalizing the PDF to fix compression issues before rendering
-          let fileForAI = files[0];
-          try {
-            const { normalizePdf } = await import('../../services/pdfNormalizer');
-            const normResult = await normalizePdf(files[0]);
-            if (normResult.wasNormalized) {
-              fileForAI = normResult.file;
-              console.log('[pdf-to-excel] Using normalized PDF for AI vision fallback.');
-            }
-          } catch (normErr) {
-            console.warn('[pdf-to-excel] PDF normalization for AI failed, using original:', normErr);
-          }
-
-          const images = await convertPdfToImages(fileForAI, undefined, 20, true);
-          if (!images.length) {
-            throw new Error('NO_IMAGES');
-          }
-          const aiResult = await processWithAI('pdf-to-excel', images);
-          const tableData = aiResult?.data as { rows?: Record<string, unknown>[]; document_metadata?: Record<string, unknown> } | undefined;
-          const aiRows =
-            tableData?.rows ||
-            (aiResult?.rows as Record<string, unknown>[] | undefined);
-          if (aiRows?.length) {
-            const meta = (tableData?.document_metadata ||
-              aiResult?.document_metadata ||
-              {}) as Record<string, unknown>;
-            result = {
-              rows: aiRows,
-              metadata: {
-                pageCount: images.length,
-                rowCount: aiRows.length,
-                confidence: 0.70,
-                columnCount: Object.keys(aiRows[0] || {}).length,
-                columns: Object.keys(aiRows[0] || {}),
-                source: 'ai-vision',
-                openingBalance: meta.OpeningBalance ?? meta.openingBalance,
-                closingBalance: meta.ClosingBalance ?? meta.closingBalance,
-              },
-            };
-          }
-        } catch (aiErr: any) {
-          const aiMsg = aiErr?.message || String(aiErr || '');
-          console.warn('[pdf-to-excel] AI vision fallback failed:', aiMsg);
-
-          // Handle auth errors gracefully
-          if (aiMsg.includes('Sign in required') || aiMsg.includes('401')) {
-            throw new Error(
-              'This PDF requires AI-powered extraction, but you need to sign in first. ' +
-              'Please sign in and try again.'
-            );
-          }
-
-          // If AI also can't render the pages
-          if (aiMsg === 'NO_IMAGES') {
-            throw new Error(
-              'This PDF has unsupported compression and could not be rendered. ' +
-              'Please try re-saving the PDF from the original application (e.g. Adobe Acrobat "Save As") and try again.'
-            );
-          }
-
-          // If we had a previous error from local extraction, throw that context
-          if (lastError) {
-            throw new Error(
-              'Extraction failed. Local extraction and AI vision both could not process this PDF. ' +
-              'The document may use unsupported compression or be corrupted.'
-            );
-          }
-          throw aiErr instanceof Error ? aiErr : new Error(aiMsg);
-        }
-      }
-
-      if (!result?.rows?.length) {
+      // The statement engine is deterministic and reads the user's own bytes. There is no provider
+      // call behind it, so a document with no readable table is reported as such rather than sent
+      // away to be guessed at a page at a time.
+      const docResult = await processDocumentExcel(files[0], options);
+      const result: { rows: Record<string, unknown>[]; metadata?: Record<string, unknown> } | undefined =
+        docResult?.rows?.length ? docResult : undefined;
+      if (!result) {
         throw new Error(
-          'No table data found in this document. ' +
-          'If this is a scanned PDF, sign in to use AI-powered extraction.'
+          'No statement table was found in this document. If it is a scan, run OCR to Searchable PDF first, then extract again.',
         );
       }
-
       const mapped: Record<string, unknown>[] = (result.rows || []).map((r: Record<string, unknown>) => {
         const debit = (r.Debit ?? r.debit ?? null) as string | null;
         const credit = (r.Credit ?? r.credit ?? null) as string | null;
@@ -384,7 +272,7 @@ export const TOOL_REGISTRY: ToolHandler[] = [
     description: 'Smart detection and permanent removal of sensitive PII data & custom keywords.',
     icon: 'Eraser',
     color: 'bg-red-500',
-    requiresAuth: true,
+    requiresAuth: false,
     allowedFileTypes: ['application/pdf'],
     maxFiles: 1,
     supportsBatchProcessing: false,
@@ -396,7 +284,7 @@ export const TOOL_REGISTRY: ToolHandler[] = [
 
       const opened = await openForRead(new Uint8Array(await files[0].arrayBuffer()), { operation: 'Redact PDF' });
       // The outer try exists so release is a guarantee, not a caller's memory: the scan below has its
-      // own try/catch at the "Fall through to AI detection" boundary, and everything after it runs here.
+      // own try/catch around the text-layer scan, and everything after it runs here.
       try {
       try {
         const pdfjsDoc = opened.pdf;
@@ -455,30 +343,11 @@ export const TOOL_REGISTRY: ToolHandler[] = [
           }
         }
       } catch {
-        // Fall through to AI detection
+        // The local scan is best-effort: a page whose text layer cannot be read contributes no
+        // regions, and the check below tells the user nothing was found.
       }
 
-      // A digital-text match on one page does not prove the remaining pages are clean. Redaction
-      // always inspects every page with the AI detector, then merges those regions with local matches.
-      onProgress?.(20);
-      const images = await convertPdfToImages(files[0], undefined, 20, true);
-      if (images.length !== opened.pageCount) {
-        throw new Error('Redaction could not inspect every page. No redacted file was produced.');
-      }
       onProgress?.(50);
-      const aiResult = await processWithAI('redact', images);
-      if (aiResult.coverage && aiResult.coverage.status !== 'complete') {
-        throw new Error('AI redaction could not inspect every page. No redacted file was produced.');
-      }
-      const aiRegions = (aiResult.data ?? []) as Array<{ page: number; text: string; category: string; x: number; y: number; width: number; height: number }>;
-      const merged = [...piiRegions, ...aiRegions];
-      const seen = new Set<string>();
-      piiRegions = merged.filter((region) => {
-        const key = [region.page, region.category, region.text, region.x, region.y, region.width, region.height].join('|');
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
 
       if (piiRegions.length === 0) {
         throw new Error('No sensitive data or matching keywords detected in this document.');
@@ -543,32 +412,19 @@ export const TOOL_REGISTRY: ToolHandler[] = [
   },
   {
     id: 'ocr',
-    category: 'AI Labs',
+    category: 'Convert',
     name: 'OCR to PDF',
-    description: 'Convert scanned PDFs into high-fidelity searchable PDF documents.',
+    description: 'Convert scanned PDFs into searchable PDF documents, in your browser.',
     icon: 'Zap',
     color: 'bg-amber-500',
-    requiresAuth: true,
+    requiresAuth: false,
     allowedFileTypes: ['application/pdf'],
     maxFiles: 1,
     supportsBatchProcessing: false,
-    handler: async ({ files, options, onProgress, signal }: ToolExecutionPayload): Promise<ToolResult> => {
-      // Batch 07: the default is a GENUINE searchable PDF — the scanned page images are
-      // preserved and a positioned invisible text layer is added (local OCR). A plain
-      // transcript is opt-in and clearly labelled so it is never mistaken for the scan.
-      const mode = (options?.ocrMode as string) || 'searchable';
-      if (mode === 'transcript') {
-        const images = await convertPdfToImages(files[0], (p: number) => onProgress?.(Math.round(p * 0.4)), 50, true);
-        onProgress?.(40);
-        const result = await processWithAI('ocr', images);
-        const rawData = result.data ?? result.summary ?? 'No text extracted.';
-        const ocrText = typeof rawData === 'string' ? rawData : JSON.stringify(rawData, null, 2);
-        const blob = await createTextPdf(ocrText, `OCR TRANSCRIPT (not searchable overlay): ${files[0].name}`);
-        return { blob, filename: `${files[0].name.replace(/\.pdf$/i, '')}_OCR_Transcript.pdf`, data: ocrText };
-      }
-      // buildSearchablePdf aborts (throws) on any page failure or invalid geometry; it never
-      // emits a partial document, and a returned Blob is treated as unverified until the
-      // browser run confirms image preservation + text placement.
+    handler: async ({ files, onProgress, signal }: ToolExecutionPayload): Promise<ToolResult> => {
+      // One behaviour: a GENUINE searchable PDF — the scanned page images are preserved and a
+      // positioned invisible text layer is added by the local Tesseract run. The transcript output
+      // that used to sit behind this tool was a provider call, so it is gone rather than hidden.
       const { buildSearchablePdf } = await import('../../services/ocrService');
       if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
       const blob = await buildSearchablePdf(files[0], { onProgress: (p) => onProgress?.(p) });
@@ -577,31 +433,6 @@ export const TOOL_REGISTRY: ToolHandler[] = [
         filename: `${files[0].name.replace(/\.pdf$/i, '')}_Searchable.pdf`,
         data: 'Searchable overlay: original scanned pages preserved; an invisible text layer is positioned over each word.',
       };
-    },
-  },
-  {
-    id: 'compare',
-    category: 'AI Labs',
-    name: 'Compare PDF',
-    description: 'Spot changes between versions.',
-    icon: 'Layers',
-    color: 'bg-pink-500',
-    requiresAuth: true,
-    allowedFileTypes: ['application/pdf'],
-    maxFiles: 2,
-    supportsBatchProcessing: false,
-    handler: async ({ files, onProgress }: ToolExecutionPayload): Promise<ToolResult> => {
-      if (files.length !== 2) throw new Error('Comparison requires exactly 2 PDF files.');
-      // convertPdfToImages statically imported
-      // processWithAI statically imported
-      const docAImages = (await convertPdfToImages(files[0], undefined, 20, true)).map(im => ({ ...im, docLabel: 'A' }));
-      const docBImages = (await convertPdfToImages(files[1], undefined, 20, true)).map(im => ({ ...im, docLabel: 'B' }));
-      onProgress?.(40);
-      const aiResult = await processWithAI('compare', [...docAImages, ...docBImages]);
-      const report = (aiResult.data as string) || 'Comparison failed to generate details.';
-      const finalReport = aiResult.notice ? `${report}\n\nNOTE: ${aiResult.notice}` : report;
-      const blob = new Blob([finalReport], { type: 'text/plain' });
-      return { blob, filename: `Comparison_Report_${Date.now()}.txt`, data: finalReport };
     },
   },
   {
@@ -620,52 +451,6 @@ export const TOOL_REGISTRY: ToolHandler[] = [
       const angle = parseInt((options?.rotationAngle as string) ?? '90', 10) || 90;
       const blob = await rotatePdf(files[0], angle);
       return { blob, filename: `${files[0].name.replace(/\.pdf$/i, '')}_Rotated.pdf` };
-    },
-  },
-  {
-    id: 'ocr-to-md',
-    category: 'AI Labs',
-    name: 'OCR to Markdown',
-    description: 'Extract text from scanned PDFs as cleanly structured Markdown files.',
-    icon: 'FileText',
-    color: 'bg-amber-600',
-    requiresAuth: true,
-    allowedFileTypes: ['application/pdf'],
-    maxFiles: 1,
-    supportsBatchProcessing: false,
-    handler: async ({ files, onProgress }: ToolExecutionPayload): Promise<ToolResult> => {
-      // convertPdfToImages statically imported
-      // processWithAI statically imported
-      const images = await convertPdfToImages(files[0], (p: number) => onProgress?.(Math.round(p * 0.4)), 50, true);
-      onProgress?.(40);
-      const result = await processWithAI('ocr', images);
-      onProgress?.(80);
-      const rawData = result.data ?? result.summary ?? 'No text extracted.';
-      const mdContent = typeof rawData === 'string' ? rawData : JSON.stringify(rawData, null, 2);
-      const blob = new Blob([mdContent], { type: 'text/markdown' });
-      return { blob, filename: `${files[0].name.replace(/\.pdf$/i, '')}_OCR.md`, data: mdContent };
-    },
-  },
-  {
-    id: 'grammar-check',
-    category: 'AI Labs',
-    name: 'Grammar & Spell Check',
-    description: 'AI-powered grammar, spelling, and style analysis of documents.',
-    icon: 'CheckCircle2',
-    color: 'bg-teal-500',
-    requiresAuth: true,
-    allowedFileTypes: ['application/pdf'],
-    maxFiles: 1,
-    supportsBatchProcessing: false,
-    handler: async ({ files, onProgress }: ToolExecutionPayload): Promise<ToolResult> => {
-      // convertPdfToImages statically imported
-      // processWithAI statically imported
-      const images = await convertPdfToImages(files[0], (p: number) => onProgress?.(Math.round(p * 0.5)), 20, true);
-      onProgress?.(50);
-      const result = await processWithAI('grammar-check', images);
-      const reportContent = (result.data ?? result.summary ?? 'Grammar analysis completed with no errors.') as string;
-      const blob = new Blob([reportContent], { type: 'text/markdown' });
-      return { blob, filename: `${files[0].name.replace(/\.pdf$/i, '')}_GrammarCheck.md`, data: reportContent };
     },
   },
   {
@@ -902,46 +687,6 @@ export const TOOL_REGISTRY: ToolHandler[] = [
     handler: async ({ files }: ToolExecutionPayload): Promise<ToolResult> => {
       const blob = await convertPdfToDocx(files[0]);
       return { blob, filename: `${files[0].name.replace(/\.pdf$/i, '')}.docx` };
-    },
-  },
-  {
-    id: 'pdf-qa',
-    category: 'AI Labs',
-    name: 'PDF Q&A Assistant',
-    description: 'Ask questions and receive instant, source-grounded answers about your document.',
-    icon: 'Sparkles',
-    color: 'bg-brand-600',
-    requiresAuth: true,
-    allowedFileTypes: ['application/pdf'],
-    maxFiles: 1,
-    supportsBatchProcessing: false,
-    handler: async ({ files, options, onProgress }: ToolExecutionPayload): Promise<ToolResult> => {
-      const images = await convertPdfToImages(files[0], (p: number) => onProgress?.(Math.round(p * 0.5)), 20, true);
-      onProgress?.(50);
-      const result = await processWithAI('pdf-qa', images, options);
-      const answer = (result.data ?? result.summary ?? (typeof result === 'string' ? result : 'No answer could be generated.')) as string;
-      const blob = new Blob([answer], { type: 'text/markdown' });
-      return { blob, filename: `${files[0].name.replace(/\.pdf$/i, '')}_QA_Answer.md`, data: answer };
-    },
-  },
-  {
-    id: 'pdf-summary',
-    category: 'AI Labs',
-    name: 'PDF Summary',
-    description: 'Generate structured executive summaries, key takeaways, and action items.',
-    icon: 'Zap',
-    color: 'bg-brand-600',
-    requiresAuth: true,
-    allowedFileTypes: ['application/pdf'],
-    maxFiles: 1,
-    supportsBatchProcessing: false,
-    handler: async ({ files, options, onProgress }: ToolExecutionPayload): Promise<ToolResult> => {
-      const images = await convertPdfToImages(files[0], (p: number) => onProgress?.(Math.round(p * 0.5)), 20, true);
-      onProgress?.(50);
-      const result = await processWithAI('pdf-summary', images, options);
-      const summaryText = (result.data ?? result.summary ?? (typeof result === 'string' ? result : 'Summary generation completed.')) as string;
-      const blob = new Blob([summaryText], { type: 'text/markdown' });
-      return { blob, filename: `${files[0].name.replace(/\.pdf$/i, '')}_Summary.md`, data: summaryText };
     },
   },
   {

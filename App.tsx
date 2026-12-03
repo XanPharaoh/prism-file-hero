@@ -247,9 +247,7 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
     if (!policy.allowed) {
       s.addToast({
         type: 'info',
-        message: s.selectedTool === 'pdf-to-excel'
-          ? 'Your free guest try is used. Sign in to continue with bank statement extraction.'
-          : 'Please sign in to use AI-powered document tools (includes free daily pages).',
+        message: 'Please sign in to continue.',
       });
       s.setShowAuthModal(true);
       return;
@@ -343,7 +341,6 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
           options: {
             ...s.toolOptions,
             maxPages: pagesToProcess,
-            ...(guestRun ? { allowAIFallback: false } : {}),
           },
           onProgress: setProgress,
         });
@@ -351,7 +348,7 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
           extractionSucceeded = true;
           if (guestRun) incrementGuestTaskCount();
           analytics.trackExecutionCompleted(s.selectedTool, true);
-          const extractionData = result.data && s.selectedTool === 'pdf-to-excel'
+          const extractionData = result.data && s.selectedTool === 'bank-statement-to-xlsx'
             ? result.data as { rows: Record<string, unknown>[]; metadata?: Record<string, unknown> }
             : null;
           const requiresReview = Boolean(extractionData?.metadata?.requiresReview);
@@ -384,7 +381,7 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
           }
 
           if (extractionData && !internalDesktop) {
-            void saveExtractionHistory({ filename: filesToProcess[0].name, toolId: 'pdf-to-excel', extractedData: { rows: extractionData.rows, metadata: extractionData.metadata ?? {} }, pageCount: pagesToProcess, confidence: Math.round(((extractionData.metadata?.confidence as number) ?? 0.9) * 100), bankCode: extractionData.metadata?.bankCode as string | undefined });
+            void saveExtractionHistory({ filename: filesToProcess[0].name, toolId: 'bank-statement-to-xlsx', extractedData: { rows: extractionData.rows, metadata: extractionData.metadata ?? {} }, pageCount: pagesToProcess, confidence: Math.round(((extractionData.metadata?.confidence as number) ?? 0.9) * 100), bankCode: extractionData.metadata?.bankCode as string | undefined });
           }
 
           if (partialProcessingNotice) {
@@ -554,7 +551,7 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
                   }
                 }}
                 onNavigateBankStatement={() => {
-                  s.setSelectedTool('pdf-to-excel');
+                  s.setSelectedTool('bank-statement-to-xlsx');
                   s.setShowHistory(false);
                 }}
               />
@@ -725,9 +722,9 @@ const App: React.FC = () => {
           <Route path="/merge-pdf" element={<ToolLandingView defaultTool="merge" />} />
           <Route path="/split-pdf" element={<ToolLandingView defaultTool="split" />} />
           <Route path="/compress-pdf" element={<ToolLandingView defaultTool="compress" />} />
-          <Route path="/pdf-to-word" element={<ToolLandingView defaultTool="pdf-to-word" />} />
+          <Route path="/pdf-to-word" element={<ToolLandingView defaultTool="pdf-to-docx" />} />
           <Route path="/pdf-to-excel" element={<ToolLandingView defaultTool="pdf-to-excel" />} />
-          <Route path="/bank-statement-to-excel" element={<ToolLandingView defaultTool="pdf-to-excel" isBankStatement />} />
+          <Route path="/bank-statement-to-excel" element={<ToolLandingView defaultTool="bank-statement-to-xlsx" isBankStatement />} />
           <Route path="/jpg-to-pdf" element={<ToolLandingView defaultTool="jpg-to-pdf" />} />
           <Route path="/pdf-to-jpg" element={<ToolLandingView defaultTool="pdf-to-jpg" />} />
           <Route path="/redact-pdf" element={<ToolLandingView defaultTool="redact" />} />
