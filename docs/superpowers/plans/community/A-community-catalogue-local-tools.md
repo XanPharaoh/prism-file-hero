@@ -106,15 +106,15 @@
 
 **Files:** Create `site/tools/build-financial.mjs`. Modify `package.json` and `.gitignore`.
 
-- [ ] **Step 1:** Add `site/assets/generated/` to `.gitignore` (if discovery said "no").
-- [ ] **Step 2:** Write `build-financial.mjs` using Vite's `build()` with `configFile: false`, `build.lib = { entry: 'site/tools/financial-entry.ts', formats: ['iife'], name: 'PrismFinancial', fileName: () => 'financial-tools.js' }`, `build.outDir = 'site/assets/generated'`, `emptyOutDir: true`, and `rollupOptions.output.inlineDynamicImports = true`.
-- [ ] **Step 3:** In the bundle, make pdf.js and Tesseract use the **vendored paths from discovery** (set `GlobalWorkerOptions.workerSrc`, plus Tesseract `workerPath`/`corePath`/`langPath`) relative to `/assets/`. Do not let Vite inline or fetch a CDN copy.
-- [ ] **Step 4:** In `package.json`, add `"build:financial": "node site/tools/build-financial.mjs"`, and prepend `npm run build:financial &&` to **both** release build scripts.
-- [ ] **Step 5:** Run `npm run build:financial`. Expect: exit 0 and the file `site/assets/generated/financial-tools.js` exists. Write its size in bytes in the A-discovery notes.
-- [ ] **Step 6:** Run `grep -c "cdn\|unpkg\|jsdelivr" site/assets/generated/financial-tools.js`. Expect: `0`.
-- [ ] **Step 7:** Run `git status`. Expect: the generated file is **not** listed.
-- [ ] **Step 8:** If any CI test reads the generated file, add `npm run build:financial` before `npm test` in `.github/workflows/deploy.yml`.
-- [ ] **Step 9:** Commit `build(tools): bundle financial tools for the browser`.
+- [x] **Step 1:** Add `site/assets/generated/` to `.gitignore` (if discovery said "no").
+- [x] **Step 2:** Write `build-financial.mjs` using Vite's `build()` with `configFile: false`, `build.lib = { entry: 'site/tools/financial-entry.ts', formats: ['iife'], name: 'PrismFinancial', fileName: () => 'financial-tools.js' }`, `build.outDir = 'site/assets/generated'`, `emptyOutDir: true`, and `rollupOptions.output.inlineDynamicImports = true`.
+- [x] **Step 3:** In the bundle, make pdf.js and Tesseract use the **vendored paths from discovery** (set `GlobalWorkerOptions.workerSrc`, plus Tesseract `workerPath`/`corePath`/`langPath`) relative to `/assets/`. Do not let Vite inline or fetch a CDN copy.
+- [x] **Step 4:** In `package.json`, add `"build:financial": "node site/tools/build-financial.mjs"`, and prepend `npm run build:financial &&` to **both** release build scripts.
+- [x] **Step 5:** Run `npm run build:financial`. Expect: exit 0 and the file `site/assets/generated/financial-tools.js` exists. Write its size in bytes in the A-discovery notes.
+- [x] **Step 6:** Run `grep -c "cdn\|unpkg\|jsdelivr" site/assets/generated/financial-tools.js`. Expect: `0`.
+- [x] **Step 7:** Run `git status`. Expect: the generated file is **not** listed.
+- [x] **Step 8:** If any CI test reads the generated file, add `npm run build:financial` before `npm test` in `.github/workflows/deploy.yml`.
+- [x] **Step 9:** Commit `build(tools): bundle financial tools for the browser`.
 
 ---
 

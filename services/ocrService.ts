@@ -14,7 +14,7 @@ import { discoverColumnBoundaries, assignCells, mergeMultiLineRows } from './spa
 import { ocrRectToNormalized } from './pdfCoordinateAdapter';
 import { parseMatrixWithLLM } from './semanticCellParser';
 import { detectBank } from './bankRegistry';
-import { appOcrWorkerOptions } from '../shared/ocr/assets';
+import { appOcrWorkerOptions, siteOcrWorkerOptions, SITE_ROOT_GLOBAL, type OcrWorkerOptions } from '../shared/ocr/assets';
 import {
   convertTymeBankToExcelRows,
   extractTymeBankStatementFromText,
@@ -73,11 +73,21 @@ export const BLANK_PDF_USER_MESSAGE =
  * src/utils/resolvePaths.js:3), matched rather than invented: the Node feature harness loads this
  * module with `document` absent so tesseract takes its Node code path, where a URL would be read as
  * a filesystem path and fail. See `shared/ocr/assets.ts` for what each runtime is handed.
+ *
+ * Computed once at import, as tesseract.js computes its own defaults at import. The site's financial
+ * bundle publishes its site root into `SITE_ROOT_GLOBAL` after this module has loaded, so the site
+ * paths are looked up per call: its OCR files live under `assets/vendor/tesseract/`, not in the app's
+ * `public/ocr`.
  */
-const ocrOpts = appOcrWorkerOptions({
+const appOcrOpts = appOcrWorkerOptions({
   isBrowser: typeof document === 'object',
   baseUrl: import.meta.env?.BASE_URL ?? '/',
 });
+
+function ocrOpts(): OcrWorkerOptions {
+  const siteRoot = (globalThis as any)[SITE_ROOT_GLOBAL];
+  return typeof siteRoot === 'string' ? siteOcrWorkerOptions(siteRoot) : appOcrOpts;
+}
 
 /** Minimal Tesseract page shape used by the spatial-bridge fallback chain. */
 export interface TesseractBBox {
@@ -327,7 +337,7 @@ export async function ocrPdfToTextItems(file: File, maxPages = 10): Promise<Text
       renderErrorPages++;
     }
 
-    const { data } = await Tesseract.recognize(canvas, 'eng', ocrOpts);
+    const { data } = await Tesseract.recognize(canvas, 'eng', ocrOpts());
 
     for (const block of data.blocks || []) {
       for (const paragraph of block.paragraphs || []) {
@@ -435,7 +445,7 @@ export async function extractWithOCR(
       maxPageWidth = 1;
 
       const { data } = await Tesseract.recognize(canvas, 'eng', {
-        ...ocrOpts,
+        ...ocrOpts(),
         logger: m => console.log(`OCR Page ${image.pageNumber}:`, m.status)
       });
 
@@ -629,7 +639,7 @@ export async function buildSearchablePdf(
     const doc = opened.pdf;
   // oem 1 (LSTM_ONLY) is also tesseract.js's default; naming it keeps the promise that the worker
   // asks for the `-lstm` core variants, which is all `public/ocr/core` ships.
-  const worker: any = await Tesseract.createWorker('eng', 1, ocrOpts);
+  const worker: any = await Tesseract.createWorker('eng', 1, ocrOpts());
   const pages: SearchablePage[] = [];
   const maxPages = opts.maxPages ?? doc.numPages;
   try {

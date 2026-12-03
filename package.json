@@ -22,8 +22,8 @@
     "check:checkout": "node scripts/checkout-return-check.mjs",
     "check:paid-output": "node scripts/paid-tool-output-check.mjs",
     "check:clerk-pair": "node scripts/clerk-instance-check.mjs",
-    "release:build": "node scripts/build-release.mjs",
-    "release:build:staging": "node scripts/build-release.mjs --noindex",
+    "release:build": "npm run build:financial && node scripts/build-release.mjs",
+    "release:build:staging": "npm run build:financial && node scripts/build-release.mjs --noindex",
     "check:release": "node scripts/release-artifact-check.mjs",
     "check:schema-release": "node scripts/schema-release-check.mjs",
     "check:auth-isolation": "node scripts/auth-isolation-check.mjs",
@@ -59,7 +59,8 @@
     "android:sync": "npm run build && npx cap sync android",
     "android:open": "npx cap open android",
     "android:build": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug",
-    "android:bundle": "npm run build && npx cap sync android && cd android && ./gradlew bundleRelease"
+    "android:bundle": "npm run build && npx cap sync android && cd android && ./gradlew bundleRelease",
+    "build:financial": "node site/tools/build-financial.mjs"
   },
   "dependencies": {
     "@capacitor-mlkit/document-scanner": "^8.1.0",

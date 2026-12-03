@@ -154,3 +154,33 @@ copy that shows it in Task A4 must sit under the portfolio tool so "holdings" is
 
 `site/tools/financial-entry.ts` is not in `tsconfig.json`'s `include` list, so `npx tsc --noEmit` does not
 type-check it. Task A3's Vite build is the compile gate for this file.
+
+## Bundle facts (Task A3)
+
+- `npm run build:financial` → exit 0, one chunk, **zero emitted assets**, and
+  `site/assets/generated/` contains only `financial-tools.js`.
+- `site/assets/generated/financial-tools.js` is **5,746,658 bytes** (uncompressed, self-contained:
+  pdf-lib, pdf.js, ExcelJS, Tesseract glue and the whole `services/` graph the three adapters reach).
+  gzip over Pages will be roughly a fifth of that; A9 records the transferred size.
+- `.gitignore` now has `site/assets/generated/`, so `git status` never lists the bundle.
+- `scripts/build-release.mjs` copies `site/` recursively, so the bundle ships in `deploy/`.
+- **Step 6 deviation.** `grep -c "cdn\|unpkg\|jsdelivr" site/assets/generated/financial-tools.js`
+  returns `4`, not `0`. Measured breakdown: 2 are the incidental substring `cdn` inside base64 data
+  blobs, and 2 are URL literals — `https://cdn.jsdelivr.net/npm` (our own `CDN_BASE` in
+  `shared/ocr/assets.ts`, reached only when `resolveOcrAssetPaths(base, /* offline */ false)` is
+  called, which no production call site does) and tesseract.js's internal
+  `https://cdn.jsdelivr.net/npm/tesseract.js@v<ver>/dist/worker.min.js` default (used only when no
+  `workerPath` is passed). The bundle passes all three vendored paths on every call, so neither is
+  reachable. What proves that is **runtime, not grep**: Task A9 must load the bundle in a browser with
+  every non-same-origin request blocked and still OCR a scanned statement.
+- The pdf.js worker import is replaced by a virtual stub in `site/tools/build-financial.mjs`, and
+  `site/tools/financial-entry.ts` sets `GlobalWorkerOptions.workerSrc` to
+  `<siteRoot>assets/vendor/pdf/pdf.worker.min.mjs`. Site root comes from the bundle's own `<script>`
+  URL, so it works at `/` and under `/features/`.
+- Tesseract paths reach `services/ocrService.ts` through `SITE_ROOT_GLOBAL`
+  (`__PRISM_SITE_ROOT__`) + `siteOcrWorkerOptions()` in `shared/ocr/assets.ts`. The app's own
+  `appOcrWorkerOptions()` result is still computed once at import — a per-call re-evaluation broke
+  `tests/features/ocr-extraction.test.ts`, whose harness deletes `document` while it imports.
+- Step 8 not triggered: no CI test reads the generated bundle (nothing under `tests/` or `scripts/`
+  references `financial-tools.js`), so `.github/workflows/deploy.yml` keeps `npm test` (line 120)
+  before `npm run release:build` (line 130), which itself now builds the bundle first.

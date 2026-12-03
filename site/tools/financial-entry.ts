@@ -9,6 +9,8 @@ import { processDocumentExcel } from '../../services/documentService';
 import { getExcelBlob } from '../../services/excelService';
 import { extractInvestmentStatement } from '../../services/investmentExtractService';
 import { genericPdfToExcel } from '../../services/genericPdfToExcel';
+import { pdfjsLib } from '../../services/pdfjsClient';
+import { SITE_ROOT_GLOBAL } from '../../shared/ocr/assets';
 
 export type BrowserFinancialResult = {
   blob: Blob;
@@ -104,6 +106,20 @@ export async function genericPdfToXlsx(file: File): Promise<BrowserFinancialResu
   return { blob: result.blob, filename: 'pdf-to-excel.xlsx', review: { required: false, reasons: [] } };
 }
 
+/**
+ * Site root, taken from the bundle's own URL (`<root>assets/generated/financial-tools.js`) so the
+ * path works the same at the site root and under `/features/`. A module import in a test harness has
+ * no `currentScript`, and `/` is where the repo serves the site from anyway.
+ */
+function siteRoot(): string {
+  const src = typeof document === 'object' ? (document.currentScript as HTMLScriptElement | null)?.src : undefined;
+  return src ? new URL('../../', src).pathname : '/';
+}
+
 if (typeof window !== 'undefined') {
+  const root = siteRoot();
+  (globalThis as any)[SITE_ROOT_GLOBAL] = root;
+  // The bundle stubs pdf.js's worker imports, so it has to be pointed at the vendored file here.
+  pdfjsLib.GlobalWorkerOptions.workerSrc = `${root}assets/vendor/pdf/pdf.worker.min.mjs`;
   (window as any).PrismFinancial = { bankStatementToXlsx, portfolioStatementsToXlsx, genericPdfToXlsx };
 }

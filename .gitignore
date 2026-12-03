@@ -63,3 +63,7 @@ supabase/.local/
 # App OCR bundle (node scripts/vendor-ocr-assets.mjs --app): ~11.7 MB copied out of the installed
 # tesseract packages. Reproducible from node_modules, hashed in shared/ocr/app-assets.lock.json.
 /public/ocr/
+
+# Financial bundle (node site/tools/build-financial.mjs): everything in it is reachable from
+# site/tools/financial-entry.ts, so it is build output, not a source file.
+site/assets/generated/

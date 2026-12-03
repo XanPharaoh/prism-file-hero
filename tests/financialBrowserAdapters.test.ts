@@ -177,6 +177,24 @@ describe('portfolioStatementsToXlsx', () => {
   });
 });
 
+describe('vendored asset resolution', () => {
+  it('gives the site bundle the vendored tesseract trio', async () => {
+    const { siteOcrWorkerOptions } = await import('../shared/ocr/assets');
+    expect(siteOcrWorkerOptions('/')).toEqual({
+      workerPath: '/assets/vendor/tesseract/tesseract-worker.min.js',
+      corePath: '/assets/vendor/tesseract/core',
+      langPath: '/assets/vendor/tesseract/langdata',
+    });
+  });
+
+  it('publishes its site root and pdf.js worker when the entry loads', async () => {
+    const { pdfjsLib } = await import('../services/pdfjsClient');
+    await import('../site/tools/financial-entry');
+    expect((globalThis as any).__PRISM_SITE_ROOT__).toBe('/');
+    expect(pdfjsLib.GlobalWorkerOptions.workerSrc).toBe('/assets/vendor/pdf/pdf.worker.min.mjs');
+  });
+});
+
 describe('genericPdfToXlsx', () => {
   it('generic wrapper matches A1', async () => {
     const { genericPdfToExcel } = await import('../services/genericPdfToExcel');
