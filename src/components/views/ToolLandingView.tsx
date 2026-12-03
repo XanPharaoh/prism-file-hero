@@ -55,11 +55,10 @@ interface RelatedToolItem {
   name: string;
   desc: string;
   icon: React.ComponentType<{ className?: string }>;
-  isPro?: boolean;
 }
 
 const ALL_TOP_TOOLS: RelatedToolItem[] = [
-  { slug: 'bank-statement-to-excel', id: 'bank-statement-to-xlsx', name: 'Bank Statement to Excel', desc: 'Reconciled SA & global statements', icon: FileSpreadsheet, isPro: true },
+  { slug: 'bank-statement-to-excel', id: 'bank-statement-to-xlsx', name: 'Bank Statement to Excel', desc: 'Reconciled SA & global statements', icon: FileSpreadsheet },
   { slug: 'merge-pdf', id: 'merge', name: 'Merge PDF', desc: 'Combine multiple PDFs into one unified file', icon: Layers },
   { slug: 'split-pdf', id: 'split', name: 'Split PDF', desc: 'Separate or extract PDF pages cleanly', icon: Scissors },
   { slug: 'compress-pdf', id: 'compress', name: 'Compress PDF', desc: 'Reduce file size without quality loss', icon: Zap },
@@ -67,8 +66,8 @@ const ALL_TOP_TOOLS: RelatedToolItem[] = [
   { slug: 'pdf-to-excel', id: 'pdf-to-excel', name: 'PDF to Excel', desc: 'Turn the tables a PDF carries into an editable workbook', icon: Table },
   { slug: 'jpg-to-pdf', id: 'jpg-to-pdf', name: 'JPG to PDF', desc: 'Convert image files to PDF', icon: FileType2 },
   { slug: 'pdf-to-jpg', id: 'pdf-to-jpg', name: 'PDF to JPG', desc: 'Extract PDF pages as high-res images', icon: FileType2 },
-  { slug: 'redact-pdf', id: 'redact', name: 'Redact PDF', desc: 'Permanently remove sensitive confidential data', icon: ShieldCheck, isPro: true },
-  { slug: 'ocr-pdf', id: 'ocr', name: 'OCR PDF', desc: 'Make scanned documents selectable and searchable', icon: FileText, isPro: true },
+  { slug: 'redact-pdf', id: 'redact', name: 'Redact PDF', desc: 'Permanently remove sensitive confidential data', icon: ShieldCheck },
+  { slug: 'ocr-pdf', id: 'ocr', name: 'OCR PDF', desc: 'Make scanned documents selectable and searchable', icon: FileText },
 ];
 
 export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
@@ -232,7 +231,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
       },
       {
         q: 'Is this tool free to use?',
-        a: 'Yes. Every user gets 1 free guest task with zero sign-up, and 3 free tasks per day when signed in.',
+        a: 'Yes. Every tool is free — no sign-up, no plans, and no usage caps. The work happens in your browser.',
       },
     ];
   };
@@ -489,11 +488,6 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
                         <div className="w-9 h-9 rounded-xl bg-sunken border border-hairline text-accent flex items-center justify-center group-hover:scale-105 transition-transform">
                           <IconComp className="w-4 h-4" />
                         </div>
-                        {rel.isPro && (
-                          <span className="text-[10px] font-bold uppercase tracking-wider bg-brand-50 dark:bg-brand-950 text-brand-600 dark:text-brand-400 border border-brand-200 dark:border-brand-900 px-2 py-0.5 rounded-md">
-                            Pro
-                          </span>
-                        )}
                       </div>
                       <h3 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors">
                         {rel.name}

@@ -22,7 +22,6 @@ import { TOOL_REGISTRY } from '../../registry/toolRegistry';
 import { TOOL_CATALOG } from '../../../shared/catalog/toolCatalog';
 import type { ToolID } from '../../types';
 import PopularToolsGrid from '../home/PopularToolsGrid';
-import PricingPreview from '../home/PricingPreview';
 
 interface ToolDashboardProps {
   onSelectTool: (toolId: string) => void;
@@ -345,12 +344,6 @@ export default function ToolDashboard({ onSelectTool, onSelectFilesAndTool }: To
       <PopularToolsGrid
         onSelectTool={onSelectTool}
         onToggleAllTools={() => window.location.assign('/tools.html')}
-      />
-
-      {/* ── 4. MODULAR PRICING PREVIEW (CLEAN 2-CARD MATRIX) ── */}
-      <PricingPreview
-        onUpgrade={() => s.setShowUpgradeCTA(true)}
-        onSelectFree={scrollToWorkbench}
       />
 
       {/* ── 5. 4-PILLAR TRUST & COMPLIANCE GRID ── */}

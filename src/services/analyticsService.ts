@@ -1,5 +1,4 @@
 import posthog from 'posthog-js';
-import type { AppUser } from '../store/appStore';
 import type { ToolID } from '../types';
 import { isInternalDesktopDistribution } from '../config/distribution';
 
@@ -37,35 +36,12 @@ function safeCapture(event: string, properties?: Record<string, unknown>): void 
 }
 
 export const analytics = {
-  identifyUser: (user: AppUser, plan: string) => {
-    if (!isEnabled || (window as any).__POSTHOG_DISABLED__) return;
-    try {
-      posthog.identify(user.id, {
-        email: user.email,
-        plan: plan,
-      });
-    } catch {
-      // Silently ignore
-    }
-  },
-  resetUser: () => {
-    if (!isEnabled || (window as any).__POSTHOG_DISABLED__) return;
-    try {
-      posthog.reset();
-    } catch {
-      // Silently ignore
-    }
-  },
   trackToolSelected: (toolId: ToolID) =>
     safeCapture('tool_selected', { tool_id: toolId }),
   trackFilesAdded: (toolId: ToolID, fileCount: number, totalSize: number) =>
     safeCapture('files_added', { tool_id: toolId, file_count: fileCount, total_size_bytes: totalSize }),
-  trackExecutionStarted: (toolId: ToolID, isPremium: boolean) =>
-    safeCapture('execution_started', { tool_id: toolId, is_premium: isPremium }),
+  trackExecutionStarted: (toolId: ToolID) =>
+    safeCapture('execution_started', { tool_id: toolId }),
   trackExecutionCompleted: (toolId: ToolID, success: boolean, errorMessage?: string) =>
     safeCapture('execution_completed', { tool_id: toolId, success, error_message: errorMessage }),
-  trackPaywallHit: (toolId: ToolID, reason: string) =>
-    safeCapture('paywall_hit', { tool_id: toolId, reason }),
-  trackUpgradeClicked: (location: 'header' | 'ledger_guard' | 'usage_limit') =>
-    safeCapture('upgrade_clicked', { location }),
 };

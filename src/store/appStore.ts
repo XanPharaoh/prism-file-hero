@@ -1,15 +1,7 @@
 import { create } from 'zustand';
 import type { ToolID, ToolCategory, BatchItem, ProcessStatus, Toast } from '../types';
 import { setCachedFile } from '../../services/fileCache';
-import type { FeatureType } from '../../services/usageConfig';
 import type { TableAlignmentResult } from '../../services/spatialTableExtractor';
-
-/** Authenticated user shape — provider-agnostic (Clerk, Supabase, etc.) */
-export interface AppUser {
-  id: string;
-  email: string;
-  name: string;
-}
 
 const makeItemId = (): string => `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
@@ -53,21 +45,7 @@ interface AppState {
   isProcessing: boolean;
   setIsProcessing: (v: boolean) => void;
 
-  // Auth
-  user: AppUser | null;
-  setUser: (u: AppUser | null) => void;
-  isPremium: boolean;
-  setIsPremium: (v: boolean) => void;
-
   // UI
-  showAuthModal: boolean;
-  authModalMode: 'sign-in' | 'sign-up';
-  setShowAuthModal: (v: boolean) => void;
-  setAuthModal: (open: boolean, mode?: 'sign-in' | 'sign-up') => void;
-  showUpgradeCTA: boolean;
-  setShowUpgradeCTA: (v: boolean) => void;
-  showHistory: boolean;
-  setShowHistory: (v: boolean) => void;
   isDragging: boolean;
   setIsDragging: (v: boolean) => void;
   isMobileMenuOpen: boolean;
@@ -150,25 +128,9 @@ interface AppState {
   };
   setToolOptions: (opts: Partial<AppState['toolOptions']>) => void;
 
-  // Page counting (for quota enforcement)
+  // Page counting, passed to the handler as its maxPages option
   totalSelectedPages: number;
   setTotalSelectedPages: (pages: number) => void;
-
-  // Quota exceeded modal
-  showQuotaModal: boolean;
-  setShowQuotaModal: (v: boolean) => void;
-  quotaModalInfo: {
-    featureType: FeatureType;
-    requestedPages: number;
-    usedToday: number;
-    dailyLimit: number;
-    globalUsedToday: number;
-    globalCap: number;
-    limitReason: 'tool_limit' | 'global_cap';
-    nextReset: string;
-    serverReason?: string;
-  } | null;
-  setQuotaModalInfo: (info: { featureType: FeatureType; requestedPages: number; usedToday: number; dailyLimit: number; globalUsedToday: number; globalCap: number; limitReason: 'tool_limit' | 'global_cap'; nextReset: string; serverReason?: string } | null) => void;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -230,21 +192,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   isProcessing: false,
   setIsProcessing: (v: boolean) => set({ isProcessing: v }),
 
-  // Auth
-  user: null,
-  setUser: (u: AppUser | null) => set({ user: u }),
-  isPremium: false,
-  setIsPremium: (v: boolean) => set({ isPremium: v }),
-
   // UI
-  showAuthModal: false,
-  authModalMode: 'sign-in',
-  setShowAuthModal: (v: boolean) => set({ showAuthModal: v, authModalMode: 'sign-in' }),
-  setAuthModal: (open: boolean, mode: 'sign-in' | 'sign-up' = 'sign-in') => set({ showAuthModal: open, authModalMode: mode }),
-  showUpgradeCTA: false,
-  setShowUpgradeCTA: (v: boolean) => set({ showUpgradeCTA: v }),
-  showHistory: false,
-  setShowHistory: (v: boolean) => set({ showHistory: v }),
   isDragging: false,
   setIsDragging: (v: boolean) => set({ isDragging: v }),
   isMobileMenuOpen: false,
@@ -334,12 +282,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   // Page counting
   totalSelectedPages: 0,
   setTotalSelectedPages: (pages: number) => set({ totalSelectedPages: pages }),
-
-  // Quota exceeded modal
-  showQuotaModal: false,
-  setShowQuotaModal: (v: boolean) => set({ showQuotaModal: v }),
-  quotaModalInfo: null,
-  setQuotaModalInfo: (info) => set({ quotaModalInfo: info }),
 
   // Tool options
   toolOptions: {

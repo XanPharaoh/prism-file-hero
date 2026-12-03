@@ -5,19 +5,17 @@ import HeaderMegaMenu from '../../src/components/navigation/HeaderMegaMenu';
 import { TOOL_CATALOG } from '../../shared/catalog/toolCatalog';
 
 describe('HeaderMegaMenu', () => {
-  it('renders Tools trigger and Pricing link', () => {
-    const onSelectTool = vi.fn();
-    const onNavigatePricing = vi.fn();
-    render(<HeaderMegaMenu onSelectTool={onSelectTool} onNavigatePricing={onNavigatePricing} />);
+  it('renders the Tools trigger and no Pricing entry', () => {
+    render(<HeaderMegaMenu onSelectTool={vi.fn()} />);
 
     expect(screen.getByText(/Tools/i)).toBeDefined();
-    expect(screen.getByText(/Pricing/i)).toBeDefined();
+    expect(screen.queryByText(/Pricing/i)).toBeNull();
+    expect(screen.queryByText(/\bPro\b/i)).toBeNull();
   });
 
   it('opens mega dropdown when Tools button is clicked', () => {
     const onSelectTool = vi.fn();
-    const onNavigatePricing = vi.fn();
-    render(<HeaderMegaMenu onSelectTool={onSelectTool} onNavigatePricing={onNavigatePricing} />);
+    render(<HeaderMegaMenu onSelectTool={onSelectTool} />);
 
     const toolsBtn = screen.getByRole('button', { name: /tools/i });
     fireEvent.click(toolsBtn);
@@ -30,8 +28,7 @@ describe('HeaderMegaMenu', () => {
 
   it('calls onSelectTool and closes dropdown when a tool is clicked', () => {
     const onSelectTool = vi.fn();
-    const onNavigatePricing = vi.fn();
-    render(<HeaderMegaMenu onSelectTool={onSelectTool} onNavigatePricing={onNavigatePricing} />);
+    render(<HeaderMegaMenu onSelectTool={onSelectTool} />);
 
     fireEvent.click(screen.getByRole('button', { name: /tools/i }));
     const mergeBtn = screen.getByText('Merge PDF');
@@ -41,25 +38,12 @@ describe('HeaderMegaMenu', () => {
     expect(screen.queryByText('Organize')).toBeNull();
   });
 
-  it('navigates to pricing when Pricing button is clicked', () => {
-    const onSelectTool = vi.fn();
-    const onNavigatePricing = vi.fn();
-    render(<HeaderMegaMenu onSelectTool={onSelectTool} onNavigatePricing={onNavigatePricing} />);
-
-    const pricingBtn = screen.getByRole('button', { name: /pricing/i });
-    fireEvent.click(pricingBtn);
-
-    expect(onNavigatePricing).toHaveBeenCalledTimes(1);
-  });
-
   it('navigates to bank statement when Bank Statements button is clicked', () => {
     const onSelectTool = vi.fn();
-    const onNavigatePricing = vi.fn();
     const onNavigateBankStatement = vi.fn();
     render(
       <HeaderMegaMenu
         onSelectTool={onSelectTool}
-        onNavigatePricing={onNavigatePricing}
         onNavigateBankStatement={onNavigateBankStatement}
       />
     );
@@ -72,8 +56,7 @@ describe('HeaderMegaMenu', () => {
 
   it('falls back to onSelectTool("bank-statement-to-xlsx") if onNavigateBankStatement is not provided', () => {
     const onSelectTool = vi.fn();
-    const onNavigatePricing = vi.fn();
-    render(<HeaderMegaMenu onSelectTool={onSelectTool} onNavigatePricing={onNavigatePricing} />);
+    render(<HeaderMegaMenu onSelectTool={onSelectTool} />);
 
     const bankBtn = screen.getByRole('button', { name: /bank statements/i });
     fireEvent.click(bankBtn);
@@ -83,11 +66,10 @@ describe('HeaderMegaMenu', () => {
 
   it('closes dropdown when clicking outside', () => {
     const onSelectTool = vi.fn();
-    const onNavigatePricing = vi.fn();
     render(
       <div>
         <div data-testid="outside">Outside</div>
-        <HeaderMegaMenu onSelectTool={onSelectTool} onNavigatePricing={onNavigatePricing} />
+        <HeaderMegaMenu onSelectTool={onSelectTool} />
       </div>
     );
 

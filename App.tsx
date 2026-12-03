@@ -1,7 +1,6 @@
 import React, { useEffect, useCallback, useState } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
-import { useAuth, useUser, useClerk } from '@clerk/react';
 import {
   Layers, Search, X, Menu, UploadCloud, Icon,
   CheckCircle, XCircle, AlertTriangle, Info,
@@ -14,20 +13,7 @@ import { SidebarContent } from './src/components/ToolSidebar';
 import { isTauriEnvironment } from './src/providers/FileSystemProvider';
 import { TauriFileSystemProvider } from './src/providers/TauriFileSystemProvider';
 import { WebFileSystemProvider } from './src/providers/WebFileSystemProvider';
-import HistoryDashboard from './src/components/HistoryDashboard';
-import AuthModal from './src/components/AuthModal';
-import CheckoutStatus from './src/components/CheckoutStatus';
-import AccountPanel from './src/components/AccountPanel';
-import QuotaExceededModal from './src/components/QuotaExceededModal';
-import UpgradeModal from './src/components/UpgradeModal';
-import { checkExecutionAuthorization } from './services/edgeEnforcement';
-import { saveExtractionHistory } from './services/historyService';
-import { setClerkInstance, setClerkUserId } from './services/authService';
 import { getCachedFile, clearCachedFile } from './services/fileCache';
-import { checkLimit, reportUsage, getUsageSummary, getToolButtonLabel, getGuestTaskCount, incrementGuestTaskCount, type UsageSummary, type LimitCheckResult } from './services/usageTrackingService';
-import { resolveExecutionPolicy } from './services/executionPolicy';
-import { isFreeTool, getFeatureType } from './services/usageConfig';
-import UsageBadge from './src/components/UsageBadge';
 import ToolDashboard from './src/components/views/ToolDashboard';
 import HeaderMegaMenu from './src/components/navigation/HeaderMegaMenu';
 import ProcessingView from './src/components/views/ProcessingView';
@@ -35,10 +21,9 @@ import { ToolLandingView } from './src/components/views/ToolLandingView';
 import { analytics } from './src/services/analyticsService';
 import { isInternalDesktopDistribution } from './src/config/distribution';
 import BugReportForm from './src/components/BugReportForm';
-import PublicAdNotice from './src/components/PublicAdNotice';
 import InternalActivationGate from './src/components/InternalActivationGate';
 import { initializeMobilePlatform, registerHardwareBackButton, isNativePlatform } from './services/nativeBridge';
-import { countPdfPages, intakeFiles } from './services/fileIntake';
+import { intakeFiles } from './services/fileIntake';
 import { MobileBottomNav } from './src/components/mobile/MobileBottomNav';
 
 const fsProvider = isTauriEnvironment() ? new TauriFileSystemProvider() : new WebFileSystemProvider();
@@ -46,111 +31,16 @@ const renderToolIcon = (name: string, className?: string) => {
   return <Icon name={name} className={className} size={24} />;
 }
 
-async function applyPageBudget(files: File[], pageBudget: number): Promise<{ files: File[]; processedPages: number }> {
-  let remainingPages = Math.max(0, pageBudget);
-  let processedPages = 0;
-  const boundedFiles: File[] = [];
-
-  for (const file of files) {
-    if (file.type !== 'application/pdf') {
-      boundedFiles.push(file);
-      continue;
-    }
-
-    if (remainingPages <= 0) break;
-
-    const pageCount = await countPdfPages(file);
-    const pagesForFile = Math.min(pageCount || 1, remainingPages);
-    if (pagesForFile <= 0) break;
-
-    // Do not re-save a page subset: pdf-lib cannot preserve every encrypted or
-    // non-standard stream, and the derivative may be unreadable in Chromium.
-    boundedFiles.push(file);
-    processedPages += pagesForFile;
-    remainingPages -= pagesForFile;
-  }
-
-  return { files: boundedFiles, processedPages };
-}
-
-type PublicAuth = { isLoaded: boolean; isSignedIn: boolean | undefined; clerkUser: any; clerk: any };
-
-const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> = ({ auth, internalDesktop }) => {
+const AppShell: React.FC<{ internalDesktop?: boolean }> = ({ internalDesktop = isInternalDesktopDistribution }) => {
   const s = useAppStore();
-  const isLoaded = internalDesktop || auth === null || Boolean(auth?.isLoaded);
-  const isSignedIn = auth?.isSignedIn;
-  const clerkUser = auth?.clerkUser;
-  const clerk = auth?.clerk;
-
-  // Keep the Clerk instance reference in the token bridge so that
-  // services outside React can request fresh tokens on every call.
-  useEffect(() => {
-    if (!internalDesktop) setClerkInstance(clerk);
-  }, [clerk, internalDesktop]);
-
-  // Sync Clerk auth state to the Zustand store + user-id bridge
-  useEffect(() => {
-    if (internalDesktop) return;
-    if (isSignedIn && clerkUser) {
-      setClerkUserId(clerkUser.id);
-      s.setUser({
-        id: clerkUser.id,
-        email: clerkUser.primaryEmailAddress?.emailAddress || '',
-        name: clerkUser.fullName || clerkUser.username || '',
-      });
-      const plan = s.isPremium ? 'pro' : 'free';
-      analytics.identifyUser({
-        id: clerkUser.id,
-        email: clerkUser.primaryEmailAddress?.emailAddress || '',
-        name: clerkUser.fullName || clerkUser.username || '',
-      }, plan);
-    } else {
-      setClerkUserId(null);
-      s.setUser(null);
-      analytics.resetUser();
-    }
-  }, [isSignedIn, clerkUser, internalDesktop]);
-
-  useEffect(() => {
-    if (internalDesktop) { s.setIsPremium(true); return; }
-    if (!s.user) { s.setIsPremium(false); return; }
-    (async () => {
-      try {
-        const check = await checkExecutionAuthorization('pdf-to-excel');
-        const isPremium = check.plan === 'pro' || check.plan === 'business';
-        s.setIsPremium(isPremium);
-        if (s.user) {
-          analytics.identifyUser(s.user, isPremium ? 'pro' : 'free');
-        }
-      }
-      catch { s.setIsPremium(false); }
-    })();
-  }, [s.user, internalDesktop]);
 
   // Mobile platform initialization & hardware back button handling
   useEffect(() => {
     void initializeMobilePlatform();
 
     const cleanup = registerHardwareBackButton(() => {
-      if (s.showAuthModal) {
-        s.setShowAuthModal(false);
-        return true;
-      }
-      if (s.showHistory) {
-        s.setShowHistory(false);
-        return true;
-      }
       if (s.isMobileMenuOpen) {
         s.setIsMobileMenuOpen(false);
-        return true;
-      }
-      if (s.showQuotaModal) {
-        s.setShowQuotaModal(false);
-        s.setQuotaModalInfo(null);
-        return true;
-      }
-      if (s.showUpgradeCTA) {
-        s.setShowUpgradeCTA(false);
         return true;
       }
       if (s.selectedTool) {
@@ -167,7 +57,7 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
     });
 
     return cleanup;
-  }, [s.showAuthModal, s.showHistory, s.isMobileMenuOpen, s.showQuotaModal, s.showUpgradeCTA, s.selectedTool, s.isProcessing]);
+  }, [s.isMobileMenuOpen, s.selectedTool, s.isProcessing]);
 
   const [progress, setProgress] = useState(0);
 
@@ -238,200 +128,84 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
       return;
     }
 
-    const policy = resolveExecutionPolicy({
-      toolId: s.selectedTool,
-      signedIn: Boolean(s.user),
-      guestTaskCount: getGuestTaskCount(),
-      internalDesktop,
-    });
-    if (!policy.allowed) {
-      s.addToast({
-        type: 'info',
-        message: 'Please sign in to continue.',
-      });
-      s.setShowAuthModal(true);
-      return;
-    }
-    const guestRun = policy.localOnly;
-
-    // ── PRE-FLIGHT: the client gate shapes the page budget; the server then authorises it ──
+    // Every tool runs here, in this tab: no plan to look up, no page budget to truncate, no
+    // server to ask whether this run is allowed.
+    const pagesToProcess = s.totalSelectedPages || 1;
+    analytics.trackExecutionStarted(s.selectedTool);
+    s.setIsProcessing(true);
+    let extractionSucceeded = false;
+    let retainSourceForReview = false;
     try {
-      const requestedPages = s.totalSelectedPages || 1;
-      const featureType = getFeatureType(s.selectedTool);
+      s.batch.forEach(i => s.updateItemStatus(i.id, ProcessStatus.PROCESSING));
 
-      const limitCheck = internalDesktop || guestRun
-        ? { allowed: true } as LimitCheckResult
-        : await checkLimit(s.selectedTool, requestedPages, null); // session is fetched inside checkLimit
-
-      let filesToProcess = files;
-      let pagesToProcess = requestedPages;
-      let partialProcessingNotice: string | null = null;
-
-      if (limitCheck.partial) {
-        const partialResult = await applyPageBudget(files, limitCheck.partial.allowedPages);
-        filesToProcess = partialResult.files;
-        pagesToProcess = partialResult.processedPages || limitCheck.partial.allowedPages;
-        partialProcessingNotice = `Processed the first ${pagesToProcess} page${pagesToProcess === 1 ? '' : 's'} only. Upgrade to continue from page ${limitCheck.partial.blockedFromPage}.`;
-      }
-
-      if (!limitCheck.allowed) {
-        analytics.trackPaywallHit(s.selectedTool, limitCheck.reason || 'Usage limit reached.');
-// Show the quota exceed modal with matrix details
-         if (limitCheck.matrix) {
-           s.setQuotaModalInfo({
-             featureType: limitCheck.matrix.featureType,
-             requestedPages: limitCheck.matrix.requestedPages,
-             usedToday: limitCheck.matrix.toolUsedToday,
-             dailyLimit: limitCheck.matrix.toolLimit,
-             globalUsedToday: limitCheck.matrix.globalUsedToday,
-             globalCap: limitCheck.matrix.globalCap,
-             limitReason: limitCheck.limitType ?? 'tool_limit',
-             nextReset: limitCheck.matrix.nextReset,
-           });
-           s.setShowQuotaModal(true);
-         } else {
-          // No matrix info available — just show quota modal
-          s.setShowQuotaModal(true);
-        }
-        return;
-      }
-
-      if (!internalDesktop && !policy.skipServerAuthorization) {
-        const authorization = await checkExecutionAuthorization(s.selectedTool, pagesToProcess);
-        if (!authorization.allowed) {
-          analytics.trackPaywallHit(s.selectedTool, authorization.reason || 'Usage limit reached.');
-          s.setQuotaModalInfo({
-            featureType,
-            requestedPages: pagesToProcess,
-            usedToday: authorization.pagesUsed,
-            dailyLimit: authorization.limit,
-            globalUsedToday: authorization.pagesUsed,
-            globalCap: authorization.limit,
-            limitReason: 'tool_limit',
-            nextReset: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-            // The server's own words beat any copy we could guess about why it said no.
-            serverReason: authorization.reason,
-          });
-          s.setShowQuotaModal(true);
-          return;
+      // Optional UI feedback when client-side PDF compression repair may run
+      if (s.selectedTool === 'pdf-to-excel' && files[0]?.type === 'application/pdf') {
+        try {
+          const { hasCompressionIssues } = await import('./services/pdfValidator');
+          if (await hasCompressionIssues(files[0])) {
+            s.addToast({ type: 'info', message: 'Repairing PDF compression...', duration: 3000 });
+          }
+        } catch {
+          // non-blocking
         }
       }
 
-      analytics.trackExecutionStarted(s.selectedTool, s.isPremium);
-      s.setIsProcessing(true);
-      let extractionSucceeded = false;
-      let retainSourceForReview = false;
-      try {
-        s.batch.forEach(i => s.updateItemStatus(i.id, ProcessStatus.PROCESSING));
+      const result = await tool.handler({
+        files,
+        options: {
+          ...s.toolOptions,
+          maxPages: pagesToProcess,
+        },
+        onProgress: setProgress,
+      });
+      if (result.blob) {
+        extractionSucceeded = true;
+        analytics.trackExecutionCompleted(s.selectedTool, true);
+        const extractionData = result.data && s.selectedTool === 'bank-statement-to-xlsx'
+          ? result.data as { rows: Record<string, unknown>[]; metadata?: Record<string, unknown> }
+          : null;
+        const requiresReview = Boolean(extractionData?.metadata?.requiresReview);
+        retainSourceForReview = requiresReview;
 
-        // Optional UI feedback when client-side PDF compression repair may run
-        if (s.selectedTool === 'pdf-to-excel' && filesToProcess[0]?.type === 'application/pdf') {
-          try {
-            const { hasCompressionIssues } = await import('./services/pdfValidator');
-            if (await hasCompressionIssues(filesToProcess[0])) {
-              s.addToast({ type: 'info', message: 'Repairing PDF compression...', duration: 3000 });
-            }
-          } catch {
-            // non-blocking
-          }
+        // State must be populated before any export decision. Flagged results
+        // deliberately retain their source PDF and omit the queue download blob.
+        if (extractionData) {
+          s.setExtractionReview(extractionData.rows, extractionData.metadata ?? {}, s.batch[0]?.id ?? null);
+        }
+        s.batch.forEach(i => s.updateItemStatus(i.id, ProcessStatus.COMPLETED, null, requiresReview ? null : result.blob));
+        if (!requiresReview) {
+          const fn = result.filename ?? `${files[0]?.name.replace(/\.pdf$/i, '')}_Processed.pdf`;
+          await downloadBlob(result.blob, fn);
+        } else {
+          s.addToast({ type: 'warning', message: 'Extraction needs review before it can be exported.', duration: 7000 });
         }
 
-        const result = await tool.handler({
-          files: filesToProcess,
-          options: {
-            ...s.toolOptions,
-            maxPages: pagesToProcess,
-          },
-          onProgress: setProgress,
-        });
-        if (result.blob) {
-          extractionSucceeded = true;
-          if (guestRun) incrementGuestTaskCount();
-          analytics.trackExecutionCompleted(s.selectedTool, true);
-          const extractionData = result.data && s.selectedTool === 'bank-statement-to-xlsx'
-            ? result.data as { rows: Record<string, unknown>[]; metadata?: Record<string, unknown> }
-            : null;
-          const requiresReview = Boolean(extractionData?.metadata?.requiresReview);
-          retainSourceForReview = requiresReview;
-
-          // State must be populated before any export decision. Flagged results
-          // deliberately retain their source PDF and omit the queue download blob.
-          if (extractionData) {
-            s.setExtractionReview(extractionData.rows, extractionData.metadata ?? {}, s.batch[0]?.id ?? null);
-          }
-          s.batch.forEach(i => s.updateItemStatus(i.id, ProcessStatus.COMPLETED, null, requiresReview ? null : result.blob));
-          if (!requiresReview) {
-            const fn = result.filename ?? `${filesToProcess[0]?.name.replace(/\.pdf$/i, '')}_Processed.pdf`;
-            await downloadBlob(result.blob, fn);
-          } else {
-            s.addToast({ type: 'warning', message: 'Extraction needs review before it can be exported.', duration: 7000 });
-          }
-
-          // ── POST-FLIGHT: local telemetry ───────────────────────
-          // Only free local tools report: it is usage telemetry, never a claim about provider
-          // spend, and the report endpoint refuses anything else.
-          if (isFreeTool(s.selectedTool)) {
-            void reportUsage({
-              toolId: s.selectedTool,
-              pagesProcessed: pagesToProcess,
-              fileSizeBytes: filesToProcess.reduce((sum, f) => sum + f.size, 0),
-              fileName: filesToProcess[0]?.name ?? 'unknown',
-              status: 'SUCCESS',
-            }, null);
-          }
-
-          if (extractionData && !internalDesktop) {
-            void saveExtractionHistory({ filename: filesToProcess[0].name, toolId: 'bank-statement-to-xlsx', extractedData: { rows: extractionData.rows, metadata: extractionData.metadata ?? {} }, pageCount: pagesToProcess, confidence: Math.round(((extractionData.metadata?.confidence as number) ?? 0.9) * 100), bankCode: extractionData.metadata?.bankCode as string | undefined });
-          }
-
-          if (partialProcessingNotice) {
-            s.addToast({ type: 'warning', message: partialProcessingNotice, duration: 7000 });
-          }
-
-          s.addToast({ type: 'success', message: `${tool.name} completed.` });
-        }
-      } catch (err: any) {
-        console.error('[App] Extraction failed:', err);
-
-        // Show user-friendly error message
-        const errorMessage = err?.message || 'Extraction failed. Please try a different PDF format.';
-        s.addToast({
-          type: 'error',
-          message: errorMessage,
-          duration: 7000,
-        });
-
-        analytics.trackExecutionCompleted(s.selectedTool, false, err.message || 'Operation failed.');
-        s.batch.forEach(i => s.updateItemStatus(i.id, ProcessStatus.ERROR, err.message));
-
-        // Report failed local usage (telemetry only)
-        if (isFreeTool(s.selectedTool)) {
-          void reportUsage({
-            toolId: s.selectedTool,
-            pagesProcessed: s.totalSelectedPages || 1,
-            fileSizeBytes: s.batch.reduce((sum, i) => sum + i.fileSize, 0),
-            fileName: s.batch[0]?.fileName ?? 'unknown',
-            status: 'ERROR',
-            error: err.message,
-          }, null);
-        }
-      } finally {
-        // Keep files cached on failure so the user can re-run without re-uploading
-        if (extractionSucceeded && !retainSourceForReview) {
-          s.batch.forEach(i => clearCachedFile(i.id));
-        }
-        s.setIsProcessing(false);
-        // Only reset page counter on success; keep for quota display / retry on failure
-        if (extractionSucceeded) {
-          s.setTotalSelectedPages(0);
-        }
+        s.addToast({ type: 'success', message: `${tool.name} completed.` });
       }
-      return;
     } catch (err: any) {
-      s.addToast({ type: 'error', message: err?.message || 'Failed to verify usage limits.' });
-      return;
+      console.error('[App] Extraction failed:', err);
+
+      // Show user-friendly error message
+      const errorMessage = err?.message || 'Extraction failed. Please try a different PDF format.';
+      s.addToast({
+        type: 'error',
+        message: errorMessage,
+        duration: 7000,
+      });
+
+      analytics.trackExecutionCompleted(s.selectedTool, false, err.message || 'Operation failed.');
+      s.batch.forEach(i => s.updateItemStatus(i.id, ProcessStatus.ERROR, err.message));
+    } finally {
+      // Keep files cached on failure so the user can re-run without re-uploading
+      if (extractionSucceeded && !retainSourceForReview) {
+        s.batch.forEach(i => clearCachedFile(i.id));
+      }
+      s.setIsProcessing(false);
+      if (extractionSucceeded) {
+        s.setTotalSelectedPages(0);
+      }
     }
-  }, [s.selectedTool, s.batch, s.isProcessing, s.toolOptions, s.user, s.totalSelectedPages, internalDesktop]);
+  }, [s.selectedTool, s.batch, s.isProcessing, s.toolOptions, s.totalSelectedPages]);
 
   const goBack = useCallback(() => {
     s.setSelectedTool(null);
@@ -455,46 +229,16 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const selectToolAndHideModals = useCallback((toolId: string) => {
+  const selectTool = useCallback((toolId: string) => {
     s.setSelectedTool(toolId as ToolID);
-    s.setShowHistory(false);
     s.setTotalSelectedPages(0);
     analytics.trackToolSelected(toolId as ToolID);
   }, []);
 
   const ct = s.selectedTool ? getToolById(s.selectedTool) : undefined;
 
-  // ── FOUC prevention: show loading until Clerk finishes initializing ──
-  if (!isLoaded) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-ground">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-10 h-10 border-4 border-hairline border-t-accent rounded-full animate-spin" />
-          <p className="text-sm font-semibold text-muted">Loading…</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen flex bg-ground text-ink font-sans transition-colors duration-150">
-      {!internalDesktop && <CheckoutStatus />}
-      {!internalDesktop && s.showAuthModal && <AuthModal onClose={() => s.setShowAuthModal(false)} />}
-      {!internalDesktop && s.showUpgradeCTA && <UpgradeModal onClose={() => s.setShowUpgradeCTA(false)} />}
-      {!internalDesktop && s.showQuotaModal && s.quotaModalInfo && (
-        <QuotaExceededModal
-          featureType={s.quotaModalInfo.featureType}
-          requestedPages={s.quotaModalInfo.requestedPages}
-          usedToday={s.quotaModalInfo.usedToday}
-          dailyLimit={s.quotaModalInfo.dailyLimit}
-          globalUsedToday={s.quotaModalInfo.globalUsedToday}
-          globalCap={s.quotaModalInfo.globalCap}
-          limitReason={s.quotaModalInfo.limitReason}
-          nextReset={s.quotaModalInfo.nextReset}
-          serverReason={s.quotaModalInfo.serverReason}
-          onClose={() => { s.setShowQuotaModal(false); s.setQuotaModalInfo(null); }}
-        />
-      )}
       {s.isMobileMenuOpen && (
         <div className="fixed inset-0 z-[100] lg:hidden">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => s.setIsMobileMenuOpen(false)} />
@@ -525,7 +269,7 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
               </button>
               <button
                 type="button"
-                onClick={() => { s.setSelectedTool(null); s.setShowHistory(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                onClick={() => { s.setSelectedTool(null); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                 className="flex items-center gap-2 text-left focus:outline-none shrink-0"
               >
                 <BrandHeader />
@@ -535,74 +279,16 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
             {/* Center: navigation */}
             <div className="hidden md:flex items-center">
               <HeaderMegaMenu
-                onSelectTool={(toolId) => {
-                  s.setSelectedTool(toolId as ToolID);
-                  s.setShowHistory(false);
-                }}
-                onNavigatePricing={() => {
-                  if (ct || s.showHistory) {
-                    s.setSelectedTool(null);
-                    s.setShowHistory(false);
-                    setTimeout(() => {
-                      document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
-                    }, 50);
-                  } else {
-                    document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
-                  }
-                }}
-                onNavigateBankStatement={() => {
-                  s.setSelectedTool('bank-statement-to-xlsx');
-                  s.setShowHistory(false);
-                }}
+                onSelectTool={(toolId) => s.setSelectedTool(toolId as ToolID)}
+                onNavigateBankStatement={() => s.setSelectedTool('bank-statement-to-xlsx')}
               />
-            </div>
-
-            {/* Right: state and account */}
-            <div className="flex items-center gap-2">
-              {internalDesktop ? (
-                <span className="text-xs font-bold text-[var(--nav-muted)]">Pro</span>
-              ) : s.user ? (
-                <div className="flex items-center gap-2">
-                  {!s.isPremium && (
-                    <button
-                      onClick={() => s.setShowUpgradeCTA(true)}
-                      className="hidden sm:inline-block px-3.5 py-1.5 text-xs font-semibold rounded-full border border-[var(--nav-line)] text-[var(--nav-ink)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-                    >
-                      Upgrade
-                    </button>
-                  )}
-                  <span className="hidden sm:inline-flex">
-                    <UsageBadge user={s.user} compact={true} />
-                  </span>
-                  <AccountPanel user={s.user} onSignOut={() => { s.setUser(null); setClerkUserId(null); }} />
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => { s.setAuthModal(true, 'sign-in'); analytics.trackUpgradeClicked('header'); }}
-                    className="nav-link px-2 py-1.5 text-xs font-semibold"
-                  >
-                    Log In
-                  </button>
-                  <button
-                    onClick={() => { s.setAuthModal(true, 'sign-up'); analytics.trackUpgradeClicked('header'); }}
-                    className="px-4 py-1.5 rounded-full bg-accent text-white text-xs font-semibold transition-[filter,transform] duration-200 hover:brightness-110 active:translate-y-px"
-                  >
-                    Sign Up Free
-                  </button>
-                </div>
-              )}
             </div>
           </div>
         </header>
 
         {/* Main Content Area */}
         <main id="main-content" className="flex-1 w-full">
-          {!internalDesktop && s.showHistory && s.user ? (
-            <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6">
-              <HistoryDashboard onBack={() => s.setShowHistory(false)} />
-            </div>
-          ) : ct ? (
+          {ct ? (
             <div className="max-w-5xl mx-auto py-8 px-4 sm:px-6">
               <ProcessingView
                 tool={ct}
@@ -618,11 +304,9 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
           ) : (
             <div className="w-full">
               <ToolDashboard
-                onSelectTool={selectToolAndHideModals}
+                onSelectTool={selectTool}
                 onSelectFilesAndTool={async (toolId: string, files: File[]) => {
                   s.setSelectedTool(toolId as ToolID);
-                  s.setShowHistory(false);
-                  s.setShowAuthModal(false);
                   s.setIsMobileMenuOpen(false);
                   // The id is passed explicitly on purpose: the setter above has not landed yet.
                   await addFilesForTool(toolId as ToolID, files);
@@ -668,37 +352,6 @@ const AppShell: React.FC<{ auth: PublicAuth | null; internalDesktop: boolean }> 
   );
 };
 
-const PublicAppShell: React.FC = () => {
-  const [timedOut, setTimedOut] = React.useState(false);
-
-  React.useEffect(() => {
-    const timer = setTimeout(() => {
-      setTimedOut(true);
-    }, 400);
-    return () => clearTimeout(timer);
-  }, []);
-
-  let isSignedIn = false;
-  let clerkUser = null;
-  let clerk: any = null;
-  let clerkLoaded = false;
-
-  try {
-    const userHook = useUser();
-    const authHook = useAuth();
-    clerk = useClerk();
-    isSignedIn = Boolean(userHook?.isSignedIn);
-    clerkUser = userHook?.user ?? null;
-    clerkLoaded = Boolean(authHook?.isLoaded);
-  } catch {
-    clerkLoaded = true;
-  }
-
-  const isLoaded = clerkLoaded || timedOut;
-
-  return <AppShell auth={{ isLoaded, isSignedIn, clerkUser, clerk }} internalDesktop={false} />;
-};
-
 /**
  * The release artifact serves this bundle under /app (the static marketing site owns /), so the
  * router must be rooted at the build's BASE_URL. Dev builds keep base '/' and the /app alias route
@@ -710,9 +363,13 @@ const ROUTER_BASENAME = (() => {
 })();
 
 const App: React.FC = () => {
-  const shell = isInternalDesktopDistribution
-    ? <InternalActivationGate><AppShell auth={null} internalDesktop /></InternalActivationGate>
-    : <PublicAppShell />;
+  const shell = isInternalDesktopDistribution ? (
+    <InternalActivationGate>
+      <AppShell internalDesktop />
+    </InternalActivationGate>
+  ) : (
+    <AppShell />
+  );
   return (
     <HelmetProvider>
       <BrowserRouter basename={ROUTER_BASENAME}>

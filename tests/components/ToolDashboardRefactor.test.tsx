@@ -34,11 +34,11 @@ describe('ToolDashboard Revamp', () => {
     expect(screen.queryByText(/Everything you need to work with PDFs/i)).toBeNull();
   });
 
-  it('mounts PricingPreview with upgrade and free options', () => {
+  it('renders no pricing or upgrade offer because every tool is free', () => {
     render(<ToolDashboard onSelectTool={vi.fn()} />);
-    expect(screen.getByText(/Simple, Fair Pricing/i)).toBeDefined();
-    expect(screen.getByRole('button', { name: /Upgrade to Pro/i })).toBeDefined();
-    expect(screen.getByRole('button', { name: /Start Free/i })).toBeDefined();
+    expect(screen.queryByText(/Simple, Fair Pricing/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Upgrade to Pro/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Start Free/i })).toBeNull();
   });
 
   it('scrolls to the workbench without opening a file picker from Try it Free', () => {

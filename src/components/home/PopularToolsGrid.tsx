@@ -37,7 +37,6 @@ const POPULAR_TOOLS = [
     id: 'pdf-to-excel',
     name: 'PDF to Excel',
     desc: 'Reconcile bank statements with clean math',
-    isPro: true,
   },
 ];
 
@@ -52,7 +51,7 @@ export default function PopularToolsGrid({
           Most Popular Document Tools
         </h2>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-[#d4d4d8]">
-          Fast, private tools to convert, compress, and edit PDFs. Try your first task free in seconds.
+          Fast, private tools to convert, compress, and edit PDFs. Free, in your browser.
         </p>
       </div>
 
@@ -66,13 +65,6 @@ export default function PopularToolsGrid({
           >
             <div>
               <div className="flex items-center justify-between mb-3">
-                {tool.isPro ? (
-                  <span className="text-[10px] font-bold uppercase tracking-wider bg-brand-50/80 dark:bg-brand-950/80 backdrop-blur-sm text-brand-600 dark:text-brand-400 border border-brand-200/80 dark:border-brand-800/80 px-2 py-0.5 rounded-md">
-                    Pro
-                  </span>
-                ) : (
-                  <span />
-                )}
                 <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-brand-600 group-hover:translate-x-0.5 transition-all" />
               </div>
 

@@ -41,9 +41,14 @@ describe('PopularToolsGrid', () => {
     expect(screen.getByRole('button', { name: new RegExp(`See All ${TOOL_REGISTRY.length} PDF Tools`, 'i') })).toBeDefined();
   });
 
-  it('renders Pro badge for Bank Statement to Excel', () => {
-    render(<PopularToolsGrid onSelectTool={vi.fn()} onToggleAllTools={vi.fn()} />);
+  it('renders no paid badge and still selects the bank statement tool', () => {
+    const onSelect = vi.fn();
+    render(<PopularToolsGrid onSelectTool={onSelect} onToggleAllTools={vi.fn()} />);
 
-    expect(screen.getByText('Pro')).toBeDefined();
+    for (const paid of ['Pro', 'Upgrade', 'Pricing']) {
+      expect(screen.queryByText(paid), `found "${paid}"`).toBeNull();
+    }
+    fireEvent.click(screen.getByText('Bank Statement Extraction'));
+    expect(onSelect).toHaveBeenCalledWith('bank-statement-to-xlsx');
   });
 });

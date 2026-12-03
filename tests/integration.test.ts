@@ -1,10 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 
-vi.mock('../services/authService', () => ({
-    getAuthToken: vi.fn().mockResolvedValue('test-token'),
-}));
-
 vi.mock('../services/internalDeviceAuth', () => ({
     getInternalAiHeaders: vi.fn().mockResolvedValue({
         'Content-Type': 'application/json',

@@ -151,7 +151,7 @@ export default function ProcessingView({
         pages += await countPdfPages(file, s.toolOptions.unlockPassword || undefined);
       }
       // Replace, never add: readable PDFs were already counted at intake, while protected
-      // PDFs arrived with a deferred count. Quota checks must see the exact total either way.
+      // PDFs arrived with a deferred count. The page total must be exact either way.
       s.setTotalSelectedPages(pages);
       setUnlockRunReady(true);
     } catch (error) {
@@ -955,7 +955,6 @@ export default function ProcessingView({
       {tool.id === 'bank-statement-to-xlsx' && s.extractedTransactions.length > 0 && (
         <ExtractionReview
           transactions={s.extractedTransactions as any}
-          isPremium={s.isPremium}
           exportAllowed={!requiresReview}
           onClearReview={s.clearExtractionReview}
           onSave={async (rows) => {

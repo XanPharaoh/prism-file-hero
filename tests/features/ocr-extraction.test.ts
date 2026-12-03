@@ -23,7 +23,6 @@ import * as pdfjsLib from 'pdfjs-dist';
 import { getExcelBlob } from '../../services/excelService';
 import { ledgerGuard } from '../../services/ledgerGuard';
 import { reconcileRows } from '../../services/reconciliationService';
-import { TOOL_COSTS, getFeatureType, getProcessing } from '../../services/usageConfig';
 
 const ROOT = path.resolve(__dirname, '../..');
 const EV = path.join(ROOT, 'evidence/features/ocr-extraction');
@@ -306,16 +305,12 @@ describe('A. ocr — local/offline tesseract.js → searchable PDF', () => {
     expect(acc.pct).toBeGreaterThanOrEqual(95);
   });
 
-  it('confirms classification + zero cloud credit for the local path', () => {
-    const cost = TOOL_COSTS['ocr'];
+  it('confirms zero cloud credit for the local path', () => {
     rec({
-      tool: 'ocr (billing)', fixture: 'usageConfig.ts + live usage_logs', promised: 'local: browser work, no cloud page',
-      measured: `processing=${cost.processing}, featureType=${cost.featureType}, aiPagesPerPage=${cost.aiPagesPerPage}; `
-        + `getFeatureType('ocr')='${getFeatureType('ocr')}', getProcessing='${getProcessing('ocr')}'; `
-        + `ledger ai rows subject ${before.n}->${after.n}, tool_id=ocr&ai ${ocrAiBefore.n}->${ocrAiAfter.n}`,
-      verdict: cost.processing === 'local' && after.n === before.n && ocrAiAfter.n === ocrAiBefore.n ? 'PASS' : 'PARTIAL',
+      tool: 'ocr (ledger)', fixture: 'live usage_logs', promised: 'local: browser work, no cloud page',
+      measured: `ledger ai rows subject ${before.n}->${after.n}, tool_id=ocr&ai ${ocrAiBefore.n}->${ocrAiAfter.n}`,
+      verdict: after.n === before.n && ocrAiAfter.n === ocrAiBefore.n ? 'PASS' : 'PARTIAL',
     });
-    expect(getProcessing('ocr')).toBe('local');
     expect(after.n).toBe(before.n);
     expect(ocrAiAfter.n).toBe(ocrAiBefore.n);
   });
@@ -383,8 +378,7 @@ describe('B. pdf-to-excel — workbook re-read with the xlsx library', () => {
       tool: 'bank-statement-to-xlsx', fixture: 'scanned-statement.pdf (image-only)', promised: 'extraction from scans',
       measured: `handler rows=${r.rows.length} after ${((Date.now() - started) / 1000).toFixed(1)}s; `
         + `message="${r.message}" — ${toldTheUser ? 'directed to the local OCR pass' : 'answered locally'}; `
-        + `featureType=${TOOL_COSTS['bank-statement-to-xlsx'].featureType} `
-        + `aiPagesPerPage=${TOOL_COSTS['bank-statement-to-xlsx'].aiPagesPerPage}`,
+        + `workbook built locally by the registry handler (no cloud page spent)`,
       verdict: r.rows.length > 0 || toldTheUser ? 'PASS' : 'FAIL',
     });
     expect(r.rows.length > 0 || toldTheUser).toBe(true);

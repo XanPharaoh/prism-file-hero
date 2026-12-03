@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layout, History, Camera } from '../ui/Icon';
+import { Layout, Camera } from '../ui/Icon';
 import { useAppStore } from '../../store/appStore';
 import { saveAndShareFile, scanDocuments } from '../../../services/nativeBridge';
 
@@ -41,7 +41,7 @@ export const MobileBottomNav: React.FC = () => {
     }
   };
 
-  const isHomeActive = !s.showHistory && !s.showAuthModal && !s.selectedTool;
+  const isHomeActive = !s.selectedTool;
 
   return (
     <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#0B0F19]/95 backdrop-blur-2xl border-t border-slate-800/90 px-4 pt-2 pb-5 shadow-2xl">
@@ -51,7 +51,6 @@ export const MobileBottomNav: React.FC = () => {
           type="button"
           onClick={() => navigateAwayFromTool(() => {
             s.setSelectedTool(null);
-            s.setShowHistory(false);
           })}
           className={`flex flex-col items-center py-1 px-3 rounded-2xl transition-all duration-200 ${
             isHomeActive
@@ -75,29 +74,7 @@ export const MobileBottomNav: React.FC = () => {
           <span className="text-[9px] font-bold mt-1 text-brand-400">Scan & Save</span>
         </button>
 
-        {/* Tab 4: History / Files */}
-        <button
-          type="button"
-          onClick={() => navigateAwayFromTool(() => {
-            if (!s.user) {
-              s.addToast({ type: 'info', message: 'Sign in to view your extraction history.' });
-              s.setShowAuthModal(true);
-              return;
-            }
-            s.setShowHistory(true);
-            s.setSelectedTool(null);
-          })}
-          className={`flex flex-col items-center py-1 px-3 rounded-2xl transition-all duration-200 ${
-            s.showHistory
-              ? 'text-brand-400 font-bold scale-105'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <History className={`w-5 h-5 ${s.showHistory ? 'stroke-[2.5]' : 'stroke-2'}`} />
-          <span className="text-[10px] mt-0.5 tracking-tight font-medium">History</span>
-        </button>
-
-        {/* Tab 5: Account / Menu */}
+        {/* Menu: the same sidebar the desktop drawer opens */}
         <button
           type="button"
           onClick={() => {

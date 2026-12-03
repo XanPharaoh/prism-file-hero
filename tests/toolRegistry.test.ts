@@ -1,31 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import { TOOL_REGISTRY, getToolById, getToolsByCategory } from '../src/registry/toolRegistry';
 import type { ToolID, ToolCategory } from '../src/types';
-import { TOOL_COSTS, isAiTool } from '../services/usageConfig';
 
 describe('Tool Registry', () => {
   it('should have all 33 tools registered', () => {
     expect(TOOL_REGISTRY.length).toBe(33);
   });
 
-  it('keeps usage configuration limited to registered UI tools', () => {
-    expect(Object.keys(TOOL_COSTS).sort()).toEqual(
-      TOOL_REGISTRY.map((tool) => tool.id).sort(),
-    );
-  });
-
-  it('meters bank statement extraction as a local tool that spends no cloud page', () => {
-    expect(getToolById('bank-statement-to-xlsx')).toMatchObject({
-      id: 'bank-statement-to-xlsx',
-      name: 'Bank Statement Extraction',
-    });
-    expect(isAiTool('bank-statement-to-xlsx')).toBe(false);
-    expect(TOOL_COSTS['bank-statement-to-xlsx']).toMatchObject({
-      category: 'free',
-      featureType: 'local',
-      processing: 'local',
-      aiPagesPerPage: 0,
-    });
+  it('exposes bank statement extraction as an ordinary local tool', () => {
+    const tool = getToolById('bank-statement-to-xlsx');
+    expect(tool).toMatchObject({ id: 'bank-statement-to-xlsx', name: 'Bank Statement Extraction' });
+    expect(typeof tool?.handler).toBe('function');
   });
 
   it('should have unique tool IDs', () => {
@@ -49,7 +34,6 @@ describe('Tool Registry', () => {
       expect(tool.description).toBeDefined();
       expect(tool.icon).toBeDefined();
       expect(tool.color).toBeDefined();
-      expect(typeof tool.requiresAuth).toBe('boolean');
       expect(Array.isArray(tool.allowedFileTypes)).toBe(true);
       expect(typeof tool.maxFiles).toBe('number');
       expect(typeof tool.supportsBatchProcessing).toBe('boolean');
@@ -92,8 +76,8 @@ describe('Tool Registry', () => {
     expect(allTools.length).toBe(TOOL_REGISTRY.length);
   });
 
-  it('no tool gates its own use behind an account', () => {
-    expect(TOOL_REGISTRY.filter((tool) => tool.requiresAuth).map((t) => t.id)).toEqual([]);
+  it('no tool carries an account gate of any kind', () => {
+    expect(TOOL_REGISTRY.filter((tool) => 'requiresAuth' in tool).map((t) => t.id)).toEqual([]);
   });
 
   it('should have tools in each category', () => {

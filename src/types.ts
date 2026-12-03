@@ -23,20 +23,6 @@ export interface PDFTool {
   color: string;
 }
 
-export interface ToolUsage {
-  toolId: ToolID;
-  pages: number;
-  timestamp: string;
-}
-
-export interface AccountUsage {
-  freeToolsUsed: number;
-  aiToolsUsed: number;
-  aiPagesUsed: number;
-  aiPagesLimit: number;
-  byTool: Record<ToolID, number>;
-}
-
 export interface ExtractedData {
   headers: string[];
   rows: Record<string, unknown>[];
@@ -118,7 +104,6 @@ export interface ToolHandler {
   description: string;
   icon: string;
   color: string;
-  requiresAuth: boolean;
   allowedFileTypes: string[];
   maxFiles: number;
   supportsBatchProcessing: boolean;
