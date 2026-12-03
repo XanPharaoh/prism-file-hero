@@ -198,12 +198,12 @@
 
 **Files:** Modify `worker/src/index.ts`, `worker/wrangler.toml`, `scripts/worker-routes-check.mjs`. Create `tests/workerAiRemoval.test.ts`. Delete cloud-AI probe scripts, AI-only tests, and their `package.json` entries.
 
-- [ ] **Step 1: Write the tests:** the Worker source and `wrangler.toml` contain none of `/api/ai`, `GEMINI`, `OPENAI`, `OPENROUTER`, `ANTHROPIC`, `HF_`, `MODEL_CHAIN`, `omniroute` (case-insensitive). Add to the local route check: `POST /api/ai` → 404, with and without `Authorization: Bearer x`.
-- [ ] **Step 2:** Run. Expect: FAIL.
-- [ ] **Step 3:** Delete the AI routes, model selection, provider calls, and AI vars/secrets from **every** `[env.*]` block. Do **not** touch health, CORS, bounded JSON, KV throttling, or internal device functions.
-- [ ] **Step 4:** Start the local Worker per `AGENTS.md`. Run `npm run check:worker` and `npm run typecheck --prefix worker`. Expect: PASS.
-- [ ] **Step 5: Mutation.** Re-add `GEMINI_API_KEY` to `wrangler.toml` → test FAILS → undo → PASS.
-- [ ] **Step 6:** Commit `refactor(worker): remove the cloud AI provider chain`.
+- [x] **Step 1: Write the tests:** the Worker source and `wrangler.toml` contain none of `/api/ai`, `GEMINI`, `OPENAI`, `OPENROUTER`, `ANTHROPIC`, `HF_`, `MODEL_CHAIN`, `omniroute` (case-insensitive). Add to the local route check: `POST /api/ai` → 404, with and without `Authorization: Bearer x`.
+- [x] **Step 2:** Run. Expect: FAIL.
+- [x] **Step 3:** Delete the AI routes, model selection, provider calls, and AI vars/secrets from **every** `[env.*]` block. Do **not** touch health, CORS, bounded JSON, KV throttling, or internal device functions.
+- [x] **Step 4:** Start the local Worker per `AGENTS.md`. Run `npm run check:worker` and `npm run typecheck --prefix worker`. Expect: PASS.
+- [x] **Step 5: Mutation.** Re-add `GEMINI_API_KEY` to `wrangler.toml` → test FAILS → undo → PASS.
+- [x] **Step 6:** Commit `refactor(worker): remove the cloud AI provider chain`.
 
 ---
 

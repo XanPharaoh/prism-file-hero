@@ -24,14 +24,12 @@ export interface CatalogTool {
   appId: string | null;    // toolRegistry id, or null if there is no app handler yet
   family: string;
   exec: Exec[];
-  /** Real implementation location when not a registry handler (pipeline module / AI). */
+  /** Real implementation location when not a registry handler (pipeline module). */
   impl?: string;
-  /** Site AI adapter present in tool.js (calls the Worker /api/ai for this slug). */
-  siteAi?: boolean;
   /**
-   * Accurate site availability: a tool is browser-executable on the site only if it has a live
-   * runner OR a site AI adapter. Recorded so the UI/tests never overclaim. A tool that is app-
-   * or Worker-only must NOT carry a `browser` claim.
+   * Accurate site availability: a tool is browser-executable on the site only when it has a live
+   * runner. Recorded so the UI/tests never overclaim. A tool that is app- or Worker-only must NOT
+   * carry a `browser` claim.
    */
   siteExecutable?: boolean;
   /**

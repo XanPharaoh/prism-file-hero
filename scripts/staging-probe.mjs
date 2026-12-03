@@ -26,7 +26,7 @@ const get = (p, init) => fetch(`${WORKER}${p}`, init).then(async (r) => ({ statu
 {
   const h = await get('/api/health');
   ok('health responds on the staging Worker', h.status === 200 && /"ok"/.test(h.body), `status=${h.status}`);
-  for (const [route, method] of [['/api/usage', 'GET'], ['/api/usage/summary', 'GET'], ['/api/billing/entitlement', 'GET'], ['/api/ai', 'POST'], ['/api/execute', 'POST']]) {
+  for (const [route, method] of [['/api/usage', 'GET'], ['/api/usage/summary', 'GET'], ['/api/billing/entitlement', 'GET'], ['/api/execute', 'POST']]) {
     const r = await get(route, method === 'POST'
       ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }
       : undefined);
@@ -80,10 +80,8 @@ else {
   const sub2 = await fetch(`${WORKER}/api/billing/paypal/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ plan: 'pro', cycle: 'monthly' }) });
   const sb = await sub2.text();
   ok('subscribe refuses without sandbox credentials (503 configured:false) rather than granting', sub2.status === 503 && /configured/.test(sb), `status=${sub2.status} ${sb.slice(0, 100)}`);
-  const ai = await fetch(`${WORKER}/api/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ toolId: 'pdf-to-word', messages: [{ role: 'user', content: [{ type: 'text', text: 'x' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } }] }] }) });
-  const aiBody = await ai.text();
-  ok('cloud AI cannot spend: no provider credentials on staging (502/500, never 200)', ai.status !== 200 && ai.status >= 400, `status=${ai.status} ${aiBody.slice(0, 100)}`);
-  ok('the AI refusal claims no completion', !/content|choices/i.test(aiBody) || /error/i.test(aiBody), aiBody.slice(0, 100));
+  const ai = await fetch(`${WORKER}/api/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ toolId: 'ocr', messages: [{ role: 'user', content: 'x' }] }) });
+  ok('the retired AI route answers 404 even to a genuine session (no provider can be reached)', ai.status === 404, `status=${ai.status}`);
   console.log(`\nsubject under test: ${sub}  (token not logged)`);
   await browser.close();
 }

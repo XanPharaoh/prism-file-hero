@@ -165,12 +165,12 @@
 
   // The React workspace app at /app was retired on 2026-11-30: production is this site alone, so
   // there is no per-tool app route to hand off to. Anything that used to point there points at
-  // upgrade.html (cloud tools, behind sign-in) or the tool's own page.
+  // the account page or the tool's own page.
 
   // Auth wiring: the app uses Clerk (production instance clerk.prismfilehero.com).
   // This is a PUBLIC client key (safe to ship). account.html mounts real Clerk
-  // sign-in with it, and the AI tool pages obtain a session JWT from it to call
-  // the Cloudflare Worker /api/ai (Premium-gated; free tier AI is locked server-side).
+  // sign-in with it, and the account page reads the caller's own billing records
+  // from the Cloudflare Worker with the token it mints.
   var WORKER = "https://prism-worker.prismfilehero.workers.dev";
   var AUTH = { clerkPublishableKey: "pk_live_Y2xlcmsucHJpc21maWxlaGVyby5jb20k" };
 

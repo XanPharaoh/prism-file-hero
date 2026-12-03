@@ -129,7 +129,7 @@ async function seedPro(userId, tag) {
   await del(SR, 'user_plans', `user_id=in.(${u},${uid(9001)})`);
 }
 
-// ── 3. Live usage ledger (the path /api/ai actually calls): reserve→settle ───
+// ── 3. Live usage ledger (reserve_usage → settle_usage, the metering RPCs): reserve→settle ───
 {
   // Cloud pages are only bookable by an entitled account (free cloud AI is zero on every layer),
   // so the ledger mechanics are exercised against a seeded pro subject.

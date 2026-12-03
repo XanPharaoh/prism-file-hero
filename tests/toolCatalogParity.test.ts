@@ -23,7 +23,6 @@ for (const m of featuresSrc.matchAll(/\{\s*slug:\s*"([^"]+)".*?runs:\s*\[([^\]]*
   advertised.set(m[1], m[2].split(',').map(s => s.trim().replace(/"/g, '')).filter(Boolean));
 }
 const siteRunners = new Set(Array.from(toolJs.matchAll(/^\s{4}"([a-z0-9-]+)":\s*\{/gm), m => m[1]));
-const siteAiAdapters = new Set(Array.from(toolJs.matchAll(/aiCall\("([a-z-]+)"/g), m => m[1]));
 const appIds = new Set(Array.from(registry.matchAll(/\bid:\s*'([a-z0-9-]+)'/g), m => m[1]));
 
 describe('catalog ↔ advertised ↔ runner consistency', () => {
@@ -33,11 +32,11 @@ describe('catalog ↔ advertised ↔ runner consistency', () => {
     expect([...advertised.keys()].filter(s => !covered.has(s))).toEqual([]);
   });
 
-  it('a tool advertised as browser-runnable has a real site runner or a site AI adapter', () => {
+  it('a tool advertised as browser-runnable has a real site runner', () => {
     const offenders = TOOL_CATALOG.filter(t => {
       const runs = advertised.get(t.siteSlug) || [];
       if (!runs.includes('browser')) return false;
-      return !(t.runner && siteRunners.has(t.runner)) && !siteAiAdapters.has(t.id);
+      return !(t.runner && siteRunners.has(t.runner));
     }).map(t => t.siteSlug);
     expect(offenders).toEqual([]);
   });
@@ -46,9 +45,9 @@ describe('catalog ↔ advertised ↔ runner consistency', () => {
     expect(TOOL_CATALOG.filter(t => t.runner && !siteRunners.has(t.runner)).map(t => `${t.id}->${t.runner}`)).toEqual([]);
   });
 
-  it('siteExecutable is accurate wherever it is declared: true only with a runner or adapter', () => {
+  it('siteExecutable is accurate wherever it is declared: true only with a runner', () => {
     for (const t of TOOL_CATALOG.filter(x => x.siteExecutable !== undefined)) {
-      const canRun = (!!t.runner && siteRunners.has(t.runner)) || siteAiAdapters.has(t.id);
+      const canRun = !!t.runner && siteRunners.has(t.runner);
       expect({ id: t.id, claimed: t.siteExecutable === true, actual: canRun })
         .toEqual({ id: t.id, claimed: canRun, actual: canRun });
     }

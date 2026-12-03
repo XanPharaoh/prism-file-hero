@@ -24,35 +24,8 @@ CLERK_JWT_ISSUER = "https://clerk.prismfilehero.com"
 FRONTEND_URL = "https://prismfilehero.com"
 # CLERK_JWT_AUDIENCE = "<your Clerk JWT template audience>"
 # INTERNAL_MAX_ACTIVE_DEVICES = "10"
-# Cloud AI kill switch. Set the secret AI_PROXY_ENABLED to "false" to stop every provider call and
-# every reservation without a redeploy; unset means enabled.
-# AI_PROXY_ENABLED = "true"
-
-# Wall-clock budget for ONE provider call. On expiry the call becomes a retryable 504 and the chain
-# moves to the next provider, so a hung upstream costs a fallback rather than a failed request.
-# Default 30000 ms — above the slowest answer ever measured (26.2 s) and below the pathological tail
-# (52.8 s); clamped to 5000-90000 so a typo cannot disable it. See docs/omniroute-model-selection.md.
-# AI_PROVIDER_TIMEOUT_MS = "30000"
-
-# Free-model gateway (the operator's OmniRoute). Unset = the paid chain exactly as before; routing is
-# opt-in per tool by listing ids in OMNIROUTE_TOOLS. A deployed Worker refuses a plaintext gateway in
-# code, so this must be a public HTTPS tunnel — Cloudflare cannot reach a Tailnet 100.64/10 address
-# either, so http://<tailnet-ip>:20128 is only usable under --env localtest below.
-#   OMNIROUTE_BASE_URL = "https://<tunnel-hostname>/v1"
-#   OMNIROUTE_TOOLS = "ocr,ocr-to-md,pdf-to-excel,pdf-to-word,compare,pdf-summary,pdf-qa,grammar-check"
-# redact is deliberately absent from that list: it runs against gliner-pii, a named-entity model, and
-# a chat model guessing at PII spans is how a redaction silently misses one.
-# Model order and every latency/accuracy figure behind it: docs/omniroute-model-selection.md
-#   wrangler secret put OMNIROUTE_API_KEY   # only if the gateway requires a bearer token
-
 # SECURITY: Secrets must NOT be in this file — use: cd worker && npx wrangler secret put <KEY_NAME>
 # Required secrets:
-#   wrangler secret put NVIDIA_API_KEY
-#   wrangler secret put GROQ_API_KEY_1
-#   wrangler secret put GROQ_API_KEY_2
-#   wrangler secret put MISTRAL_API_KEY_1
-#   wrangler secret put MISTRAL_API_KEY_2
-#   wrangler secret put MISTRAL_API_KEY_3
 #   wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 #   wrangler secret put INTERNAL_ACTIVATION_CODE
 # Billing (PayPal — the Paddle path is retired, PADDLE_WEBHOOK_SECRET is no longer read):
@@ -63,7 +36,6 @@ FRONTEND_URL = "https://prismfilehero.com"
 #   wrangler secret put PAYPAL_PLAN_PRO_MONTHLY / PAYPAL_PLAN_PRO_ANNUAL
 #   wrangler secret put PAYPAL_PLAN_BUSINESS_MONTHLY / PAYPAL_PLAN_BUSINESS_ANNUAL
 # Point PayPal's webhook at https://<worker>/api/paypal/webhook.
-# Optional: wrangler secret put AI_PROXY_ENABLED   # "false" halts all paid provider spend instantly
 # Optional non-secret vars: INTERNAL_DEVICE_TOKEN_TTL_DAYS = "90", INTERNAL_MAX_ACTIVE_DEVICES = "10"
 # KV must be bound as KV; see docs-internal-desktop.md before deployment.
 
@@ -83,10 +55,6 @@ crons = ["0 */6 * * *"]
 ENVIRONMENT = "localtest"
 CLERK_JWKS_URL = "http://127.0.0.1:8799/.well-known/jwks.json"
 CLERK_JWT_ISSUER = "http://127.0.0.1:8799"
-# ENVIRONMENT=localtest is the one place a plaintext AI gateway is allowed, so the operator's OmniRoute
-# can be probed on the tailnet without a tunnel. Unset leaves the paid chain in front.
-# OMNIROUTE_BASE_URL = "http://<tailnet-ip>:20128/v1"
-# OMNIROUTE_TOOLS = "ocr,pdf-summary"
 
 # ── Staging: isolated, sandbox, genuine Clerk ──────────────────────────────────────────────
 # `--env staging` is the pre-production target. It never inherits the production bindings: the
@@ -97,8 +65,7 @@ CLERK_JWT_ISSUER = "http://127.0.0.1:8799"
 #
 # Prerequisites (docs/staging-runbook.md, steps 1–3): a separate Supabase project with the
 # committed migrations applied, a separate KV namespace, and the per-env secrets. PayPal stays in
-# sandbox; paid AI providers are deliberately not configured, so /api/ai answers 502 and no
-# provider spend is possible from staging.
+# sandbox, so staging exercises the billing paths against PayPal's sandbox only.
 [env.staging]
 name = "prism-worker-staging"
 workers_dev = true          # *.workers.dev only — no custom domain, never prismfilehero.com

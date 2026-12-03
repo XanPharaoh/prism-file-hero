@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { getUsageSummary, checkServerLimit, reportAndSummarize, reserveUsage, settleUsage } from './usageTracker';
-import { isAiTool, isFreeTool } from '../../services/usageConfig';
-import { activationCodeMatches, issueDeviceToken, revokeDeviceToken, sha256Base64Url, verifyDeviceToken } from './deviceTokens';
+import { getUsageSummary, checkServerLimit, reportAndSummarize } from './usageTracker';
+import { isFreeTool } from '../../services/usageConfig';
+import { activationCodeMatches, issueDeviceToken, revokeDeviceToken, sha256Base64Url } from './deviceTokens';
 import { validateClerkClaims } from './jwtValidation';
 import {
   createSubscription, activateSubscription, getSubscription, cancelSubscription, suspendSubscription, verifyWebhook,
@@ -10,22 +10,6 @@ import {
 import { checkoutTargets } from './billing/urls';
 
 interface Env {
-  NVIDIA_API_KEY: string;
-  GROQ_API_KEY_1?: string;
-  GROQ_API_KEY_2?: string;
-  MISTRAL_API_KEY_1?: string;
-  MISTRAL_API_KEY_2?: string;
-  MISTRAL_API_KEY_3?: string;
-  /**
-   * Free-model gateway (the operator's OmniRoute). Empty/absent leaves the chain exactly as it is
-   * today — this is a config gate, not a code flag. Must be https outside localtest.
-   */
-  OMNIROUTE_BASE_URL?: string;
-  OMNIROUTE_API_KEY?: string;
-  /** Comma-separated tool ids allowed to use the free gateway, e.g. "ocr,pdf-summary,pdf-to-excel". */
-  OMNIROUTE_TOOLS?: string;
-  /** Per-provider wall-clock budget in ms. Default 30000, clamped to 5000-90000. */
-  AI_PROVIDER_TIMEOUT_MS?: string;
   /** Comma-separated explicit CORS origins. */
   ALLOWED_ORIGINS?: string;
   /** Comma-separated trusted HTTPS host suffixes for one-label preview subdomains. */
@@ -62,13 +46,6 @@ interface Env {
   CLERK_JWT_AUDIENCE?: string;
   /** Which binding set this is. 'localtest' is the only one allowed to trust a non-https issuer. */
   ENVIRONMENT?: string;
-  /**
-   * Circuit breaker for the paid AI proxy. Anything other than 'false' leaves it open, so a missing
-   * variable fails OPEN for traffic but cannot spend anything on its own (provider keys are secrets).
-   * `wrangler secret put AI_PROXY_ENABLED` with the value false stops every provider call instantly,
-   * without a redeploy.
-   */
-  AI_PROXY_ENABLED?: string;
   /** Secret set with `wrangler secret put INTERNAL_ACTIVATION_CODE`. */
   INTERNAL_ACTIVATION_CODE?: string;
   /** Optional non-secret configuration; defaults to 90 days. */
@@ -104,7 +81,7 @@ function securityHeaders(): Record<string, string> {
     'X-XSS-Protection': '1; mode=block',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co https://integrate.api.nvidia.com https://*.cloudflare.com;",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co https://*.cloudflare.com;",
   };
 }
 
@@ -256,10 +233,6 @@ async function allowGlobalIssuance(env: Env): Promise<boolean> {
   return allowCounter(env, 'internal-device-issuance-rate:v1', 10, 300);
 }
 
-async function allowDeviceRequest(env: Env, deviceId: string): Promise<boolean> {
-  return allowCounter(env, `internal-device-rate:${await sha256Base64Url(deviceId)}`, 20, 60);
-}
-
 function internalMaxActiveDevices(env: Env): number {
   const configured = Number(env.INTERNAL_MAX_ACTIVE_DEVICES ?? 10);
   return Number.isInteger(configured) && configured >= 1 && configured <= 25 ? configured : 10;
@@ -290,347 +263,12 @@ function bearer(request: Request): string {
   return h.startsWith('Bearer ') ? h.slice(7) : '';
 }
 
-async function proxyInternalAiRequest(env: Env, toolId: string, messages: NvidiaMessage[], cors: HeadersInit): Promise<Response> {
-  try {
-    const providers = getProviderChain(env, toolId);
-    if (!providers.length) throw new Error('No provider configured');
-    let failure = { error: 'AI processing failed. Please try again later.', status: 502 };
-    for (const provider of providers) {
-      const result = await callAiProviderResult(provider, toolId, messages);
-      if (result.ok) {
-        try {
-          const providerData: unknown = JSON.parse(result.body);
-          if (!hasNonEmptyAiProviderPayload(providerData)) throw new Error('Provider returned empty AI output');
-          return new Response(result.body, { status: 200, headers: { ...(cors as Record<string, string>), 'Content-Type': 'application/json' } });
-        } catch (parseError) {
-          console.error(`[AI PROVIDER FAIL] ${provider.name.toUpperCase()} returned an invalid 200:`, String((parseError as Error)?.message).slice(0, 300));
-          failure = mapProviderError(502);
-          continue;
-        }
-      }
-      failure = mapProviderError(result.status);
-      if (!shouldTryNextProvider(result.status)) break;
-    }
-    return Response.json({ error: failure.error }, { status: failure.status, headers: cors });
-  } catch (error) {
-    console.error('[Internal AI] Provider request failed:', error);
-    return Response.json({ error: 'AI processing failed. Please try again later.' }, { status: 502, headers: cors });
-  }
-}
-
 function currentMonth(): string {
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
 }
 
-type NvidiaMessage = { role: string; content: any };
-type ProviderName = 'nvidia' | 'groq' | 'mistral' | 'omniroute';
-
-interface ProviderConfig {
-  name: ProviderName;
-  apiKey?: string;
-  endpoint: string;
-  model: string;
-  /** Wall-clock budget for this one call; the chain moves on when it expires. */
-  timeoutMs?: number;
-}
-
-function getNvidiaModel(toolId: string): string {
-  switch (toolId) {
-    case 'redact': return 'nvidia/gliner-pii';
-    case 'pdf-to-excel': return 'stockmark/stockmark-2-100b-instruct';
-    case 'ocr':
-    case 'ocr-to-md':
-    case 'pdf-to-word':
-    case 'compare':
-      return 'microsoft/phi-4-multimodal-instruct';
-    default:
-      return 'microsoft/phi-4-mini-instruct';
-  }
-}
-
-function getGroqModel(toolId: string): string {
-  switch (toolId) {
-    case 'pdf-to-excel':
-    case 'pdf-to-word':
-    case 'ocr':
-    case 'ocr-to-md':
-    case 'compare':
-    case 'redact':
-      return 'meta-llama/llama-4-scout-17b-16e-instruct';
-    default:
-      return 'llama-3.3-70b-versatile';
-  }
-}
-
-function getMistralModel(toolId: string): string {
-  switch (toolId) {
-    case 'pdf-to-excel':
-    case 'pdf-to-word':
-    case 'ocr':
-    case 'ocr-to-md':
-    case 'compare':
-    case 'redact':
-      return 'pixtral-large-latest';
-    default:
-      return 'mistral-large-latest';
-  }
-}
-
-// Server-owned system prompts (Batch 03). The prompt and model selection are the
-// SERVER's responsibility: any client-supplied system message is stripped and the
-// authoritative instruction for the tool is injected here, so a stale or hostile
-// client cannot change what the model is told to do.
-const SYSTEM_PROMPTS: Record<string, string> = {
-  'pdf-to-excel': 'You are a financial document extraction engine. Extract tables into strict JSON: { "rows": [{ "Date": "", "Description": "", "Debit": 0, "Credit": 0, "Balance": 0 }], "document_metadata": {} }. No markdown, no commentary.',
-  'redact': 'You are a PII detection engine. Return ONLY a JSON object { "regions": [{ page, x, y, width, height, text, category }] }. No markdown, no explanation.',
-  'pdf-to-word': 'Reconstruct the document as structured Markdown preserving headings, lists and tables. Output Markdown only.',
-  'ocr': 'Provide a COMPLETE, exhaustive, word-for-word transcript of the text. Do not summarize.',
-  'ocr-to-md': 'Provide a COMPLETE, exhaustive, word-for-word transcript of the text as Markdown. Do not summarize.',
-  'compare': 'Two versions of the SAME document are attached (A then B). List every change, addition and deletion as concise Markdown.',
-  'grammar-check': 'Perform a grammar, spelling and style check. Return corrected text with brief explanations in Markdown.',
-  'pdf-qa': 'Answer the user question with absolute fidelity using ONLY the provided document pages. Be concise and cite the page.',
-  'pdf-summary': 'Write a structured executive summary: key takeaways, main topics, critical dates/numbers, action items.',
-};
-
-// Models that cannot read images must never receive image parts — reject early.
-function toolNeedsVision(toolId: string): boolean {
-  return toolId !== 'grammar-check';
-}
-
-function normalizeToServerOwnedMessages(toolId: string, messages: NvidiaMessage[]): NvidiaMessage[] {
-  // Drop any client system message; keep the user turn(s).
-  const userOnly = messages.filter(m => m.role !== 'system');
-  const system = SYSTEM_PROMPTS[toolId] || 'Extract data accurately and return the result.';
-  return [{ role: 'system', content: system } as NvidiaMessage, ...userOnly];
-}
-
-function buildNvidiaPayload(toolId: string, messages: NvidiaMessage[]) {
-  const model = getNvidiaModel(toolId);
-  const owned = normalizeToServerOwnedMessages(toolId, messages);
-
-  const temperature = toolId === 'pdf-to-excel' || toolId === 'redact' ? 0.0 : 0.1;
-  return {
-    model,
-    messages: owned,
-    temperature,
-    max_tokens: 4096,
-  };
-}
-
-function buildOpenAiCompatPayload(toolId: string, model: string, messages: NvidiaMessage[]) {
-  const nvidiaPayload = buildNvidiaPayload(toolId, messages);
-  return { ...nvidiaPayload, model };
-}
-
-/**
- * Free-model gateway routing. Every id here was measured, not assumed — see
- * evidence/features/omniroute/ and scripts/feature-audit/omniroute-survey.mjs. Order is by measured
- * latency for the stage the tool actually needs:
- *
- *   north-mini-code:free            statement image read correctly in 5.5s, ledger sums exact
- *   nemotron-3-super-120b-a12b:free both correct, 26.2s on vision and 9.5s on the 12-row ledger
- *
- * Deliberately excluded: nemotron-3-ultra-550b returns HTTP 200 while saying it cannot see the
- * attached image (the gateway drops image parts upstream), and poolside/laguna-s-2.1 and
- * liquid/lfm-2.5-2.6b answer with confident, wrong totals — the worst possible failure for a tool
- * that touches bank statements.
- */
-const OMNIROUTE_VISION_FIRST = [
-  'kilocode/cohere/north-mini-code:free',
-  'kilocode/nvidia/nemotron-3-super-120b-a12b:free',
-];
-const OMNIROUTE_TEXT_FIRST: string[] = [...OMNIROUTE_VISION_FIRST].reverse();
-
-function omniRouteModels(toolId: string): string[] {
-  // redact runs against gliner-pii, a named-entity model. Substituting a chat model that guesses at
-  // spans is how a redaction quietly misses one, and that is not a trade worth making for free tokens.
-  if (toolId === 'redact') return [];
-  return toolId === 'grammar-check' ? OMNIROUTE_TEXT_FIRST : OMNIROUTE_VISION_FIRST;
-}
-
-function omniRouteProviders(env: Env, toolId: string): ProviderConfig[] {
-  const base = env.OMNIROUTE_BASE_URL?.trim();
-  if (!base) return [];
-  const models = omniRouteModels(toolId);
-  const tools = new Set((env.OMNIROUTE_TOOLS ?? '').split(',').map((s) => s.trim()).filter(Boolean));
-  if (!models.length || !tools.has(toolId)) return [];
-
-  let endpoint: URL;
-  try {
-    endpoint = new URL(`${base.replace(/\/+$/, '')}/chat/completions`);
-  } catch {
-    console.error('[AI] OMNIROUTE_BASE_URL is not a parseable URL — free-model routing skipped');
-    return [];
-  }
-  if (endpoint.protocol !== 'https:' && env.ENVIRONMENT !== 'localtest') {
-    console.error(
-      `[AI] refusing plaintext gateway ${endpoint.href} — document text and PII must not leave the Worker unencrypted; ` +
-      'put an HTTPS tunnel in front of it',
-    );
-    return [];
-  }
-
-  return models.map((model) => ({
-    name: 'omniroute' as ProviderName,
-    apiKey: env.OMNIROUTE_API_KEY?.trim() || undefined,
-    endpoint: endpoint.toString(),
-    model,
-  }));
-}
-
-export function getProviderChain(env: Env, toolId: string): ProviderConfig[] {
-  const providers: ProviderConfig[] = [
-    ...omniRouteProviders(env, toolId),
-    {
-      name: 'nvidia',
-      apiKey: env.NVIDIA_API_KEY,
-      endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions',
-      model: getNvidiaModel(toolId),
-    },
-    {
-      name: 'groq',
-      apiKey: env.GROQ_API_KEY_1,
-      endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-      model: getGroqModel(toolId),
-    },
-    {
-      name: 'groq',
-      apiKey: env.GROQ_API_KEY_2,
-      endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-      model: getGroqModel(toolId),
-    },
-    {
-      name: 'mistral',
-      apiKey: env.MISTRAL_API_KEY_1,
-      endpoint: 'https://api.mistral.ai/v1/chat/completions',
-      model: getMistralModel(toolId),
-    },
-    {
-      name: 'mistral',
-      apiKey: env.MISTRAL_API_KEY_2,
-      endpoint: 'https://api.mistral.ai/v1/chat/completions',
-      model: getMistralModel(toolId),
-    },
-    {
-      name: 'mistral',
-      apiKey: env.MISTRAL_API_KEY_3,
-      endpoint: 'https://api.mistral.ai/v1/chat/completions',
-      model: getMistralModel(toolId),
-    },
-  ];
-
-  // A paid provider without a key is not a provider. The free gateway is the exception: a self-hosted
-  // OmniRoute may be unauthenticated, and it is already gated on OMNIROUTE_BASE_URL + OMNIROUTE_TOOLS.
-  const timeoutMs = aiProviderTimeoutMs(env.AI_PROVIDER_TIMEOUT_MS);
-  return providers
-    .filter((provider) => provider.name === 'omniroute' || Boolean(provider.apiKey))
-    .map((provider) => ({ ...provider, timeoutMs }));
-}
-
-export function shouldTryNextProvider(status: number): boolean {
-  // 402 is what a spent free connection answers with ("credits exhausted — please reconnect").
-  // Falling through to a paid provider is the only behaviour that keeps the tool working.
-  if (status === 402) return true;
-  return status === 400 || status === 413 || status === 422 || status === 429 || status >= 500;
-}
-
-function mapProviderError(status: number): { error: string; status: number } {
-  if (status === 400 || status === 422) return { error: 'ERR_INVALID_FILE', status: 400 };
-  if (status === 413) return { error: 'ERR_FILE_TOO_LARGE', status: 413 };
-  if (status === 429) return { error: 'ERR_AI_RATE_LIMIT', status: 429 };
-  return { error: 'AI processing failed. Please try again later.', status: 502 };
-}
-
-/** A paid 200 is useful only when the client receives non-empty model output. */
-function hasNonEmptyAiProviderPayload(payload: unknown): boolean {
-  const isNonEmptyString = (value: unknown): value is string =>
-    typeof value === 'string' && value.trim().length > 0;
-  if (isNonEmptyString(payload)) return true;
-  if (!payload || typeof payload !== 'object') return false;
-
-  const response = payload as {
-    choices?: Array<{ message?: { content?: unknown } }>;
-    data?: unknown;
-  };
-  const content = Array.isArray(response.choices) ? response.choices[0]?.message?.content : undefined;
-  return isNonEmptyString(content) || isNonEmptyString(response.data);
-}
-
-export async function callAiProvider(provider: ProviderConfig, toolId: string, messages: NvidiaMessage[]) {
-  const payload = buildOpenAiCompatPayload(toolId, provider.model, messages);
-  try {
-    return await fetch(provider.endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        // `Bearer undefined` is a valid-looking header that a gateway can only answer with 401.
-        ...(provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {}),
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(provider.timeoutMs ?? aiProviderTimeoutMs()),
-    });
-  } catch (error) {
-    // A hung provider becomes a 504 rather than an exception. That distinction is the whole point:
-    // the loop above treats >=500 as "try the next provider", so one straggler costs the user a
-    // fallback at worst instead of ending the request. Measured reason: nemotron-3-super returned a
-    // 52.8s answer at four concurrent requests while its p50 was ~15s — without a budget that
-    // request held the chain open and the paid provider behind it was never reached.
-    console.error(`[AI] ${provider.name} call aborted or failed: ${(error as Error)?.name ?? ''} ${(error as Error)?.message ?? ''}`);
-    return new Response('', { status: 504 });
-  }
-}
-
-/**
- * Per-provider wall-clock budget. Default sits above the slowest answer that was ever accepted
- * (26.2 s for a vision request) and below the pathological tail (52.8 s), so a normal call is never
- * cut off and a stalled one is. Clamped because a typo in a dashboard variable should not be able to
- * disable the timeout entirely or stretch it past a Worker's own request ceiling.
- */
-
-/**
- * Call a provider and consume its body inside the same guarded call.
- *
- * Returning a Response from one function and reading it later in the caller's loop reintroduces the
- * exact failure the per-provider timeout exists to prevent: if headers arrive promptly and the body
- * then stalls, the signal fires while `response.text()` is awaited *outside* the try/catch, so the
- * loop dies instead of falling through to the next provider. Reading the body here means every
- * post-call failure - abort, reset, mid-stream error - becomes a status the loop already treats as
- * retryable.
- */
-export async function callAiProviderResult(
-  provider: ProviderConfig,
-  toolId: string,
-  messages: NvidiaMessage[],
-): Promise<{ status: number; ok: boolean; body: string }> {
-  const response = await callAiProvider(provider, toolId, messages);
-  try {
-    const body = await response.text();
-    return { status: response.status, ok: response.ok, body };
-  } catch (error) {
-    console.error(
-      `[AI] ${provider.name} response body failed after headers: ${(error as Error)?.name ?? ''} ${(error as Error)?.message ?? ''}`,
-    );
-    return { status: 504, ok: false, body: '' };
-  }
-}
-export function aiProviderTimeoutMs(raw?: string): number {
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed <= 0) return 30_000;
-  return Math.min(90_000, Math.max(5_000, Math.round(parsed)));
-}
-
 // ---- Zod schemas ----
-const AiRequestSchema = z.object({
-  toolId: z.string().min(1).max(64),
-  messages: z.array(z.object({
-    role: z.enum(['system', 'user', 'assistant']),
-    content: z.union([z.string().max(40_000), z.array(z.unknown()).max(20)]),
-  })).min(1).max(12),
-  response_format: z.unknown().optional(),
-  options: z.unknown().optional(),
-}).strict();
-
 const ExecuteCheckSchema = z.object({
   toolId: z.string().min(1).max(64),
   pageCount: z.number().int().positive().max(500),
@@ -656,27 +294,6 @@ const UsageReportSchema = z.object({
   status: z.enum(['SUCCESS', 'ERROR']),
   error: z.string().max(1_000).optional(),
 }).strict();
-
-function countImagePages(messages: Array<{ content: string | unknown[] }>): number | null {
-  let imageCount = 0;
-  for (const message of messages) {
-    if (!Array.isArray(message.content)) continue;
-    for (const part of message.content) {
-      if (!part || typeof part !== 'object') return null;
-      const record = part as Record<string, unknown>;
-      if (record.type !== 'image_url') continue;
-      const imageUrl = record.image_url;
-      const url = typeof imageUrl === 'string'
-        ? imageUrl
-        : imageUrl && typeof imageUrl === 'object' && typeof (imageUrl as Record<string, unknown>).url === 'string'
-          ? (imageUrl as Record<string, string>).url
-          : null;
-      if (!url || (!url.startsWith('data:image/') && !url.startsWith('https://'))) return null;
-      imageCount += 1;
-    }
-  }
-  return imageCount || 1;
-}
 
 async function readBoundedText(request: Request, maxBytes: number): Promise<string | null> {
   const contentLength = Number(request.headers.get('Content-Length') ?? 0);
@@ -1132,7 +749,7 @@ export default {
         if (!parseResult.success) return Response.json({ error: 'Invalid payload' }, { status: 400, headers: cors });
 
         const { toolId, pageCount } = parseResult.data;
-        if (!isAiTool(toolId) && !isFreeTool(toolId)) {
+        if (!isFreeTool(toolId)) {
           return Response.json({ error: 'Unknown tool' }, { status: 400, headers: cors });
         }
         const ipAddress = getClientIp(request);
@@ -1148,109 +765,6 @@ export default {
           }, { status: 402, headers: cors });
         }
         return Response.json({ allowed: true, plan: limit.plan, pages_used: limit.aiPagesUsed, limit: limit.aiPagesLimit }, { headers: cors });
-      }
-
-      // --- POST /api/ai ---
-      if (url.pathname === '/api/ai' && request.method === 'POST') {
-        // Kill switch, checked before authentication, before any reservation, before any provider
-        // call: one secret put stops paid spend without a redeploy.
-        if ((env.AI_PROXY_ENABLED ?? 'true').trim().toLowerCase() === 'false') {
-          return Response.json(
-            { error: 'Cloud AI processing is temporarily disabled for maintenance.', configured: false },
-            { status: 503, headers: cors },
-          );
-        }
-        const authHeader = request.headers.get('Authorization') ?? '';
-        const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-        if (!token) return Response.json({ error: 'Authentication required' }, { status: 401, headers: cors });
-        // Opaque internal device tokens are accepted only on this AI route; all other
-        // endpoints retain their existing Clerk-only authentication contract.
-        const device = token.startsWith('pfd_') ? await verifyDeviceToken(env, token) : null;
-        const jp = device ? null : await verifyJWT(token, env);
-        if (!device && !jp) return Response.json({ error: 'Invalid or expired token' }, { status: 401, headers: cors });
-        if (device && !(await allowDeviceRequest(env, device.deviceId))) {
-          return Response.json({ error: 'AI request failed. Please try again later.' }, { status: 429, headers: cors });
-        }
-
-        const ipAddress = getClientIp(request);
-        const body = await readBoundedJson(request, 12 * 1024 * 1024);
-        const parseResult = AiRequestSchema.safeParse(body);
-        if (!parseResult.success) return Response.json({ error: 'Invalid AI request format' }, { status: 400, headers: cors });
-        const { toolId, messages } = parseResult.data;
-        if (!isAiTool(toolId)) return Response.json({ error: 'Unknown AI tool' }, { status: 400, headers: cors });
-        const pagesRequested = countImagePages(messages);
-        if (!pagesRequested || pagesRequested > 20) {
-          return Response.json({ error: 'Invalid or excessive image payload' }, { status: 400, headers: cors });
-        }
-        // Capability verification (Batch 03): a vision tool must actually receive
-        // images. Reject before spend when the payload can't satisfy the model.
-        if (toolNeedsVision(toolId) && pagesRequested === 0) {
-          return Response.json({ error: 'This tool requires document images in the request' }, { status: 400, headers: cors });
-        }
-
-        // Internal devices are provisioned outside the public Clerk/Supabase quota system.
-        // Their authorization is the revocable KV record validated above.
-        if (device) return proxyInternalAiRequest(env, toolId, messages, cors);
-
-        // The reservation is atomic and includes PENDING rows in quota totals.
-        const reservation = await reserveUsage(env, jp!.sub, ipAddress, toolId, pagesRequested);
-        if (!reservation.limit.allowed) {
-          return Response.json({ error: reservation.limit.reason, plan: reservation.limit.plan }, { status: 402, headers: cors });
-        }
-
-        let settled = false;
-        try {
-          const providers = getProviderChain(env, toolId);
-          if (providers.length === 0) throw new Error('No AI providers configured');
-          let providerData: unknown = null;
-          let finalError: { error: string; status: number } = { error: 'AI processing failed. Please try again later.', status: 502 };
-
-          for (const provider of providers) {
-            const result = await callAiProviderResult(provider, toolId, messages);
-            if (result.ok) {
-              try {
-                const parsed: unknown = JSON.parse(result.body);
-                if (!hasNonEmptyAiProviderPayload(parsed)) throw new Error('Provider returned empty AI output');
-                providerData = parsed;
-                break;
-              } catch (parseError) {
-                // Malformed JSON or empty output is one provider having failed, not the whole request
-                // having failed, so it gets treated like any other retryable status.
-                console.error(`[AI PROVIDER FAIL] ${provider.name.toUpperCase()} returned an invalid 200:`, String((parseError as Error)?.message).slice(0, 300));
-                finalError = mapProviderError(502);
-                continue;
-              }
-            }
-            console.error(`[AI PROVIDER FAIL] ${provider.name.toUpperCase()} returned ${result.status}`);
-            finalError = mapProviderError(result.status);
-            if (!shouldTryNextProvider(result.status)) break;
-          }
-
-          if (!providerData) {
-            await settleUsage(env, reservation.requestId, 'ERROR', reservation.trackingKey);
-            settled = true;
-            return Response.json({ error: finalError.error }, { status: finalError.status, headers: cors });
-          }
-
-          // Do not disclose a paid response until authoritative settlement succeeds.
-          await settleUsage(env, reservation.requestId, 'SUCCESS', reservation.trackingKey);
-          settled = true;
-          return new Response(JSON.stringify(providerData), {
-            status: 200,
-            headers: { ...cors as Record<string, string>, 'Content-Type': 'application/json' },
-          });
-        } catch (error) {
-          if (!settled) {
-            try {
-              await settleUsage(env, reservation.requestId, 'ERROR', reservation.trackingKey);
-              settled = true;
-            } catch (settlementError) {
-              console.error('[Billing] Unable to release reservation:', settlementError);
-            }
-          }
-          console.error('[AI] Processing failed:', error);
-          return Response.json({ error: 'AI processing failed. Please try again later.' }, { status: 502, headers: cors });
-        }
       }
 
       // --- POST /api/usage/report ---

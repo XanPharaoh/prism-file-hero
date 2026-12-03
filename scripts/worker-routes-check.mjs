@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 /**
  * Item 4 / Check C — exercise the REAL Worker routes over HTTP (via `wrangler dev`) against the
- * REAL local Postgres/PostgREST. Proves: auth-gated quota preflight, the /api/ai reserve→settle
- * path (settled to ERROR when no provider is configured — recovery, no paid spend), webhook
- * signature accept/reject + live-plan grant over HTTP, and concurrent /api/ai never leaving a
- * dangling PENDING. Uses scripts/local-jwks.mjs as the Clerk stand-in and locally-signed webhook
- * fixtures. Clearly NOT real Clerk, NOT real AI providers, NOT a real PayPal buyer approval.
+ * REAL local Postgres/PostgREST. Proves: auth-gated quota preflight, that the retired cloud AI route
+ * answers 404 for every caller, and webhook signature accept/reject + live-plan grant over HTTP.
+ * Uses scripts/local-jwks.mjs as the Clerk stand-in and locally-signed webhook fixtures. Clearly NOT
+ * real Clerk, NOT a real PayPal buyer approval.
  *
  * Requires running: local supabase stack, scripts/local-jwks.mjs (JWKS_PORT 8799), and
  * `wrangler dev` (port 8787) in worker/ with worker/.dev.vars.
@@ -25,7 +24,6 @@ const ok = (n, c, e = '') => { c ? (pass++, console.log(`PASS ${n}`)) : (fail++,
 const bearer = async (sub) => (await fetch(`${JWKS}/mint?sub=${encodeURIComponent(sub)}`)).text();
 async function q(table, qs) { const r = await fetch(`${REST}/${table}?${qs}`, { headers: { apikey: SR, Authorization: `Bearer ${SR}` } }); return r.json(); }
 async function del(table, qs) { await fetch(`${REST}/${table}?${qs}`, { method: 'DELETE', headers: { apikey: SR, Authorization: `Bearer ${SR}` } }); }
-async function ins(table, rows) { return (await fetch(`${REST}/${table}`, { method: 'POST', headers: { apikey: SR, Authorization: `Bearer ${SR}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(rows) })).status; }
 
 // 1. health
 { const r = await fetch(`${WORKER}/api/health`); ok('health: GET /api/health → 200 ok', r.status === 200 && (await r.json()).status === 'ok', `status=${r.status}`); }
@@ -41,41 +39,16 @@ async function ins(table, rows) { return (await fetch(`${REST}/${table}`, { meth
   const r = await fetch(`${WORKER}/api/execute`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ toolId: 'merge', pageCount: 1 }) });
   const j = await r.json(); ok('execute: local tool allowed by server check', r.status === 200 && j.allowed === true, JSON.stringify(j)); }
 
-// 4a. A free caller never reaches a provider at all: refused before any reservation is booked.
+// 4. The cloud AI route is gone: no auth, no reservation, no provider call — one answer for everyone.
 { const sub = '11111111-0000-4000-8000-0000a10000'; const t = await bearer(sub);
+  const body = JSON.stringify({ toolId: 'ocr', messages: [{ role: 'user', content: 'extract' }] });
   await del('usage_logs', `user_id=eq.${sub}`);
-  const msg = [{ role: 'user', content: [{ type: 'text', text: 'extract' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } }] }];
-  const r = await fetch(`${WORKER}/api/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ toolId: 'ocr', messages: msg }) });
-  ok('ai: free caller is refused with 402 before any cloud spend', r.status === 402, `status=${r.status}`);
+  const anon = await fetch(`${WORKER}/api/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  ok('ai: POST /api/ai with no token → 404 (route removed)', anon.status === 404, `status=${anon.status}`);
+  const authed = await fetch(`${WORKER}/api/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body });
+  ok('ai: POST /api/ai with a valid token → 404 (route removed)', authed.status === 404, `status=${authed.status}`);
   const rows = await q('usage_logs', `user_id=eq.${sub}&select=request_id`);
-  ok('ai: the refusal booked no reservation (nothing to leak)', Array.isArray(rows) && rows.length === 0, JSON.stringify(rows)); }
-
-// 4b. An entitled caller whose provider is unconfigured must still recover the meter.
-//     Coverage is seeded for a throwaway localtest subject with a synthetic captured payment —
-//     never the journey account, whose rows are real sandbox evidence.
-{ const sub = '11111111-0000-4000-8000-0000a10001'; const t = await bearer(sub);
-  await del('usage_logs', `user_id=eq.${sub}`); await del('user_plans', `user_id=eq.${sub}`);
-  await del('billing_payments', `payment_id=eq.PAY-LOCALTEST-AI`);
-  await del('billing_subscriptions', `subscription_id=eq.I-LOCALTEST-AI`);
-  await ins('billing_price_plans', [{ price_id: 'P-LOCALTEST-PRO', plan: 'pro', label: 'localtest pro' }]);
-  await ins('billing_subscriptions', [{ subscription_id: 'I-LOCALTEST-AI', user_id: sub, plan_id: 'P-LOCALTEST-PRO', provider: 'paypal', status: 'ACTIVE' }]);
-  await ins('billing_payments', [{ payment_id: 'PAY-LOCALTEST-AI', subscription_id: 'I-LOCALTEST-AI', user_id: sub, currency: 'USD', gross_amount: 19, status: 'captured', period_start: new Date(Date.now() - 3.6e6).toISOString(), period_end: new Date(Date.now() + 8.64e7).toISOString(), captured_at: new Date().toISOString() }]);
-  await fetch(`${REST}/rpc/refresh_user_coverage`, { method: 'POST', headers: { apikey: SR, Authorization: `Bearer ${SR}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_user_id: sub }) });
-  const msg = [{ role: 'user', content: [{ type: 'text', text: 'extract' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } }] }];
-  const r = await fetch(`${WORKER}/api/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ toolId: 'ocr', messages: msg }) });
-  ok('ai: no-provider path returns 502 (not a silent success)', r.status === 502, `status=${r.status}`);
-  const rows = await q('usage_logs', `user_id=eq.${sub}&select=status`);
-  ok('ai: reservation was recovered to ERROR (no dangling PENDING)', Array.isArray(rows) && rows.length >= 1 && rows.every((x) => x.status !== 'PENDING'), JSON.stringify(rows)); }
-
-// 5. concurrent /api/ai never oversells and never leaves PENDING
-{ const sub = '11111111-0000-4000-8000-0000cafe01'; const t = await bearer(sub);
-  await del('usage_logs', `user_id=eq.${sub}`);
-  const msg = [{ role: 'user', content: [{ type: 'text', text: 'x' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } }] }];
-  const reqs = Array.from({ length: 15 }, () => fetch(`${WORKER}/api/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ toolId: 'ocr', messages: msg }) }).then((r) => r.status));
-  const codes = await Promise.all(reqs);
-  const p = await q('usage_logs', `user_id=eq.${sub}&status=eq.PENDING&select=request_id`);
-  ok('ai concurrency: quota enforced (≥1 402) and never 200 without a provider', codes.includes(402) && !codes.includes(200), JSON.stringify(codes));
-  ok('ai concurrency: no PENDING rows stranded after settle', Array.isArray(p) && p.length === 0, JSON.stringify(p)); }
+  ok('ai: neither call booked a reservation', Array.isArray(rows) && rows.length === 0, JSON.stringify(rows)); }
 
 // 6. PayPal: an UNVERIFIED webhook never grants; subscribe is gated on creds; entitlement is server-derived.
 { const user = '11111111-0000-4000-8000-0000bbbb01', sub = 'I-HTTP1';
