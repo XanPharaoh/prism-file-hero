@@ -55,17 +55,17 @@
 - `genericPdfToExcel(file: File): Promise<{ blob: Blob; rows: Record<string, string>[]; metadata: { pageCount: number; rowCount: number } }>`
 - `class NoPdfTextError extends Error`, message exactly: `This PDF has no text layer. Run OCR to Searchable PDF first, then convert it.`
 
-- [ ] **Step 1: Write the tests.**
+- [x] **Step 1: Write the tests.**
   - `converts each page to its own sheet`: build a 2-page PDF with pdf-lib. Draw text `A1` at (50,700) and `B1` at (300,700) on page 1, and `A2` at (50,650) and `B2` at (300,650) on page 2. Assert sheet names `Page 1`, `Page 2`, 4 non-empty cells in total, and `metadata.pageCount === 2`.
   - `keeps rows top-to-bottom and cells left-to-right`: one page with `second` at y=600 and `first` at y=700. Assert row 1 col 1 is `first`.
   - `scrubs formulas`: text `=SUM(A1)` becomes the cell value `'=SUM(A1)`.
   - `throws NoPdfTextError on a blank page`: `await expect(...).rejects.toThrow(NoPdfTextError)` and check the exact message.
   - `makes no network call`: `vi.stubGlobal('fetch', vi.fn(() => { throw new Error('network used') }))` for the whole file.
-- [ ] **Step 2:** Run `npx vitest run tests/genericPdfToExcel.test.ts --pool=threads`. Expect: FAIL, module not found.
-- [ ] **Step 3: Implement.** Open with `openForRead(file, { operation: 'PDF to Excel' })` (signature from discovery). For each page, take text items, round the viewport Y to the nearest 2 px to group rows, sort rows top→bottom and cells by X, and write one ExcelJS sheet per page. Prefix a `'` to values that start with `=`, `+`, `-`, or `@` (same rule as `getExcelBlob`; reuse its helper if it is exported). Throw `NoPdfTextError` when the whole document has zero text items.
-- [ ] **Step 4:** Run the test command again. Expect: PASS.
-- [ ] **Step 5: Mutation.** Remove the Y grouping (put every item on row 1) → the row-order test FAILS → undo → PASS → `git diff` shows only the intended code.
-- [ ] **Step 6:** Commit `feat(tools): add a shared text-layer PDF to Excel extractor`.
+- [x] **Step 2:** Run `npx vitest run tests/genericPdfToExcel.test.ts --pool=threads`. Expect: FAIL, module not found.
+- [x] **Step 3: Implement.** Open with `openForRead(file, { operation: 'PDF to Excel' })` (signature from discovery). For each page, take text items, round the viewport Y to the nearest 2 px to group rows, sort rows top→bottom and cells by X, and write one ExcelJS sheet per page. Prefix a `'` to values that start with `=`, `+`, `-`, or `@` (same rule as `getExcelBlob`; reuse its helper if it is exported). Throw `NoPdfTextError` when the whole document has zero text items.
+- [x] **Step 4:** Run the test command again. Expect: PASS.
+- [x] **Step 5: Mutation.** Remove the Y grouping (put every item on row 1) → the row-order test FAILS → undo → PASS → `git diff` shows only the intended code.
+- [x] **Step 6:** Commit `feat(tools): add a shared text-layer PDF to Excel extractor`.
 
 **Done when:** 5 tests pass and no fetch is used.
 
