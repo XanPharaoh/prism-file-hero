@@ -1,0 +1,224 @@
+# Plan B discovery — paid systems as they stand after Plan A
+
+Measured 2026-12-03 on `community/b-free`, cut from `community/a-catalogue` at `ad0853a` (Plan A complete:
+36 browser-only tools, no cloud AI, 1082 tests passing).
+
+## Branch and baseline
+
+- Branch: `community/b-free` (the plan's Step 1 name).
+- Plan A's own gates that B will break on purpose: `npm run check:quota` stays red until B3/B6 remove the
+  metering; the suite is otherwise green (Plan A's final gate: 1082 passed / 4 skipped of 1086).
+
+### Baseline `npm test` — measured, and the machine was the limiting factor
+
+Two full-suite runs on 2026-12-03, both exit 1, neither because of an assertion about this code:
+
+| Command | Files | Tests | Why it did not certify |
+| :--- | :--- | :--- | :--- |
+| `npm test` (config `maxWorkers: 8`, forks pool) | 102 of 106 | 1059 pass, 4 skip | 9 files never started: `[vitest-pool]: Failed to start forks worker` → `Caused by: Timeout waiting for worker to respond` |
+| `npx vitest run --maxWorkers=2` | 105 of 106 | 1064 pass, 4 skip | 1 file never started, same cause (`tests/features/ocr-extraction.test.ts`) |
+
+The cause is memory. `free` showed swap **15 GiB of 15 GiB used, 0 free** with the local PolyStrata engine
+resident at 9.5 GiB and Android Studio's JVM at 2.2 GiB; under that pressure a fork's startup handshake exceeds
+vitest's budget, and the file is reported as an unhandled error rather than a result. The one genuine assertion
+failure in the 8-worker run was `Test timed out in 5000ms` at `tests/noCloudAI.test.ts:196`, the source-walk
+case — measured warm that walk reads 100 files in 2.6 s, so it timed out because of the thrash, not the test.
+
+**The gate recipe for this plan (owner-set, 2026-12-03):**
+
+1. During a task, run only that task's test file(s).
+2. Once per task, the full gate: `npx vitest run --pool=threads --maxWorkers=2`.
+3. Any file reported under `Failed to start forks worker` is re-run alone with
+   `npx vitest run --pool=threads <file>`.
+4. Green means **every one of the 106 files ran and passed** — a worker that never started is not a pass, and
+   `grep -c "Failed to start" <log>` must be 0.
+5. Android Studio and PolyStrata stay running. Only processes the agent started get stopped: the `wrangler dev`
+   Workers (:8787/:8788), `scripts/local-jwks.mjs` (:8799), throwaway docker containers, and stale shells. The
+   Worker and database get started only for the step that needs them and stopped immediately after.
+
+Stopping four duplicate `wrangler pages dev :8790` stacks, a `localtest` Worker, the JWKS server, the
+`:8787` Worker and a stale preview server returned 2.4 GiB of swap and cleared :8787/:8788/:8790/:8799.
+
+**Baseline, certified with that recipe:** `npx vitest run --pool=threads --maxWorkers=2` → exit 0,
+`Test Files 106 passed (106)`, `Tests 1082 passed | 4 skipped (1086)`, 0 `Failed to start` lines, 219.81 s.
+The four skips are the stack-dependent cases that need `supabase start` + a live Worker, and the `FAIL` string
+that appears in the log is the informational row in the financial baseline defect table, not a test result —
+the summary line is the authority. **1082 is the number Plan B's gates are compared against.**
+
+Fixed while measuring the baseline: `tests/noCloudAI.test.ts` now sets `vi.setConfig({ hookTimeout: 60_000 })`.
+Its `beforeAll` imports `tesseract.js` and the whole `src/registry/toolRegistry` graph, which exceeds vitest's
+10 s default hook budget when workers compete — and a hook timeout silently reports those 10 tests as
+*skipped*, which is how the count read 1072 instead of 1082.
+
+## CI triggers (B0 Step 3, re-read for the push question)
+
+`.github/workflows/` holds exactly two files. `deploy.yml` runs `on: push: branches: [main]` plus
+`workflow_dispatch`; `build.yml` is `workflow_dispatch` only. There is **no `pull_request` trigger and no
+push trigger for any other branch**, so pushing a feature branch to the remote starts no deployment. The
+manual `workflow_dispatch` path can deploy whichever ref it is run from, so a dispatch is never an
+accident-proof answer — pushing `main` remains the only automatic production deploy, and that stays the
+owner's action.
+
+
+
+## Site fetch targets (B0 Step 2)
+
+`grep` of `site/assets/tool.js` and `site/assets/site.js` for `fetch(` and `/api/`:
+
+- `site/assets/tool.js`: **zero** Worker calls — every tool runner is local after Plan A. No STOP.
+- `site/assets/site.js`: nine call sites, all paid surfaces — `/api/billing/entitlement` (:789, :1172),
+  `/api/billing/paypal/resume` (:871), `/api/billing/feedback` (:911), `/api/billing/paypal/suspend` (:924),
+  `/api/billing/paypal/cancel` (:939), `/api/billing/payments` (:1014), `/api/usage/summary` (:1051), and one
+  generic `fetch(W + path)` (:885) used by `billingPost`. All of them carry `Authorization: Bearer <token>`.
+  So every Worker call the site still makes is a paid surface B1/B2 delete.
+
+## CI and migrations (B0 Step 3)
+
+`.github/workflows/deploy.yml` has no `supabase db push`, no `psql $DATABASE_URL`, and no `migration up`
+step. What it does have is a job that runs `supabase start` to boot a **local** database so the release
+artifact can be checked against a real Worker + Postgres (line ~169 of the window starting at 141).
+
+`auto_applies_migrations: no` — nothing in CI touches a production database. B6's migration is therefore
+never applied by the pipeline, and the release job will apply it locally as part of a fresh install, which is
+the check that matters. B5 does not have to land before B6 for safety reasons, but it does have to land
+before B6 for the artifact assertions to describe the free product.
+
+## Device activation (B0 Step 4)
+
+`worker/src/deviceTokens.ts` reads and writes `env.KV` only — no `supabase`, no `clerk`, no JWKS import. The
+routes are `POST /api/internal/activate` (`worker/src/index.ts:686`) and `POST /api/internal/revoke` (:708).
+
+`device_activation_deps: KV only` — no STOP. B3 can strip Supabase and Clerk from the Worker and keep
+internal activation working, which is what the execution guide requires.
+
+## Routes before (B0 Step 5)
+
+From `worker/src/index.ts`, in source order:
+
+| Route | Method | Line | Fate |
+| :--- | :--- | :--- | :--- |
+| `/api/health` | GET/HEAD | 367 | keep |
+| `/api/*` catch-all guard | any | 372 | keep (401/404 behaviour is B's to restate without auth) |
+| `/api/paypal/webhook` | POST | 390 | delete |
+| `/api/billing/paypal/subscribe` | POST | 437 | delete |
+| `/api/billing/entitlement` | GET | 477 | delete |
+| `/api/billing/payments` | GET | 499 | delete |
+| `/api/billing/feedback` | POST | 521 | delete |
+| `/api/billing/paypal/cancel` | POST | 544 | delete |
+| `/api/billing/paypal/suspend` | POST | 583 | delete |
+| `/api/billing/paypal/resume` | POST | 616 | delete |
+| `/api/billing/paypal/reconcile` | POST | 647 | delete |
+| `/api/internal/activate` | POST | 686 | keep (KV only) |
+| `/api/internal/revoke` | POST | 708 | keep (KV only) |
+| `/api/usage` | GET | 720 | delete |
+| `/api/execute` | POST | 737 | delete |
+| `/api/usage/report` | POST | 771 | delete |
+| `/api/usage/summary` | GET | 801 | delete |
+
+`/api/ai` is already gone (Plan A / Task A8), and an unknown path falls through to 404.
+
+## Newest migration (B0 Step 7)
+
+`ls supabase/migrations | tail -3`:
+
+```
+20261126000002_refund_order_independence.sql
+20261201000010_billing_feedback.sql
+20261201000020_weekly_quota_bucket.sql
+```
+
+Newest is `20261201000020`, earlier than the `20261203000010` B6 will add. No STOP.
+
+## Billing objects (B0 Step 6)
+
+Mechanism: a fresh `postgres:17-alpine` container (`prism-b0-discovery`, port 55440) with the same roles +
+`auth` stub `scripts/schema-release-check.mjs` uses, then all **24** files in `supabase/migrations/` applied in
+filename order, then the plan's SQL. Output below is that query, verbatim (`kind|name`), and the container was
+removed afterwards.
+
+Functions (11):
+
+```
+apply_paypal_event(text,text,jsonb,jsonb)
+begin_paypal_subscription(text,text,text)
+check_usage_limit(text,text,text,text,integer,integer,integer)
+ensure_billing_customer(text,text)
+get_user_entitlement(text)
+refresh_payment_refund_state(text,text)
+refresh_user_coverage(text)
+reserve_usage(uuid,text,text,text,text,integer,integer,integer)
+resolve_plan_for_price(text)
+set_payment_coverage(text, timestamp with time zone, timestamp with time zone)
+settle_usage(uuid,text,text)
+```
+
+Tables (9):
+
+```
+billing_customers  billing_events  billing_feedback  billing_payment_refunds  billing_payments
+billing_price_plans  billing_subscriptions  usage_logs  user_plans
+```
+
+Enums: **none** — the query's `pg_type ... typtype='e'` branch returned no rows, so there is no public enum to
+drop and B6 needs no enum line.
+
+Compared with B6's drop list: all 11 functions and all 9 tables match, in the same spelling, with one
+equivalence — the plan writes `set_payment_coverage(text,timestamptz,timestamptz)` and the catalog prints
+`timestamp with time zone`. They are the same type; `timestamptz` is the alias and is valid in the `drop
+function` line.
+
+## Extra objects (B0 Step 6)
+
+Nothing to add. The `NOTICE: ... does not exist, skipping` lines emitted while the historical migrations ran
+name objects that older schema versions used and later migrations already removed — `check_execution_context`,
+`get_usage_summary(text,text)`, `increment_usage(text,text,int4,text,text)`, the 3-argument
+`apply_paypal_event(text,text,jsonb)`, and the `user_plan` / `plan_grants` tables. None of them exist in a
+fresh install, so they must not appear in the migration B6 writes; the absence check B6 adds covers them
+anyway because it re-runs this same query.
+
+No views, no trigger functions, no materialised views matched the billing/usage/plan name patterns. If B6's
+drop of a table fails on a dependent object, the plan's rule applies: drop that object explicitly above the
+table and record it here — do not add `CASCADE`.
+
+
+## Tests to review (B0 Step 8)
+
+`grep -rlEi "clerk|billing|usage|checkout|upgrade|receipt|quota" tests` — 31 files:
+
+accountPage, apiAndUsageContract, appStore, billingService, checkoutUrls, clerkJwtClaims, clerkVendor,
+communityCatalogue, components/AuthAndUpgradeModals, components/FeatureShowcase,
+components/ToolDashboardRefactor, e2e/financial-tools, features/ocr-extraction, fixtures/paypal-*.json (3),
+generateUserOutputs, guestAndFreemiumQuotas, paypalVerify, pipelineRulesEngine, receiptsPage, siteAuthNav,
+siteCheckoutReturn, siteDownloadsRemoval, stressTestAllTools, toolRegistry, tymebankExtractService,
+upgradePage, usagePage, usageTrackingService.
+
+Which of these are deleted rather than rewritten is Task B2/B3's decision, but three need care because they
+are Plan A's own gates, not paid-product tests:
+
+- `communityCatalogue.test.ts` — asserts the marketing page list (`account/pricing/receipts/upgrade` are in
+  it) and the 40-URL sitemap that includes `pricing.html`. B1 deletes those pages, so this file's expectations
+  change with them.
+- `toolRegistry.test.ts` and `stressTestAllTools.test.ts` — mention `usage`/quota fields on registry rows; the
+  registry itself must keep working anonymously.
+- `tymebankExtractService.test.ts`, `features/ocr-extraction.test.ts`, `e2e/financial-tools.mjs` — the word
+  appears in bank-statement copy (`usage` of an account), which the plan's constraints allow.
+
+## Redirect count reconciliation
+
+The execution guide says the redirect table has 7 entries and its own table lists 7 rows, six of them marked
+"Added in B1" plus `/tools.html → /#tools` marked "Added in C7". **Corrected by the owner on 2026-12-03:** the
+7th is `/tools.html → /#tools` in Plan C, not the pre-existing `/app` rule. Task B1 therefore asserts exactly
+its own 6 rows, and `/app` — which today 301s to the root because PayPal used to return buyers there — lives
+outside the guide's table and outside B1's test. The deploy comment in `.github/workflows/deploy.yml` names
+`/download.html → /pricing.html`, which B1 changes to `→ /#free`; that is the guide's row, restated, not a new
+redirect.
+
+## Plan A residue B inherits
+
+- `site/legal.html` and `site/usage.html` are excluded from `communityCatalogue.test.ts`'s marketing scan by
+  name. When B1 deletes `usage.html` the exclusion list must shrink, or the file's page-list assertion fails.
+- `site/account.html`, `site/upgrade.html`, `site/receipts.html`, `site/usage.html` still exist and still
+  render sign-in/plan copy; the nav chip reads "Sign in" from `site/assets/site.js:36` (`#nav-auth`).
+- `worker/src/verifyDeviceToken`/`allowDeviceRequest` lost their only caller in Plan A (the AI route was the
+  place a `pfd_` token was verified). The activation routes and KV records remain and are inert for
+  verification until D or the owner decides.

@@ -33,12 +33,12 @@
 
 **Files:** Create `docs/superpowers/plans/notes/B-discovery.md`
 
-- [ ] **Step 1:** `git checkout -b community/b-free`. Record the baseline `npm test` counts in the notes.
-- [ ] **Step 2:** `grep -rn "fetch(" site/assets/tool.js site/assets/site.js`. List every fetch target. Expect: after Plan A, only Worker paths under `/api/execute`, `/api/usage`, or `/api/billing` (if any), plus support/Formspree. **STOP** if a kept tool depends on a Worker call.
-- [ ] **Step 3:** In `.github/workflows/deploy.yml`, find any step that runs migrations against a real database (`supabase db push`, `psql $DATABASE_URL`, `migration up`). Write `auto_applies_migrations: yes/no` and the step name. **If yes, Task B5 must land before B6.**
-- [ ] **Step 4:** Check whether internal device activation uses Supabase or Clerk (read its Worker functions). Write `device_activation_deps: KV only / other`. **STOP** if it uses Supabase or Clerk.
-- [ ] **Step 5:** List every Worker route in `worker/src/index.ts` under `## Routes before`.
-- [ ] **Step 6:** Start a fresh local schema the way `scripts/schema-release-check.mjs` does, then run:
+- [x] **Step 1:** `git checkout -b community/b-free`. Record the baseline `npm test` counts in the notes.
+- [x] **Step 2:** `grep -rn "fetch(" site/assets/tool.js site/assets/site.js`. List every fetch target. Expect: after Plan A, only Worker paths under `/api/execute`, `/api/usage`, or `/api/billing` (if any), plus support/Formspree. **STOP** if a kept tool depends on a Worker call.
+- [x] **Step 3:** In `.github/workflows/deploy.yml`, find any step that runs migrations against a real database (`supabase db push`, `psql $DATABASE_URL`, `migration up`). Write `auto_applies_migrations: yes/no` and the step name. **If yes, Task B5 must land before B6.**
+- [x] **Step 4:** Check whether internal device activation uses Supabase or Clerk (read its Worker functions). Write `device_activation_deps: KV only / other`. **STOP** if it uses Supabase or Clerk.
+- [x] **Step 5:** List every Worker route in `worker/src/index.ts` under `## Routes before`.
+- [x] **Step 6:** Start a fresh local schema the way `scripts/schema-release-check.mjs` does, then run:
   ```sql
   select 'function', p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid=p.pronamespace
    where n.nspname='public' and p.proname ~ '(paypal|payment|billing|coverage|entitlement|plan|usage|refund)'
@@ -50,9 +50,9 @@
    where n.nspname='public' and t.typtype='e';
   ```
   Paste the result under `## Billing objects`. Compare it with B6's drop list. Write any **extra** objects (views, enums, trigger functions) under `## Extra objects`.
-- [ ] **Step 7:** Run `ls supabase/migrations | tail -3` and write the newest filename. **STOP** if it is later than `20261203000010`.
-- [ ] **Step 8:** List the test files that mention Clerk, billing, usage, checkout, upgrade, receipts, or quota (`grep -rlE "clerk|billing|usage|checkout|upgrade|receipt|quota" tests`) under `## Tests to review`.
-- [ ] **Step 9:** Commit `docs(plan-b): record paid-system discovery`.
+- [x] **Step 7:** Run `ls supabase/migrations | tail -3` and write the newest filename. **STOP** if it is later than `20261203000010`.
+- [x] **Step 8:** List the test files that mention Clerk, billing, usage, checkout, upgrade, receipts, or quota (`grep -rlE "clerk|billing|usage|checkout|upgrade|receipt|quota" tests`) under `## Tests to review`.
+- [x] **Step 9:** Commit `docs(plan-b): record paid-system discovery`.
 
 ---
 
