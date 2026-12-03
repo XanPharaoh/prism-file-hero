@@ -177,8 +177,8 @@ Tables: `billing_payment_refunds`, `billing_payments`, `billing_feedback`, `bill
 
 **Files:** Modify `AGENTS.md`, `CLAUDE.md`, `docs/staging-runbook.md`, `docs/audit/reproduce-local-checks.md`, `docs/omniroute-model-selection.md`. Mark superseded: the account/upgrade/retention specs and plans, `docs/PRODUCTION-CUTOVER-PLAN.md`, `src/registry/Plan.md`. After verification: `docs/audit/baseline.md`, `CHANGELOG.md`. Create `docs/community-cutover-owner-actions.md`.
 
-- [ ] **Step 1:** Rewrite `AGENTS.md`/`CLAUDE.md`: static site + Worker + forward-migration authorities; remove ledger and quota gates; keep immutable migrations, proof-before-claim, secret rules, and deployment rules.
-- [ ] **Step 2:** Write `docs/community-cutover-owner-actions.md` by copying the owner-only rows for Plan B from the guide (subscription cancellation, data export, Clerk shutdown, migration apply), each as a checkbox, with no secret values.
-- [ ] **Step 3:** Run the full gate: `npx tsc --noEmit && npm run typecheck --prefix worker`, `npm test`, `npm run check:schema-release`, `npm run check:worker`, `npm run release:build && npm run check:release`, `npm run check:asset-integrity && npm run check:secrets`.
-- [ ] **Step 4:** Run `grep -rniE "clerk|supabase|/api/(billing|usage|execute)|usageTracker|jwtValidation" --include=*.{ts,tsx,js,mjs,html,toml,yml} . | grep -v node_modules | grep -v supabase/migrations | grep -v docs/`. Expect: no output.
-- [ ] **Step 5:** Append the pass counts, route probes, and `Migration NOT applied to production.` to the baseline. Commit `docs: record the verified free-product baseline`.
+- [x] **Step 1:** Rewrite `AGENTS.md`/`CLAUDE.md`: static site + Worker + forward-migration authorities; remove ledger and quota gates; keep immutable migrations, proof-before-claim, secret rules, and deployment rules.
+- [x] **Step 2:** Write `docs/community-cutover-owner-actions.md` by copying the owner-only rows for Plan B from the guide (subscription cancellation, data export, Clerk shutdown, migration apply), each as a checkbox, with no secret values.
+- [x] **Step 3:** Run the full gate: `npx tsc --noEmit && npm run typecheck --prefix worker`, `npm test`, `npm run check:schema-release`, `npm run check:worker`, `npm run release:build && npm run check:release`, `npm run check:asset-integrity && npm run check:secrets`.
+- [x] **Step 4:** Run `grep -rniE "clerk|supabase|/api/(billing|usage|execute)|usageTracker|jwtValidation" --include=*.{ts,tsx,js,mjs,html,toml,yml} . | grep -v node_modules | grep -v supabase/migrations | grep -v docs/`. Expect: no output.
+- [x] **Step 5:** Append the pass counts, route probes, and `Migration NOT applied to production.` to the baseline. Commit `docs: record the verified free-product baseline`.
