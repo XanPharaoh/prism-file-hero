@@ -104,15 +104,15 @@
 
 **Files:** Delete `worker/src/usageTracker.ts`, `worker/src/db.ts`, `worker/src/jwtValidation.ts`, `worker/src/billing/paypalApi.ts`, `worker/src/billing/urls.ts`. Modify `worker/src/index.ts`, `worker/wrangler.toml`, `scripts/worker-routes-check.mjs`. Create `tests/workerFreeCore.test.ts`. Delete the retired tests: `billingService`, `checkoutUrls`, `clerkJwtClaims`, `usageTrackingService`, `workerDbPlan`, `edgeEnforcement`, `executionPolicy`, `paypalVerify`, and the auth modal tests.
 
-- [ ] **Step 1: Write the tests:** the Worker source and `wrangler.toml` contain none of `supabase`, `clerk`, `jwks`, `/api/billing`, `/api/usage`, `/api/execute`, `reserve_usage`, `settle_usage`, `scheduled(`, or `PAYPAL_WEBHOOK` (case-insensitive). The deleted module files do not exist. The local route check confirms each removed route from `## Routes before` returns 404 with and without a bearer header, `/health` returns 200, and an unknown path returns 404.
-- [ ] **Step 2:** Run. Expect: FAIL.
-- [ ] **Step 3:** Remove the handlers and imports for JWT, Supabase, plan, usage, billing, execute, webhook, payments, feedback, cancel/suspend/resume/reconcile, and cron. Removed routes fall through to the final 404.
-- [ ] **Step 4:** In `wrangler.toml`, remove the vars, secret declarations, JWKS setup, cron triggers, and staging bindings used only by the removed code, in **every** `[env.*]` block. Do **not** remove `PAYPAL_CLIENT_ID`/`PAYPAL_SECRET` from Cloudflare itself. Just stop declaring them here; Plan D re-declares them.
-- [ ] **Step 5:** Keep health, CORS, bounded JSON, coarse throttling, and the device-activation KV functions.
-- [ ] **Step 6:** Update `worker-routes-check.mjs`: removed routes expect 404, and the Clerk/Supabase stack requirements are gone. Delete retired check scripts and their `package.json` entries once `grep` finds no references.
-- [ ] **Step 7:** Start the local Worker per `AGENTS.md`. Run `npm run check:worker && npm run typecheck --prefix worker`. Expect: PASS.
-- [ ] **Step 8: Mutation.** Re-add an `/api/usage` handler that returns 200 → FAIL → undo → PASS.
-- [ ] **Step 9:** Commit `refactor(worker): keep only the anonymous free core`.
+- [x] **Step 1: Write the tests:** the Worker source and `wrangler.toml` contain none of `supabase`, `clerk`, `jwks`, `/api/billing`, `/api/usage`, `/api/execute`, `reserve_usage`, `settle_usage`, `scheduled(`, or `PAYPAL_WEBHOOK` (case-insensitive). The deleted module files do not exist. The local route check confirms each removed route from `## Routes before` returns 404 with and without a bearer header, `/health` returns 200, and an unknown path returns 404.
+- [x] **Step 2:** Run. Expect: FAIL.
+- [x] **Step 3:** Remove the handlers and imports for JWT, Supabase, plan, usage, billing, execute, webhook, payments, feedback, cancel/suspend/resume/reconcile, and cron. Removed routes fall through to the final 404.
+- [x] **Step 4:** In `wrangler.toml`, remove the vars, secret declarations, JWKS setup, cron triggers, and staging bindings used only by the removed code, in **every** `[env.*]` block. Do **not** remove `PAYPAL_CLIENT_ID`/`PAYPAL_SECRET` from Cloudflare itself. Just stop declaring them here; Plan D re-declares them.
+- [x] **Step 5:** Keep health, CORS, bounded JSON, coarse throttling, and the device-activation KV functions.
+- [x] **Step 6:** Update `worker-routes-check.mjs`: removed routes expect 404, and the Clerk/Supabase stack requirements are gone. Delete retired check scripts and their `package.json` entries once `grep` finds no references.
+- [x] **Step 7:** Start the local Worker per `AGENTS.md`. Run `npm run check:worker && npm run typecheck --prefix worker`. Expect: PASS.
+- [x] **Step 8: Mutation.** Re-add an `/api/usage` handler that returns 200 → FAIL → undo → PASS.
+- [x] **Step 9:** Commit `refactor(worker): keep only the anonymous free core`.
 
 ---
 
