@@ -162,14 +162,14 @@ Functions (exact signatures. **Check each one against the `## Billing objects` d
 
 Tables: `billing_payment_refunds`, `billing_payments`, `billing_feedback`, `billing_events`, `billing_subscriptions`, `billing_customers`, `billing_price_plans`, `usage_logs`, `user_plans`.
 
-- [ ] **Step 1: Write the parser tests:** the newest migration file has this name; it contains every function drop before any table drop, and the tables in the listed order; the regex `/cascade/i` does not match; it does not mention `pgcrypto`, `gen_random_uuid`, or any document table.
-- [ ] **Step 2: Rewrite `schema-release-check.mjs`** so that after fresh install, after a historical upgrade, and after dump/restore, it runs the B0 Step 6 query and **fails if any row is returned** (apart from extra objects that are deliberately kept). This absence check is the real guard: a `drop function if exists` with the wrong signature still "succeeds".
-- [ ] **Step 3:** Run `npx vitest run tests/communitySchemaRetirement.test.ts --pool=threads` and `npm run check:schema-release`. Expect: FAIL (migration missing).
-- [ ] **Step 4:** Write the migration. Header comment: `-- Retires the former customer billing and usage ledger. Apply to production only after a verified backup and explicit owner approval.` Use `drop function if exists public.<sig>;` lines, then `drop table if exists public.<t>;` lines, then any extra objects from discovery (for example trigger functions or enums used only by these tables).
-- [ ] **Step 5:** Run `npm run check:schema-release`. Expect: PASS on all three paths with zero retired objects left. If a drop fails because of a dependent object, **do not add CASCADE**. Add that object's explicit drop above it and note it in the discovery file.
-- [ ] **Step 6: Mutation.** Change `refresh_user_coverage(text)` to `refresh_user_coverage(uuid)` → the absence check FAILS (proves it catches silent no-ops) → undo → PASS. Then add `cascade` to one line → the parser test FAILS → undo.
-- [ ] **Step 7:** Run `git diff --stat supabase/migrations`. Expect: exactly 1 file added and 0 modified.
-- [ ] **Step 8:** Commit `feat(db): retire billing and usage with a forward migration`.
+- [x] **Step 1: Write the parser tests:** the newest migration file has this name; it contains every function drop before any table drop, and the tables in the listed order; the regex `/cascade/i` does not match; it does not mention `pgcrypto`, `gen_random_uuid`, or any document table.
+- [x] **Step 2: Rewrite `schema-release-check.mjs`** so that after fresh install, after a historical upgrade, and after dump/restore, it runs the B0 Step 6 query and **fails if any row is returned** (apart from extra objects that are deliberately kept). This absence check is the real guard: a `drop function if exists` with the wrong signature still "succeeds".
+- [x] **Step 3:** Run `npx vitest run tests/communitySchemaRetirement.test.ts --pool=threads` and `npm run check:schema-release`. Expect: FAIL (migration missing).
+- [x] **Step 4:** Write the migration. Header comment: `-- Retires the former customer billing and usage ledger. Apply to production only after a verified backup and explicit owner approval.` Use `drop function if exists public.<sig>;` lines, then `drop table if exists public.<t>;` lines, then any extra objects from discovery (for example trigger functions or enums used only by these tables).
+- [x] **Step 5:** Run `npm run check:schema-release`. Expect: PASS on all three paths with zero retired objects left. If a drop fails because of a dependent object, **do not add CASCADE**. Add that object's explicit drop above it and note it in the discovery file.
+- [x] **Step 6: Mutation.** Change `refresh_user_coverage(text)` to `refresh_user_coverage(uuid)` → the absence check FAILS (proves it catches silent no-ops) → undo → PASS. Then add `cascade` to one line → the parser test FAILS → undo.
+- [x] **Step 7:** Run `git diff --stat supabase/migrations`. Expect: exactly 1 file added and 0 modified.
+- [x] **Step 8:** Commit `feat(db): retire billing and usage with a forward migration`.
 
 ---
 

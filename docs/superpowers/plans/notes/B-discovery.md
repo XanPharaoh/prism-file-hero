@@ -319,3 +319,28 @@ retired objects remain" query, run against a throwaway Postgres — because the 
 immutable history and nothing else executes it. B6 should be worked that way and say so in its ledger
 line; if the owner wants a standalone `npm run` gate back, it has to be written from scratch, not
 "rewritten".
+
+## B6: the ledger left the schema, measured three ways
+
+`supabase/migrations/20261203000010_retire_billing_and_usage.sql` is the one file B6 adds; `git diff --cached --stat
+supabase/migrations` after staging reads `1 file changed, 38 insertions(+)` and names no modified file, so no applied
+migration was rewritten.
+
+1. **The catalog agrees with the plan.** The probe's "objects existed before the migration" line counted **20** —
+   the 11 functions and 9 tables of `## Billing objects` above — and dropped to **0** on all three paths (fresh
+   install, upgrade in place, dump/restore of the upgraded database). No drop failed on a dependent object, so no
+   extra object joined the list and no `CASCADE` was ever needed. The discovery's finding that `timestamptz` and
+   `timestamp with time zone` are the same type is confirmed: Postgres accepted the alias and removed the function.
+2. **The guard had to be the query, not the exit code.** With `refresh_user_coverage(text)` mutated to
+   `(uuid)`, every `drop` statement still succeeded and the B0 query answered
+   `function|refresh_user_coverage(text)` on all three paths — 3 FAIL, exit 1. That is the silent no-op the plan
+   warned about, and it is why `tests/communitySchemaRetirement.test.ts` also compares the signatures statically.
+3. **`check:schema-release` is gone** (B5), so B6 Steps 2/3/5/6 were carried by `node
+   scripts/schema-retirement-probe.mjs` plus the retirement test, per the Task 5 ruling. The probe needs docker, so
+   the test's live case runs only under `PRISM_SCHEMA_PROBE=1` and CI stays database-free; without the variable it
+   reports skipped, and the 14 static cases still run. Running it costs about 7 s.
+4. **One thing the dump does not forgive:** the stub must not be applied to the restore target. Pre-creating the
+   `auth` schema there made the restore die on `ERROR: schema "auth" already exists`, because `pg_dump` of the
+   upgraded database carries its own `auth` schema. `restored` is now created empty and receives its whole schema
+   from the dump — which is the stronger form of the path anyway: what a backup of the retired database restores is
+   the retired database, with nothing left to re-drop.
