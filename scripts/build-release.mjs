@@ -36,7 +36,11 @@ const REDIRECTS = {
   '/receipts.html': '/#free', '/receipts': '/#free',
   '/download.html': '/#tools', '/download': '/#tools',
 };
-const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://prism-worker.prismfilehero.workers.dev https://prism-worker-staging.prismfilehero.workers.dev https://*.cloudflare.com https://app.posthog.com https://formspree.io; frame-src 'self' https://challenges.cloudflare.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://formspree.io";
+// 'unsafe-eval' stays for one measured reason: the vendored OCR worker (site/assets/vendor/tesseract/
+// tesseract-worker.min.js) calls `new Function`, and 'wasm-unsafe-eval' does not cover that. Nothing in
+// this artifact embeds a captcha or an identity widget, so no third-party script host is permitted and
+// frame-src has nothing left to allow.
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://prism-worker.prismfilehero.workers.dev https://prism-worker-staging.prismfilehero.workers.dev https://*.cloudflare.com https://app.posthog.com https://formspree.io; frame-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://formspree.io";
 // Staging must never be indexed; the router has to carry the header itself because responses it
 // produces (the /app redirect) bypass _headers.
 const NOINDEX = process.argv.includes('--noindex');
@@ -81,8 +85,8 @@ writeFileSync(join(DEPLOY, '_worker.js'), [
   '  async fetch(request, env) {',
   '    const url = new URL(request.url);',
   '    const method = request.method.toUpperCase();',
-  '    // The React workspace app is no longer published. Old links, bookmarks and the PayPal return',
-  '    // target all move to the root, which carries the payment confirmation itself.',
+  '    // The React workspace app is no longer published: the marketing/tools site is the whole',
+  '    // product, so an old link or bookmark to /app moves to the root instead of dead-ending.',
   '    if ((url.pathname === "/app" || url.pathname.startsWith("/app/")) && (method === "GET" || method === "HEAD")) {',
   '      return withSecurity(new Response(null, { status: 301, headers: { location: "/" } }));',
   '    }',

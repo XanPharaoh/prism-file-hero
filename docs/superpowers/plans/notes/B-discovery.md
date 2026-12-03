@@ -276,3 +276,33 @@ them in the same commit:
 Plan C owns the rest of the marketing copy. Anything in `site/**` or the landing components that still
 says "guest task", "per day", "trial", or "signed in" is the same class of defect and should be caught
 by C's copy pass, not by another refactor.
+
+
+## B5: the gates were the last things that needed an account or a database
+
+Discovered while making `npm run check:release` honest without a stack:
+
+1. `scripts/release-artifact-check.mjs` had a live dependency on a Postgres it no longer had any reason
+   to ask. The published artifact serves no data route, so the only Worker call the gate still needs is
+   the four retired routes answering 404 — and a 404 from a Worker that never started is not evidence.
+   The script now probes `/api/health` first and exits 2 naming `npx wrangler dev --port 8787` instead of
+   silently skipping. `auto_applies_migrations: no` (above) is why no migration step had to be deleted
+   from `deploy.yml`: CI never applied a schema. What the workflow did do was start a database and write
+   `worker/.dev.vars` so the Worker could reach it; both are gone.
+2. The suite itself still carried a paid-era dependency. `tests/features/ocr-extraction.test.ts` minted a
+   Supabase service-role JWT and counted `usage_logs` rows before and after an OCR run, then asserted the
+   two counts were equal. With no local PostgREST both probes return `{n: -1}`, so `expect(after.n).toBe(before.n)`
+   was `-1 === -1`: a case that "confirmed zero cloud credit" while measuring nothing. The same claim is
+   now made by the request log of the run (`external` must be empty), which fails if anything leaves the
+   machine. `scripts/feature-audit/ui-feature-audit.mjs:83` keeps an equivalent `usage_logs` probe; it is
+   a manual evidence tool with no npm command and no CI step, so it stays until B7.
+3. Two of my own new assertions in `tests/releaseArtifactFree.test.ts` were wrong about the world before
+   they ever went green: they counted occurrences of "clerk"/"supabase" in the gate and in `deploy.yml`.
+   Those words must appear — in the scans that forbid them, exactly as the router names the retired paths
+   it 301s. The cases now assert the absence of a *dependency* (`getToken`, `signIn`, `storageState`,
+   `createClient`, `supabase start`, `Authorization`, `Bearer`) and of a *migration action*
+   (`db push`, `migrate deploy`, `supabase start`, `supabase/setup-cli`, `schema-release`). Both were
+   mutation-proved: adding `await getToken()` to the gate and `supabase start` to the workflow makes them
+   fail, and the reverted files make them pass.
+4. `package.json` also still carried `test:internal-desktop`, which runs `tests/internalAiAuth.test.ts` —
+   a file Plan A deleted. A command that can only fail is not a fallback, so it went with the rest.

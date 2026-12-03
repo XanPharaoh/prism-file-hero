@@ -2,13 +2,13 @@ name: Deploy Production (API + Site Workers)
 
 # One Worker Static Assets deployment serves prismfilehero.com:
 #   /      the no-build marketing/tools site in ./site — the whole production surface
-#   /app   retired: the router 301s it to the root, because PayPal used to return buyers there
-#   /download.html   retired: 301 to /pricing.html, since every upgrade CTA used to point at it
+#   /app   retired: the router 301s it to the root, which is the whole product now
+#   /download.html and the paid pages   retired: 301 to the free section they describe
 # Pages custom domains cannot enforce a minimum TLS version or cipher policy, so the
 # production hostname belongs to the site Worker rather than the Pages project.
 #
 # The Worker now ships in the same pipeline. Production used to be deployed by hand from a laptop,
-# which is how the live Worker ended up months behind main: no /api/billing/*, no /api/paypal/webhook.
+# which is how the live Worker ended up months behind main.
 #
 # Production deploys are ONLY allowed on an actual push to main (or a manual dispatch). A pull_request
 # must never deploy to production: PRs run in the fork's/branch's context and would push unreviewed
@@ -16,9 +16,8 @@ name: Deploy Production (API + Site Workers)
 #
 # NOTE FOR THE FIRST RUN: this file turns "git push origin main" into a production deployment of
 # both Workers. Deploying it is the product owner's call (docs/PRODUCTION-CUTOVER-PLAN.md
-# Phase 6.4) — and the API Worker deploy newly makes ENVIRONMENT=production and the pinned Clerk issuer
-# from wrangler.toml live, so the AI_PROXY_ENABLED kill switch and that issuer become the operational
-# controls from that moment. This workflow must never override either.
+# Phase 6.4). This workflow applies no database migration and injects no payment credential; a schema
+# change is a separate, deliberate action by the owner.
 on:
   push:
     branches: [main]
@@ -62,17 +61,13 @@ jobs:
 
       - name: Require the production build secrets
         # Fail with the list of what is missing instead of a confusing vite error three steps later.
+        # Only analytics is a build-time secret now: the product has no authentication and no payment
+        # surface, so there is nothing else for the bundle to carry.
         env:
-          CLERK_PK: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
-          SB_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          SB_ANON: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           POSTHOG: ${{ secrets.VITE_POSTHOG_KEY }}
         run: |
           set -euo pipefail
           missing=()
-          [ -n "${CLERK_PK:-}" ]  || missing+=VITE_CLERK_PUBLISHABLE_KEY
-          [ -n "${SB_URL:-}" ]    || missing+=VITE_SUPABASE_URL
-          [ -n "${SB_ANON:-}" ]   || missing+=VITE_SUPABASE_ANON_KEY
           [ -n "${POSTHOG:-}" ]   || missing+=VITE_POSTHOG_KEY
           if [ ${#missing[@]} -gt 0 ]; then
             echo "These repository secrets are not set, and the build must not inherit them from"
@@ -84,19 +79,13 @@ jobs:
         # Values arrive through env, never interpolated into the script text: a secret that contains
         # a quote or $( ) would otherwise be shell syntax.
         env:
-          CLERK_PK: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
-          SB_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          SB_ANON: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           POSTHOG: ${{ secrets.VITE_POSTHOG_KEY }}
           WORKER_URL: https://prism-worker.prismfilehero.workers.dev
         run: |
           set -euo pipefail
           {
-            printf 'VITE_CLERK_PUBLISHABLE_KEY=%s\n'  "$CLERK_PK"
             printf 'VITE_WORKER_URL=%s\n'             "$WORKER_URL"
             printf 'VITE_WORKER_BASE_URL=%s\n'        "$WORKER_URL"
-            printf 'VITE_SUPABASE_URL=%s\n'           "$SB_URL"
-            printf 'VITE_SUPABASE_ANON_KEY=%s\n'      "$SB_ANON"
             printf 'VITE_POSTHOG_KEY=%s\n'            "$POSTHOG"
             printf 'VITE_POSTHOG_HOST=%s\n'           'https://app.posthog.com'
           } > .env.production
@@ -137,25 +126,29 @@ jobs:
           (cd worker-bundle && sha256sum index.js > SHA256SUMS)
 
       # The site is the only published surface, so assert the artifact holds exactly that: a root
-      # document, the router that wraps every response, and no second React app under /app.
+      # document, the tools directory, the router that wraps every response, and no second React app
+      # under /app or paid page that this product no longer has.
       - name: Verify the artifact structure
         run: |
           set -euo pipefail
           test -f deploy/index.html                       # marketing root
-          test -f deploy/upgrade.html                     # the checkout page
-          test ! -e deploy/download.html                  # the dead end is gone
+          test -f deploy/tools.html                       # the whole catalogue
           test ! -e deploy/app                            # no published workspace app
-          grep -q 'noindex' deploy/upgrade.html            # a payment page is not for robots
-          test -f deploy/_worker.js                       # router: headers + retired-route redirects
+          for retired in pricing account usage receipts upgrade download; do
+            test ! -e "deploy/${retired}.html"            # the paid pages are not published
+          done
+          test -f deploy/_worker.js                       # router: headers + retired-path redirects
           grep -q 'content-security-policy' deploy/_worker.js
-          grep -q '301' deploy/_worker.js                 # /app and /download.html both redirect
+          grep -q '301' deploy/_worker.js                 # /app and the retired paths redirect
           grep -q 'Strict-Transport-Security' deploy/_headers
-          # No page or script may still link to the retired download page. _worker.js is excluded:
-          # naming that path is how it issues the 301, so it is a redirect rule, not a link.
-          ! grep -rq 'download\.html' deploy --exclude-dir=vendor --exclude=_worker.js
+          # No page or script may still link to a retired page. _worker.js is excluded: naming those
+          # paths is how it issues the 301, so they are redirect rules, not links.
+          ! grep -rqE '(pricing|account|usage|receipts|upgrade|download)\.html' deploy --exclude-dir=vendor --exclude=_worker.js
           # The release must not be able to trust locally minted tokens: no stand-in issuer, no
           # local Worker port, no localtest environment anywhere in what gets published.
           ! grep -rIq -e '8799' -e 'localtest' -e '127\.0\.0\.1:878' -e 'localhost:878' deploy
+          # Nothing that needs a credential may survive in the artifact either.
+          ! grep -rIq -e 'clerk' -e 'supabase' -e 'api/billing' -e 'api/usage' deploy --exclude-dir=vendor
           echo "artifact: $(find deploy -type f | wc -l) files, $(du -sh deploy | cut -f1)"
 
       - name: Verify the site Worker and asset manifest
@@ -163,22 +156,14 @@ jobs:
           set -euo pipefail
           (cd worker && npx wrangler deploy --config ../wrangler.web.toml --dry-run)
 
-      # The real gate: boot the built bundle in a Pages runtime and assert what renders, against a
-      # real Worker and a real Postgres. Nothing here is stubbed; the only substitution is that
-      # requests to the deployed Worker origin are re-pointed at 127.0.0.1:8787.
-      - name: Start the local database
-        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
-        with:
-          version: latest
-
-      - name: Boot the artifact against a real Worker and database
+      # The real gate: boot the built bundle in a Pages runtime and assert what renders, against a real
+      # Worker. Nothing here is stubbed; the only substitution is that requests to the deployed Worker
+      # origin are re-pointed at 127.0.0.1:8787. No database is started and no migration runs: the
+      # published product has no data route left to serve, and CI has never applied a schema (measured,
+      # docs/superpowers/plans/notes/B-discovery.md).
+      - name: Boot the artifact against a real Worker
         run: |
           set -euo pipefail
-          supabase start > /tmp/supabase-start.log 2>&1 || { cat /tmp/supabase-start.log; exit 1; }
-          status=$(supabase status -o json)
-          url=$(node -e "console.log(JSON.parse(process.argv[1]).api_url)" "$status")
-          key=$(node -e "console.log(JSON.parse(process.argv[1]).service_role_key)" "$status")
-          printf 'SUPABASE_URL=%s\nSUPABASE_SERVICE_ROLE_KEY=%s\n' "$url" "$key" > worker/.dev.vars
           (cd worker && nohup npx wrangler dev --port 8787 --ip 127.0.0.1 > /tmp/wrangler.log 2>&1 &)
           for i in $(seq 1 60); do
             curl -sf http://127.0.0.1:8787/api/health >/dev/null 2>&1 && break
@@ -191,7 +176,7 @@ jobs:
           # consecutive runs with ENOTFOUND. GitHub's Ubuntu runners ship Google Chrome, so the gate
           # drives that and downloads nothing.
           # Trade-off, stated plainly: the gate then runs on the runner's Chrome build rather than the
-          # revision playwright 1.62.1 pins. The assertions are coarse (asset HTTP status, SPA routes,
+          # revision playwright 1.62.1 pins. The assertions are coarse (asset HTTP status, redirects,
           # no 4xx/5xx during a real page load); check:release prints the exact browser it drove.
           if ! command -v google-chrome >/dev/null 2>&1 && ! command -v google-chrome-stable >/dev/null 2>&1; then
             echo "::error::No system Google Chrome on this runner; refusing to skip the artifact boot gate."
