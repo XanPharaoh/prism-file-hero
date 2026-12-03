@@ -2806,3 +2806,65 @@ user gets a labelled file rather than a silent claim.
 | `npm run release:build` | exit 0 — `nvidia` gone from `deploy/_worker.js` and `deploy/_headers` |
 | `PAGES_PORT=8791 npm run check:release` | 44 passed, 0 failed |
 | `node tests/e2e/financial-tools.mjs` | 19 passed, 0 failed, 0 external requests |
+
+## 2026-12-03 — Plan B finished: nothing in the tree bills, meters, or signs in
+
+Plan B removed the monetized product: the five paid pages, the Worker's account/billing/usage routes, the
+client's billing and quota code, the paid-era gates, and — with one forward migration — the ledger tables
+themselves. Everything below was measured on this tree, not carried from an earlier run.
+
+**The suite.** `npx vitest run --pool=threads --maxWorkers=2` → **94 files, 1002 passed / 0 failed / 5 skipped
+(1007)**, exit 0, 103.7 s. `npm run check:counts` accounts for the same 1007 across the same 94 files and
+passes, which is the independent proof that every test file on disk reported a result rather than being
+silently dropped. Against Plan A's close the net is +21 (`tests/releaseArtifactFree.test.ts`, Task B5) and +15
+(`tests/communitySchemaRetirement.test.ts`, Task B6); one of B6's 15 is the opt-in live-schema case and is the
+skip that shows here.
+
+**The gates.**
+
+| Gate | Result |
+| :--- | :--- |
+| `npx tsc --noEmit` | exit 0 |
+| `npm run typecheck --prefix worker` | exit 0 |
+| `npm test` | 94 files, 1002 passed / 0 failed / 5 skipped (1007) |
+| `npm run check:counts` | PASS — 94 files, 1007 tests accounted for |
+| `node scripts/schema-retirement-probe.mjs` | 5 passed / 0 failed — 20 retired objects before the migration, **0 after** on fresh install, upgrade in place, and dump/restore |
+| `npm run check:worker` | 30 passed / 0 failed against `--env localtest` on :8788 |
+| `npm run check:site-guard` | 4 passed / 0 failed |
+| `npm run check:asset-integrity` | exit 0 — 42 pages, 204 fingerprinted references, 168 SRI-pinned |
+| `npm run check:secrets` | exit 0 — 609 tracked files, no credential-shaped value |
+| `npm run release:build && npm run check:release` | artifact 101 files / 32.6 MB; **71 passed / 0 failed** against a real Worker on :8787, no database and no session |
+
+**Route probes.** Every retired route answers **404** both with no token and with a forged bearer —
+`GET /api/usage`, `GET /api/usage/summary`, `POST /api/usage/report`, `GET /api/billing/entitlement`,
+`GET /api/billing/payments`, `POST /api/billing/feedback`, `POST /api/billing/paypal/{subscribe,cancel,resume,
+suspend,reconcile}`, `POST /api/paypal/webhook`, `POST /api/execute` — and the same paths 404 from the assembled
+artifact's own router in `check:release`. `/api/health` answers 200 `{"status":"ok"}` to anyone. The old
+behaviour was a 401 that implied the route existed behind a login.
+
+**Grep for what should be gone.** Over `*.ts, *.tsx, *.js, *.mjs, *.html, *.toml, *.yml`, excluding
+`supabase/migrations/` and `docs/`, the pattern `clerk|supabase|/api/(billing|usage|execute)|usageTracker|jwtValidation`
+returns **no file that ships**: not one under `src/` (other than `src/registry/Plan.md`, a design note that is
+neither compiled nor scanned by `appAnonymousCore`), none under `services/`, none under `site/`, none in
+`worker/src/`, and none in `worker/wrangler.toml`. What still names them is exactly two kinds of file, and each
+does so in order to forbid it: the seven gate/test scripts and seven tests that scan for those strings, and
+`supabase/config.toml`, the CLI configuration for the migration history that is immutable by rule.
+
+**Migration NOT applied to production.** `20261203000010_retire_billing_and_usage.sql` exists on this branch and
+has been applied only to throwaway `postgres:17-alpine` containers that the probe deletes. No npm script, no CI
+step, and no agent run applies a schema anywhere; `.github/workflows/deploy.yml` holds no database credential.
+The owner-only checklist for the rest of the cutover is `docs/community-cutover-owner-actions.md`.
+
+**Not done, and why.**
+- `node scripts/staging-probe.mjs` was **not** run: staging was not redeployed from `community/b-free`, and
+  publishing that environment is a deploy decision, not a local check. Its own gate assertions are exercised by
+  the artifact run above.
+- `scripts/feature-audit/ui-feature-audit.mjs:83` still probes `usage_logs` through PostgREST. It is a manual
+  audit tool with no npm command and no CI step, so after this migration it reports that probe as unavailable
+  rather than as a failure. Left as-is deliberately; whoever runs it needs the ledger it counts, and that ledger
+  is what Plan B retired.
+- `worker/.dev.vars*` still declares `SUPABASE_*`/`PAYPAL_*` names locally. Editing the owner's secret file is
+  not an agent action; the names are inert because nothing reads them any more.
+- Three owner decisions are still open and carried in the plan notes: whether internal device activation stays
+  (and its "unlimited runs" copy), the donation `unknown`-state wording, and `--line-strong: #8A8178` in the
+  palette.

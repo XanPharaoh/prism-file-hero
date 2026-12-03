@@ -7,6 +7,57 @@ refuses instead of producing output, that is listed as a behaviour change, not h
 Numbers come from the gates named in `AGENTS.md`; the audit trail for each is
 `docs/audit/baseline.md` and `docs/superpowers/plans/2026-10-19-feature-remediation.md`.
 
+## 2026-12-03 — Prism File Hero becomes a free, browser-only project (plans A and B)
+
+The product stopped being a SaaS. Nothing signs a user in, nothing meters a run, nothing charges anyone, and
+every tool works on the user's own bytes inside their browser. The claims below are the ones the gates in
+`AGENTS.md` §2 make; the audit trail for this release is the 2026-12-03 entries in `docs/audit/baseline.md`.
+
+### Changed — no accounts, no plans, no cloud AI
+
+- The tool catalogue is one list of 33 local handlers in `src/registry/toolRegistry.ts`. The six tools whose
+  only implementation was a provider call are gone, and the three that used to escalate to a provider —
+  PDF→Excel, Redact, OCR — now do the work in the browser or say plainly that a scan needs OCR first. Enforced
+  by running those handlers with `fetch` rigged to throw (`tests/noCloudAI.test.ts`).
+- The five paid pages (`pricing`, `account`, `usage`, `receipts`, `upgrade`) and `/download` are deleted; each
+  path, in both spellings, 301s to the site root through the one `REDIRECTS` table in
+  `scripts/build-release.mjs`, which the release gate reads rather than restates.
+- The Worker keeps only its anonymous core: health, CORS, a request-size limit, coarse throttling, and the
+  KV-backed desktop device activation. Every billing, usage, and execute route answers 404 — with a token and
+  without one — instead of the 401 that used to imply a login stood behind it.
+- Sign-in is gone from the client: no `@clerk`, no session, no `requiresAuth` gate anywhere in the app source
+  (`tests/appAnonymousCore.test.tsx`, `tests/siteAuthNav.test.ts`).
+
+### Removed — the billing machinery
+
+- Twenty paid-era gate scripts and seventeen npm commands (`check:backend`, `check:privilege`, `check:quota`,
+  `check:auth-isolation`, `check:schema-release`, the PayPal and Clerk checks, `tokens:local`,
+  `local-jwks.mjs`) were deleted with the product they guarded. The CI pipeline now needs no database, no auth
+  secret, and no payment credential.
+- `supabase/migrations/20261203000010_retire_billing_and_usage.sql` retires the ledger as a **forward**
+  migration: 11 functions and 9 tables, dropped in that order, with no `CASCADE` and nothing created.
+  **It has not been applied to production** — that is an owner action after a verified backup, listed in the new
+  `docs/community-cutover-owner-actions.md`.
+
+### Added — verification
+
+- `tests/releaseArtifactFree.test.ts` (21 cases) asserts from source that the release gate, the staging probe,
+  the builder, and CI describe a free product and depend on no session or database.
+- `tests/communitySchemaRetirement.test.ts` (15 cases) pins the migration's drop set, order, and bans, and
+  `node scripts/schema-retirement-probe.mjs` proves against a throwaway Postgres that fresh install, upgrade in
+  place, and dump/restore all end with **zero** retired objects. A wrong signature was measured to fail it:
+  `refresh_user_coverage(uuid)` leaves `function|refresh_user_coverage(text)` in the catalog.
+- Whole suite as measured: **94 files, 1002 passed / 0 failed / 5 skipped (1007)**, `npm run check:counts`
+  reconciling every file; `npm run check:release` 71/0 against a real Worker with no database; `check:worker`
+  30/0; `check:asset-integrity` 42 pages / 204 fingerprints / 168 SRI pins; `check:secrets` 609 files clean.
+
+### Not in this release
+
+Donations arrive with Plan D, so the site currently asks for no money at all. The visual redesign and the SEO
+consolidation are Plans C and D. Not run for this entry: `node scripts/staging-probe.mjs`, because staging was
+never redeployed from this branch. Whether internal device activation stays, the wording of the donation
+`unknown` state, and `--line-strong: #8A8178` in the palette are open owner decisions.
+
 ## 2026-10-26 — the app's OCR stops needing the network (remediation D1)
 
 The site's OCR has been genuinely offline since the vendored Tesseract bundle landed; the app was the
