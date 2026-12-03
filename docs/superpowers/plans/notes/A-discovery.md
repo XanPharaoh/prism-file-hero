@@ -276,3 +276,28 @@ type-check it. Task A3's Vite build is the compile gate for this file.
 - `site/index.html`, `site/404.html` and `site/tools.html` said 37 tools; they now say 36, and the
   tools-page meta description no longer advertises AI-assisted work. `site/pricing.html` still lists a
   "Full AI Labs suite" — that page belongs to Plan B.
+
+## Verification facts (Task A9)
+
+- **Template copy is invisible to data scans.** `tests/communityCatalogue.test.ts` checked every string
+  field of `features.data.js` and passed while `site/tools/generate-features.mjs` wrote a pricing link,
+  an `Upgrade to Pro` button and the sentence "Unlimited runs, advanced OCR and the AI suite are what Pro
+  unlocks" into all 36 generated pages. A9 added a case that runs the generator into a temp dir and scans
+  the `<main>` body of the result — that is the only way the claim can fail. Plan C rewrites this
+  template: the check belongs to the generator, not to the committed HTML.
+- **The nav is rendered outside `<main>`.** `#nav-auth` (site.js:36) still shows a `Sign in` chip and the
+  nav still lists `Pricing` on every page, including tool pages. `tests/e2e/financial-tools.mjs` therefore
+  scopes its paywall-wording assertion to `#main`. Plan B removes the account/pricing surfaces; when it
+  does, the e2e scope should widen to the whole document, and `tests/siteAuthNav.test.ts` should go with it.
+- **A scan cannot be OCR'd in this Chromium build.** pdf.js renders `tests/fixtures/scanned-statement.pdf`
+  pages as blank canvases ("[OCR] Page 1: Blank canvas (flate stream error)"), so the bank tool refuses
+  with "This PDF is a scan with no readable text layer." The refusal is the honest outcome and the e2e
+  accepts file | label | error for it, printing the text as a NOTE. If a later task makes in-browser OCR
+  work on that fixture, tighten the assertion to the download.
+- **Environment.** Playwright's browsers were not installed (`npx playwright install chromium`, 114.7 MiB
+  into ~/.cache/ms-playwright). `npm run check:release` boots its own Pages server on :8790 and refuses to
+  run if something already answers there — a stale `node .superpowers/local-preview/server.mjs` was holding
+  it, so the gate was run with `PAGES_PORT=8791` rather than killing an unfamiliar process.
+- **Error copy no longer points at the retired app.** `tool.js` used to end every failed run with
+  "Try the app for this file."; `tests/financialBrowserAdapters.test.ts` now pins that a rendered error
+  names no app.
