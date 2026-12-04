@@ -1,5 +1,18 @@
 import { z } from 'zod';
 import { activationCodeMatches, issueDeviceToken, revokeDeviceToken, sha256Base64Url } from './deviceTokens';
+import {
+  DonationNotCapturableError,
+  PayPalProviderError,
+  captureDonationOrder,
+  createDonationOrder,
+} from './donations/paypalOrders';
+import { isDonationAmount, isPayPalOrderId } from './donations/donationPolicy';
+import {
+  allowDonationCaptureByIp,
+  allowDonationCaptureForOrder,
+  allowDonationCreate,
+  retryAfterSeconds,
+} from './donations/donationThrottle';
 
 interface Env {
   /** Comma-separated explicit CORS origins. */
@@ -15,6 +28,13 @@ interface Env {
   /** Optional non-secret cap, constrained to 1-25 and defaulting to 10. */
   INTERNAL_MAX_ACTIVE_DEVICES?: string;
   KV: KVNamespace;
+  /** PayPal REST credentials, set with `wrangler secret put`. Never read by any other route. */
+  PAYPAL_CLIENT_ID?: string;
+  PAYPAL_SECRET?: string;
+  /** 'live' or 'sandbox'. Anything else is treated as live so a missing var cannot silently test against real money. */
+  PAYPAL_ENV?: string;
+  /** The site's own bare origin. Return and cancel URLs are built from this and nothing else. */
+  FRONTEND_URL?: string;
 }
 
 export function parseAllowedOrigins(value: string | undefined): Set<string> {
@@ -108,6 +128,10 @@ const RevokeDeviceSchema = z.object({
   activationCode: z.string().min(32).max(256),
   deviceId: DeviceIdSchema,
 }).strict();
+
+const DonationCreateSchema = z
+  .object({ amount: z.string() })
+  .strict();
 
 const ActivationSchema = z.object({
   activationCode: z.string().min(32).max(256),
@@ -208,6 +232,70 @@ export default {
         // Idempotent generic response avoids exposing device inventory.
         await revokeDeviceToken(env, parsed.data.deviceId);
         return Response.json({ ok: true }, { status: 200, headers: cors });
+      }
+
+      // --- donations ---
+      // The only place this product touches money, and it is anonymous on purpose: no credential is read, no
+      // record is written, and giving unlocks nothing. The throttle runs before validation so a burst is
+      // counted even when every request in it is malformed, and the key is a hash of the edge IP because a raw
+      // IP in a KV key is personal data this site has no reason to hold.
+      if (url.pathname.startsWith('/api/donations/')) {
+        const counter = (key: string, limit: number, ttlSeconds: number) => allowCounter(env, key, limit, ttlSeconds);
+        const hashedIp = await sha256Base64Url(getClientIp(request));
+        const tooSoon = () =>
+          Response.json(
+            { error: 'Too many requests' },
+            {
+              status: 429,
+              headers: { ...cors, 'Retry-After': String(retryAfterSeconds(Math.floor(Date.now() / 1000))) },
+            },
+          );
+        const providerProblem = (error: unknown): Response | null => {
+          if (error instanceof PayPalProviderError) {
+            return Response.json({ error: 'The donation service is unavailable' }, { status: 502, headers: cors });
+          }
+          if (error instanceof DonationNotCapturableError) {
+            return Response.json({ error: 'That donation cannot be completed' }, { status: 409, headers: cors });
+          }
+          return null;
+        };
+
+        if (url.pathname === '/api/donations/paypal/orders' && request.method === 'POST') {
+          if (!(await allowDonationCreate(counter, hashedIp))) return tooSoon();
+          const parsed = DonationCreateSchema.safeParse(await readBoundedJson(request, 1024));
+          if (!parsed.success || !isDonationAmount(parsed.data.amount)) {
+            return Response.json({ error: 'Choose one of the donation amounts' }, { status: 400, headers: cors });
+          }
+          try {
+            const order = await createDonationOrder(env, parsed.data.amount, crypto.randomUUID());
+            return Response.json(order, { status: 200, headers: cors });
+          } catch (error) {
+            const mapped = providerProblem(error);
+            if (mapped) return mapped;
+            throw error;
+          }
+        }
+
+        const captureRoute = /^\/api\/donations\/paypal\/orders\/([^/]+)\/capture$/.exec(url.pathname);
+        if (captureRoute && request.method === 'POST') {
+          const orderId = captureRoute[1];
+          if (!isPayPalOrderId(orderId)) {
+            return Response.json({ error: 'That is not an order reference' }, { status: 400, headers: cors });
+          }
+          if (!(await allowDonationCaptureByIp(counter, hashedIp))) return tooSoon();
+          if (!(await allowDonationCaptureForOrder(counter, orderId))) return tooSoon();
+          try {
+            const captured = await captureDonationOrder(env, orderId, crypto.randomUUID());
+            return Response.json(captured, { status: captured.status === 'PENDING' ? 202 : 200, headers: cors });
+          } catch (error) {
+            const mapped = providerProblem(error);
+            if (mapped) return mapped;
+            throw error;
+          }
+        }
+
+        // Anything else under /api/donations/ has no handler, and a guess must not become a page.
+        return Response.json({ error: 'Not found' }, { status: 404, headers: cors });
       }
 
       return Response.json({ error: 'Not found' }, { status: 404, headers: cors });

@@ -69,5 +69,39 @@ for (const route of REMOVED) {
   ok('cors: a request from an unknown origin → 403', hostile.status === 403, `status=${hostile.status}`);
 }
 
+// 5. the donation routes are anonymous and refuse before anything can reach a payment provider.
+//
+//    NOTHING HERE SENDS A VALID CREATE. A local Worker reads its PayPal settings from the operator's
+//    `.dev.vars.localtest` (git-ignored, and on this machine it holds real sandbox credentials), so a request
+//    that passed validation would open a genuine PayPal order — measured on 2026-12-04, when an earlier draft
+//    of this check did exactly that and got back a 200 with an approval URL. Money did not move: the order was
+//    CREATED, never captured, and PayPal lets it expire. The checks below are only the answers the Worker can
+//    give before it has spoken to PayPal at all — origin, shape and path — so this file stays safe to run in CI
+//    and on a laptop with credentials in it.
+{
+  const postJson = (path, body, headers = {}) =>
+    fetch(`${WORKER}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+  const badAmount = await postJson('/api/donations/paypal/orders', { amount: '1.00' });
+  const badText = await badAmount.text();
+  ok('donate: create with an amount outside the presets → 400, no credentials needed', badAmount.status === 400, `status=${badAmount.status}`);
+  ok('donate: the 400 body names no provider', !/stack|paypal|api-m\.|sandbox/i.test(badText), badText.slice(0, 80));
+
+  const extraField = await postJson('/api/donations/paypal/orders', { amount: '5.00', plan: 'pro' });
+  ok('donate: a body with an unknown field → 400 (no free-form payment request)', extraField.status === 400, `status=${extraField.status}`);
+
+  const badId = await postJson('/api/donations/paypal/orders/abc/capture', {});
+  ok('donate: capture with a malformed order reference → 400', badId.status === 400, `status=${badId.status}`);
+
+  const extra = await postJson('/api/donations/paypal/orders/ABCDEFGHIJ12/capture/extra', {});
+  ok('donate: a path under /api/donations/ with no handler → 404', extra.status === 404, `status=${extra.status}`);
+
+  const hostile = await postJson('/api/donations/paypal/orders', { amount: '5.00' }, { Origin: 'https://evil.example' });
+  ok('donate: an unknown origin → 403 before any provider call', hostile.status === 403, `status=${hostile.status}`);
+
+  const withBearer = await postJson('/api/donations/paypal/orders', { amount: '1.00' }, { Authorization: 'Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJhbnlvbmUifQ.z' });
+  ok('donate: a bearer token changes nothing about the answer', withBearer.status === 400, `status=${withBearer.status}`);
+}
+
 console.log(`\n=== worker-routes-check: ${pass} passed, ${fail} failed ===`);
 process.exit(fail === 0 ? 0 : 1);
