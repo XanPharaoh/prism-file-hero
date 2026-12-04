@@ -30,14 +30,16 @@
   }
 
   /* ---------------- nav ---------------- */
+  // One warm pill, the same destinations at every width. Links are root-absolute and extensionless
+  // because Pages 308s `/x.html` to `/x`: a `.html` href would cost a redirect on every click.
   function mountNav() {
     var root = document.getElementById("nav-root");
     if (!root) return;
     var page = document.body.getAttribute("data-page") || "";
     var links = [
-      { k: "tools", t: "Tools", href: BASE + "tools.html" },
-      { k: "financial", t: "Financial Engine", href: BASE + "financial.html" },
-      { k: "support", t: "Support", href: BASE + "support.html" }
+      { k: "tools", t: "All tools", href: "/#tools" },
+      { k: "financial", t: "Bank statements", href: "/financial" },
+      { k: "support", t: "Support", href: "/support" }
     ];
     var linkHtml = links.map(function (l) {
       var cur = l.k === page ? ' aria-current="page"' : "";
@@ -52,9 +54,9 @@
     root.innerHTML =
       '<a href="#main" class="skip-link">Skip to content</a>' +
       '<header class="fixed top-4 inset-x-0 z-50 px-4 pointer-events-none">' +
-        '<nav class="relative pointer-events-auto mx-auto max-w-5xl flex items-center justify-between gap-4 rounded-full border px-5 py-2.5 backdrop-blur-md shadow-lg shadow-black/20" ' +
-          'style="border-color:var(--nav-line);background:var(--nav-bg);color:var(--nav-ink);">' +
-          '<a href="' + BASE + 'index.html" class="font-display font-semibold tracking-tight text-sm">Prism File Hero</a>' +
+        '<nav class="relative pointer-events-auto mx-auto max-w-5xl flex items-center justify-between gap-4 rounded-full border px-5 py-2.5 backdrop-blur-md" ' +
+          'style="border-color:var(--nav-line);background:var(--nav-bg);color:var(--nav-ink);box-shadow:0 12px 30px -18px rgba(23,32,42,.45);">' +
+          '<a href="/" class="font-display font-semibold tracking-tight text-sm">Prism File Hero</a>' +
           '<div class="hidden lg:flex items-center gap-7 text-xs tracking-wide" style="color:var(--nav-muted);">' + linkHtml + "</div>" +
           '<div class="flex items-center gap-2">' +
             '<button type="button" id="nav-menu-btn" class="nav-menu-btn" aria-expanded="false" aria-controls="nav-drawer" aria-label="Open menu">' +
@@ -93,30 +95,34 @@
   function mountFooter() {
     var root = document.getElementById("footer-root");
     if (!root) return;
+    var link = 'class="transition-colors hover:text-ink" style="color:var(--muted);"';
     root.innerHTML =
-      '<footer class="relative isolate overflow-hidden" style="background:var(--slab);color:var(--slab-ink);">' +
-        '<div class="mx-auto max-w-6xl px-6 py-16">' +
+      '<footer class="relative" style="background:var(--bg);color:var(--ink);border-top:1px solid var(--line);">' +
+        '<div class="mx-auto max-w-6xl px-6 py-14">' +
           '<div class="flex flex-col md:flex-row md:items-start justify-between gap-10">' +
             "<div>" +
               '<p class="font-display font-semibold tracking-tight text-lg">Prism File Hero</p>' +
-              '<p class="mt-2 text-sm max-w-xs" style="color:var(--slab-muted);">The complete document management tool.</p>' +
+              '<p class="mt-2 text-sm max-w-xs" style="color:var(--muted);">Free PDF tools that run in your browser. No account, and your files stay on your device.</p>' +
             "</div>" +
-            '<div class="grid grid-cols-2 gap-x-16 gap-y-2 text-sm" style="color:var(--slab-muted);">' +
-              '<a href="' + BASE + 'tools.html" class="hover:text-white transition-colors">Tools</a>' +
-              '<a href="' + BASE + 'financial.html" class="hover:text-white transition-colors">Financial Engine</a>' +
-              '<a href="' + BASE + 'support.html" class="hover:text-white transition-colors">Support</a>' +
-              '<a href="' + BASE + 'legal.html" class="hover:text-white transition-colors">Legal</a>' +
+            '<div class="grid grid-cols-2 gap-x-16 gap-y-2 text-sm">' +
+              '<a href="/#tools" ' + link + ">All tools</a>" +
+              '<a href="/financial" ' + link + ">Bank statements</a>" +
+              '<a href="/support" ' + link + ">Support</a>" +
+              '<a href="/legal" ' + link + ">Legal</a>" +
             "</div>" +
           "</div>" +
-          '<div class="mt-12 border-t pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm" style="border-color:var(--slab-line);color:var(--slab-muted);">' +
-            "<p>&copy; " + new Date().getFullYear() + " Prism File Hero.</p>" +
+          '<div class="mt-10 border-t pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm" style="border-color:var(--line);color:var(--muted);">' +
+            '<p><span id="footer-brand">Prism File Hero</span> &copy; <span id="footer-year"></span>.</p>' +
             '<nav aria-label="Legal" class="flex flex-wrap items-center gap-x-4 gap-y-2">' +
-              '<a href="' + BASE + 'legal.html#terms" class="underline-offset-4 hover:text-white hover:underline transition-colors">Terms of Service</a>' +
-              '<a href="' + BASE + 'legal.html#privacy" class="underline-offset-4 hover:text-white hover:underline transition-colors">Privacy Policy</a>' +
+              '<a href="/legal#terms" class="underline-offset-4 hover:text-ink hover:underline transition-colors" style="color:var(--muted);">Terms of Service</a>' +
+              '<a href="/legal#privacy" class="underline-offset-4 hover:text-ink hover:underline transition-colors" style="color:var(--muted);">Privacy Policy</a>' +
             "</nav>" +
           "</div>" +
         "</div>" +
       "</footer>";
+    // A year is data, not markup: it goes in through textContent so nothing can inject through it.
+    var year = root.querySelector("#footer-year");
+    if (year) year.textContent = String(new Date().getFullYear());
   }
 
   /* ---------------- ticker ---------------- */
@@ -160,7 +166,7 @@
       var rest = items.filter(function (t) { return t !== feat; });
       var cells = [];
       if (chrome) {
-        cells.push({ s: 3, h: '<div class="rounded-2xl p-7 col-span-full lg:col-span-3 flex flex-col justify-end" style="background:var(--sunken);">' +
+        cells.push({ s: 3, h: '<div class="rounded-2xl p-7 col-span-full lg:col-span-3 flex flex-col justify-end" style="background:var(--bg);">' +
             '<p class="font-display font-extrabold leading-[0.9] tracking-tighter text-ink" style="font-size:clamp(3rem,5vw,4.6rem);opacity:.14;">' + cat + "</p>" +
           "</div>" });
       }
@@ -296,10 +302,10 @@
     function chip(file) {
       var row = document.createElement("div");
       row.className = "demo-chip flex items-center gap-3 rounded-lg px-3 py-2.5";
-      row.style.cssText = "background:var(--sunken);border:1px solid var(--slab-line);";
+      row.style.cssText = "background:var(--bg);border:1px solid var(--line);";
       var tag = document.createElement("span");
       tag.className = "shrink-0 rounded font-mono text-[9px] px-1.5 py-0.5";
-      tag.style.cssText = "background:rgba(200,16,46,.18);color:#ff5266;";
+      tag.style.cssText = "background:var(--tint-coral);color:var(--accent-hover);";
       tag.textContent = "PDF";
       var nm = document.createElement("span");
       nm.className = "text-xs truncate"; nm.style.color = "var(--slab-ink)"; nm.textContent = file.name; nm.title = file.name;
@@ -404,7 +410,7 @@
       if (rTitle) rTitle.textContent = "Working…";
       if (rNote) rNote.textContent = "Running this in your browser.";
       if (rStats) rStats.hidden = true;
-      if (rBadge) { rBadge.textContent = "In progress"; rBadge.style.background = "rgba(255,255,255,.06)"; rBadge.style.color = "#8b95a3"; }
+      if (rBadge) { rBadge.textContent = "In progress"; rBadge.style.background = "color-mix(in srgb,var(--muted) 12%,transparent)"; rBadge.style.color = "var(--muted)"; }
       if (rDl) rDl.hidden = true;
       ensureLib(function (PDFLib) {
         if (!PDFLib) { busy = false; showResult({ title: "Engine unavailable", note: "The in-browser engine didn't load.", ok: false }); return; }

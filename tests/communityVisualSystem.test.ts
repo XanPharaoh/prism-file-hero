@@ -1,0 +1,270 @@
+/**
+ * Plan C Task C2 — one warm light palette, and the shared shell that paints with it.
+ *
+ * The community design is a single light theme; the owner approved it as mockups on 2026-12-03 and the
+ * exact hexes plus their measured contrast are recorded in
+ * `docs/superpowers/plans/notes/C-discovery.md` ("C1: the mockups…"). This file is the gate on that
+ * approval: the token values, the floors they clear, the borders every control draws, and the
+ * destinations the nav and footer hand out.
+ *
+ * Pages Plan C has not rewritten yet (the homepage in C4, the generated tool pages in C6, the core pages
+ * in C7) still carry hard-coded paint from the dark design. site.css neutralises that in a clearly
+ * labelled TRANSITIONAL section, and the assertions below are scoped so that they only cover what C2
+ * actually owns: the shared design-system files. Widening them to every page is part of those tasks.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
+import { describe, expect, it } from 'vitest';
+import { contrast } from './helpers/contrast';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const SITE = join(ROOT, 'site');
+const ASSETS = join(SITE, 'assets');
+
+const css = readFileSync(join(ASSETS, 'site.css'), 'utf8');
+const tw = readFileSync(join(ASSETS, 'tw.js'), 'utf8');
+const shell = readFileSync(join(ASSETS, 'site.js'), 'utf8');
+
+/** The approved palette, by name. Changing a value here is a design decision, not a refactor. */
+const TOKENS = {
+  '--bg': '#FFF9F2',
+  '--surface': '#FFFFFF',
+  '--ink': '#17202A',
+  '--muted': '#5E6B73',
+  '--line': '#E7E1D8',
+  '--line-strong': '#8A8178',
+  '--accent': '#C43C2C',
+  '--accent-hover': '#A82F23',
+  '--credit': '#17713E',
+  '--tint-coral': '#FBE7E2',
+  '--tint-amber': '#FCEFD6',
+  '--tint-sky': '#E2EEF9',
+  '--tint-mint': '#DFF2E6',
+  '--tint-lavender': '#E9E6F8',
+  '--tint-teal': '#DAEFEF',
+} as const;
+
+/** The body of the `:root` rule — the one place a colour value may be written down. */
+function rootRule(): string {
+  const blocks = [...css.matchAll(/:root\s*\{([^{}]*)\}/g)];
+  expect(blocks.length, 'site.css must have exactly one :root token block').toBe(1);
+  return blocks[0][1];
+}
+
+/**
+ * The design-system half of site.css: everything above the labelled transitional bridge that neutralises
+ * the dark paint on pages C4/C6/C7 have not rewritten yet. The bridge names the colours it neutralises, so
+ * the palette bans stop at its marker instead of pretending the bridge does not exist.
+ */
+function designSystemCss(): string {
+  const cut = css.indexOf('TRANSITIONAL PAGE PAINT');
+  expect(cut, 'site.css lost the marker that bounds the transitional bridge').toBeGreaterThan(-1);
+  return css.slice(0, cut);
+}
+
+/** Every top-level `selector { body }` pair in a stylesheet, with comments and line breaks normalised away. */
+function rules(text: string): Array<{ selector: string; body: string }> {
+  const bare = text.replace(/\/\*[\s\S]*?\*\//g, '');
+  return [...bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    selector: m[1].replace(/\s+/g, ' ').trim(),
+    body: m[2],
+  }));
+}
+
+/** The rules that draw a border for `selector`, so the test can talk about borders, not formatting. */
+function borderDeclarations(selector: string): string[] {
+  const hits = rules(css)
+    .filter((r) =>
+      r.selector.split(',').some((s) => s.replace(/:not\([^()]*\)/g, '').trim() === selector),
+    )
+    .map((r) => (r.body.match(/border[^;]*;/g) ?? []).join(' '))
+    .filter((b) => b.length > 0);
+  expect(hits.length, `site.css has no bordered rule for "${selector}"`).toBeGreaterThan(0);
+  return hits;
+}
+
+/** Shipped HTML: the hand-written pages and the generated tool pages. */
+function siteHtml(): string[] {
+  const files: string[] = [];
+  for (const entry of readdirSync(SITE, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.html')) files.push(join(SITE, entry.name));
+    if (entry.isDirectory()) {
+      for (const child of readdirSync(join(SITE, entry.name))) {
+        if (child.endsWith('.html')) files.push(join(SITE, entry.name, child));
+      }
+    }
+  }
+  return files.sort();
+}
+
+/** Shared design-system source: every stylesheet and script the pages load. */
+function designSystemFiles(): string[] {
+  return readdirSync(ASSETS)
+    .filter((f) => /\.(css|js)$/.test(f))
+    .map((f) => join(ASSETS, f))
+    .sort();
+}
+
+/** Boot the real `site.js` and hand back the chrome it mounted. */
+function chrome(page = 'home') {
+  const dom = new JSDOM(
+    `<body data-page="${page}"><div id="nav-root"></div><div id="footer-root"></div></body>`,
+    { url: 'https://prismfilehero.com/', runScripts: 'outside-only' },
+  );
+  const w = dom.window as any;
+  w.matchMedia = () => ({ matches: false });
+  Object.defineProperty(w.document, 'readyState', { value: 'complete', configurable: true });
+  w.PRISM = { ALL: [], TOOLS: [], FINANCIAL: [] };
+  w.eval(shell);
+  const anchors = (sel: string) =>
+    [...(w.document.querySelectorAll(sel) as HTMLElement[])].map((a) => ({
+      label: (a.textContent || '').trim(),
+      href: a.getAttribute('href'),
+    }));
+  return {
+    nav: anchors('#nav-root a.nav-link'),
+    navAll: anchors('#nav-root a'),
+    drawer: anchors('#nav-root a.nav-drawer-link'),
+    footer: anchors('#footer-root a'),
+    text: [...anchors('#nav-root a'), ...anchors('#footer-root a')].map((l) => l.label).join(' | '),
+    close: () => w.close(),
+  };
+}
+
+describe('the community palette', () => {
+  it('states every approved token, exactly, in one :root block', () => {
+    const root = rootRule();
+    for (const [token, value] of Object.entries(TOKENS)) {
+      expect(root, `${token} is not ${value}`).toContain(`${token}:${value}`);
+    }
+  });
+
+  it('declares itself a light theme', () => {
+    expect(rootRule()).toContain('color-scheme:light');
+  });
+
+  it('keeps the browser out of a colour scheme it no longer has', () => {
+    for (const banned of ['prefers-color-scheme', 'data-theme']) {
+      expect(css, `site.css still branches on ${banned}`).not.toContain(banned);
+    }
+    for (const file of siteHtml()) {
+      const text = readFileSync(file, 'utf8');
+      for (const banned of ['prefers-color-scheme', 'data-theme']) {
+        expect(text, `${file} still branches on ${banned}`).not.toContain(banned);
+      }
+    }
+  });
+
+  it('paints no gradients and no dark ground into the design system', () => {
+    const head = designSystemCss();
+    expect(head, 'the token block paints a gradient').not.toMatch(/gradient\s*\(/);
+    expect(head.toLowerCase(), 'the token block still carries the dark ground').not.toContain('#0b0f16');
+    for (const file of designSystemFiles()) {
+      if (file.endsWith('site.css')) continue;
+      const text = readFileSync(file, 'utf8');
+      expect(text, `${file} paints a gradient`).not.toMatch(/gradient\s*\(/);
+      expect(text.toLowerCase(), `${file} still carries the dark ground`).not.toContain('#0b0f16');
+    }
+  });
+
+  it('keeps the leftover dark paint inside a bridge that names the task deleting it', () => {
+    const bridge = css.slice(css.indexOf('TRANSITIONAL PAGE PAINT'));
+    for (const owner of ['C4', 'C6', 'C7']) {
+      expect(bridge, `the transitional bridge no longer says ${owner} deletes it`).toContain(owner);
+    }
+    expect(bridge, 'the bridge paints a gradient of its own').not.toMatch(/gradient\s*\(/);
+  });
+
+  it('clears the contrast floors the mockups were approved on', () => {
+    const white = TOKENS['--surface'];
+    for (const pair of [
+      ['--ink', '--bg'],
+      ['--muted', '--bg'],
+      ['--muted', '--surface'],
+      ['--surface', '--accent'],
+      ['--surface', '--accent-hover'],
+    ] as const) {
+      const ratio = contrast(TOKENS[pair[0]], TOKENS[pair[1]]);
+      expect(ratio, `${pair[0]} on ${pair[1]} is ${ratio.toFixed(2)}:1, needs 4.5:1`).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const pair of [
+      ['--line-strong', '--bg'],
+      ['--line-strong', '--surface'],
+    ] as const) {
+      const ratio = contrast(TOKENS[pair[0]], TOKENS[pair[1]]);
+      expect(ratio, `${pair[0]} on ${pair[1]} is ${ratio.toFixed(2)}:1, needs 3:1`).toBeGreaterThanOrEqual(3);
+    }
+    // the two tint/mark pairs the shared shell actually paints today: the demo's PDF chip and the job tags
+    for (const pair of [
+      ['--accent-hover', '--tint-coral'],
+      ['--credit', '--tint-mint'],
+    ] as const) {
+      const ratio = contrast(TOKENS[pair[0]], TOKENS[pair[1]]);
+      expect(ratio, `${pair[0]} on ${pair[1]} is ${ratio.toFixed(2)}:1, needs 4.5:1`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(white).toBe('#FFFFFF');
+  });
+});
+
+describe('the controls', () => {
+  it('draws every border a visitor has to find from --line-strong', () => {
+    for (const selector of ['input', 'select', '.tool-drop', '.drop-frame']) {
+      for (const border of borderDeclarations(selector)) {
+        expect(border, `${selector} borders with something weaker than --line-strong`).toContain(
+          'var(--line-strong)',
+        );
+      }
+    }
+  });
+});
+
+describe('the Tailwind aliases', () => {
+  it('point at tokens that exist', () => {
+    const root = rootRule();
+    const aliases = [...tw.matchAll(/(\w+)\s*:\s*'var\((--[a-z-]+)\)'/g)];
+    expect(aliases.length, 'tw.js maps no colour alias onto a token').toBeGreaterThan(5);
+    for (const [, name, token] of aliases) {
+      expect(root, `tw.js still points ${name} at the removed ${token}`).toContain(token);
+    }
+  });
+
+  it('keeps Outfit for display and Geist for body', () => {
+    expect(tw).toMatch(/display:\s*\[\s*'Outfit'/);
+    expect(tw).toMatch(/body:\s*\[\s*'Geist'/);
+  });
+});
+
+describe('the shared shell', () => {
+  it('paints with tokens, never with a colour of its own', () => {
+    for (const [name, text] of [['site.js', shell], ['tw.js', tw]] as const) {
+      const hexes = text.match(/#[0-9a-f]{3,8}\b/gi) ?? [];
+      expect(hexes, `${name} hard-codes ${hexes.join(', ')} instead of naming a token`).toEqual([]);
+    }
+  });
+
+  it('hands out the community destinations, extensionless', () => {
+    const c = chrome('home');
+    const wordmark = c.navAll.find((l) => l.label === 'Prism File Hero');
+    expect(wordmark?.href, 'the wordmark must link home').toBe('/');
+    expect(c.nav).toEqual([
+      { label: 'All tools', href: '/#tools' },
+      { label: 'Bank statements', href: '/financial' },
+      { label: 'Support', href: '/support' },
+    ]);
+    expect(c.drawer.map((l) => l.href), 'the drawer hides a destination the bar does not show').toEqual(
+      c.nav.map((l) => l.href),
+    );
+    c.close();
+  });
+
+  it('sells nothing, in either the nav or the footer', () => {
+    const c = chrome('home');
+    for (const banned of ['Pricing', 'Account', 'Pro', 'Upgrade', 'Sign in', 'Plans']) {
+      expect(c.text, `the shell still offers "${banned}"`).not.toContain(banned);
+    }
+    expect(c.footer.some((l) => l.href === '/legal'), 'the footer lost the legal page').toBe(true);
+    c.close();
+  });
+});

@@ -48,17 +48,17 @@
 
 **Files:** Modify `site/assets/site.css`, `site/assets/tw.js`, `site/assets/site.js`. Create `tests/communityVisualSystem.test.ts`.
 
-- [ ] **Step 1: Write the tests:**
+- [x] **Step 1: Write the tests:**
   - Exact token values for `--bg`, `--surface`, `--ink`, `--muted`, `--line`, `--line-strong`, `--accent`, `--accent-hover`, `--tint-coral`, `--tint-amber`, `--tint-sky`, `--tint-mint`, `--tint-lavender`, `--tint-teal` (use the tint values from the approved mockup; write them in C-discovery).
   - `:root` has `color-scheme: light`.
   - No `prefers-color-scheme`, `linear-gradient`, `radial-gradient`, or `#0b0f16` in any production site CSS or HTML.
   - `input`, `select`, `.dropzone` (or the existing drop target class), and the search box use `var(--line-strong)` for their border.
   - Nav contains wordmark → `/`, `All tools` → `/#tools`, `Bank statements` → `/financial.html`, `Support` → `/support.html`. Nav contains none of Pricing/Account/Pro/Upgrade/Sign in. **Do not assert an exact link count** (Plan D adds one).
   - A pure `contrast(hexA, hexB)` helper (put it in `tests/helpers/contrast.ts`) confirms: ink/bg ≥ 4.5, muted/bg ≥ 4.5, muted/surface ≥ 4.5, white/accent ≥ 4.5, white/accent-hover ≥ 4.5, line-strong/bg ≥ 3, line-strong/surface ≥ 3.
-- [ ] **Step 2:** Run `npx vitest run tests/communityVisualSystem.test.ts --pool=threads`. Expect: FAIL.
-- [ ] **Step 3:** Replace the light/dark token sets with the single palette. Delete the dark media overrides and any leftover account/checkout styles. Map the Tailwind aliases in `tw.js` to the new surface/ink/line tokens.
-- [ ] **Step 4:** Rewrite `mountNav` and the footer around those destinations. Keep keyboard, Escape, focus-return, and drawer behaviour. Use `textContent` for anything dynamic.
-- [ ] **Step 5:** Run. Expect: PASS.
+- [x] **Step 2:** Run `npx vitest run tests/communityVisualSystem.test.ts --pool=threads`. Expect: FAIL.
+- [x] **Step 3:** Replace the light/dark token sets with the single palette. Delete the dark media overrides and any leftover account/checkout styles. Map the Tailwind aliases in `tw.js` to the new surface/ink/line tokens.
+- [x] **Step 4:** Rewrite `mountNav` and the footer around those destinations. Keep keyboard, Escape, focus-return, and drawer behaviour. Use `textContent` for anything dynamic.
+- [x] **Step 5:** Run. Expect: PASS.
 - [ ] **Step 6:** Commit `feat(site): add the warm community design system`.
 
 ---

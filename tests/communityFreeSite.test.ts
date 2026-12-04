@@ -144,9 +144,9 @@ describe('the shipped scripts hold no auth surface', () => {
     return out;
   }
 
-  it('offers Tools, Financial and Support, and no way to sign in', () => {
+  it('offers the tools, the bank engine and support, and no way to sign in', () => {
     const c = chrome();
-    for (const want of ['Tools', 'Financial Engine', 'Support']) {
+    for (const want of ['All tools', 'Bank statements', 'Support']) {
       expect(c.navLabels, `no nav link labelled "${want}"`).toContain(want);
     }
     for (const banned of ['Sign in', 'Account', 'Pricing']) {

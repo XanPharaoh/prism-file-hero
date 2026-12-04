@@ -113,3 +113,30 @@ full-page shots. The owner chose **Approve — start C2**, i.e. the warm canvas,
 the upload-first tool page, and the mobile tile grid are the approved direction, unchanged. That is the gate
 Plan C1 Step 4 and the guide's owner-only row required; C2 onward may now edit production UI. The approved
 tint hexes are the ones C2's token test asserts, and `--line-strong: #8A8178` is approved with them.
+
+## C2: what the warm canvas actually measured at (rendered 2026-12-04)
+
+`node .superpowers/sdd/C-task-first-redesign-seo/render-check.mjs` serves `site/` on :8123 and walks every
+leaf text element in a real Chromium, compositing its ancestor backgrounds onto the ground it really paints
+on. 8 pages × 1440×1000 and 390×844 = 16 views: **0 strings below 4.5:1, 0 px of horizontal overflow, 0
+pageerrors, body computes to `rgb(255, 249, 242)` everywhere, and the footer year is filled by
+`textContent`.** Lowest pair per view: home 4.95:1, feature pages / tools / financial / support 5.21:1,
+legal and 404 4.98:1. Live nav destinations resolved in the DOM: `#main`, `/`, `/#tools`, `/financial`,
+`/support` — all extensionless, as the 308 ruling requires.
+
+**Two findings the later tasks need.**
+
+1. **GSAP re-serialises the inline styles it animates.** After the hero reveal, `site/index.html`'s lede
+   reads `style="color: rgb(182, 191, 203); translate: none; …"`, so an attribute-substring rule written
+   against `color:#b6bfcb` stops matching the moment the page settles. The bridge therefore lists both
+   spellings. C4 deletes the GSAP hero entrance, and the `rgb()` half of that selector list with it; C6 and
+   C7 must not reintroduce an animator that rewrites inline paint.
+2. **`--accent` on `--tint-coral` is 4.37:1** — short of the 4.5:1 text floor. `--accent-hover` on the same
+   tint is 5.69:1, so small coral type on a tint uses `--accent-hover` (the demo's PDF chip does now). C6
+   needs the same rule for its coral Run button label and any tint-sitting caption: check the pair, don't
+   assume the mark clears 4.5 on its own tint.
+
+The bridge also converts the last inline dark grounds (`#0b0f16`, `#151b25`, `#12161c`, `#10231b`) to the
+warm canvas instead of leaving dark islands on a light page, and re-inks the white type written for them.
+One cosmetic consequence: hiding the old dark-theme hero photographs leaves a vertical gap above the
+filters on `tools.html` — `site/tools.html` is deleted by C7, so it is not patched twice.
