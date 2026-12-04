@@ -1,4 +1,5 @@
 // The homepage gate: the task-first contract, measured in a real browser at both viewports.
+// Colour acceptance is community-redesign.mjs's job; this file checks what the homepage does.
 //
 //   node tests/e2e/site-visibility.mjs
 //
@@ -41,28 +42,6 @@ await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
 const port = server.address().port;
 const url = (path) => `http://127.0.0.1:${port}${path}`;
 
-const rgb = (value) => {
-  const parts = String(value).match(/[\d.]+/g)?.map(Number) ?? [];
-  while (parts.length < 3) parts.push(0);
-  return parts;
-};
-const luminance = ([r, g, b]) => {
-  const c = [r, g, b].map((v) => {
-    const s = v / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-};
-const over = (fg, bg) => {
-  const a = rgb(fg).length > 3 ? rgb(fg)[3] : 1;
-  return rgb(fg).slice(0, 3).map((v, i) => v * a + rgb(bg).slice(0, 3)[i] * (1 - a));
-};
-const contrast = (fg, bg) => {
-  const a = luminance(over(fg, bg));
-  const b = luminance(rgb(bg));
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-};
-
 const VIEWPORTS = [
   ['desktop', { width: 1440, height: 1000 }],
   ['mobile', { width: 390, height: 844 }],
@@ -86,6 +65,8 @@ try {
 
     record(`${tag}: no page errors`, errors.length === 0, errors.join(' | ').slice(0, 200));
 
+    // colour acceptance lives in tests/e2e/community-redesign.mjs, which holds one contrast implementation
+    // and the large-text floors; this file judges the homepage contract, not the palette.
     const state = await page.evaluate(() => {
       const hiddenUp = (el) => {
         for (let n = el; n; n = n.parentElement) {
@@ -112,20 +93,6 @@ try {
         bodyBg: getComputedStyle(document.body).backgroundColor,
         searchLabel: document.querySelector('#tool-search')?.getAttribute('aria-label') ?? '',
         imgCount: document.querySelectorAll('img').length,
-        samples: (() => {
-          const tile = visible[0];
-          if (!tile) return null;
-          const cs = getComputedStyle(tile);
-          const chip = tile.querySelector('.home-chip');
-          const tag = tile.querySelector('.home-tile-tag');
-          return {
-            tileBg: cs.backgroundColor,
-            nameColor: getComputedStyle(tile.querySelector('.home-tile-name')).color,
-            tagColor: tag ? getComputedStyle(tag).color : '',
-            chipColor: chip ? getComputedStyle(chip).color : '',
-            chipBg: chip ? getComputedStyle(chip).backgroundColor : '',
-          };
-        })(),
       };
     });
 
@@ -141,17 +108,6 @@ try {
     record(`${tag}: one light theme, no colour-scheme switch`, state.colorScheme === 'light' && state.bodyBg === 'rgb(255, 249, 242)', `${state.colorScheme} / ${state.bodyBg}`);
     record(`${tag}: the search box is labelled`, state.searchLabel === 'Search PDF tools', state.searchLabel);
     record(`${tag}: the homepage loads no image`, state.imgCount === 0, `${state.imgCount} img elements`);
-
-    if (state.samples) {
-      const nameRatio = contrast(state.samples.nameColor, state.samples.tileBg);
-      const tagRatio = contrast(state.samples.tagColor, state.samples.tileBg);
-      const chipRatio = contrast(state.samples.chipColor, state.samples.chipBg);
-      record(`${tag}: tile name contrast`, nameRatio >= 4.5, `${nameRatio.toFixed(2)}:1`);
-      record(`${tag}: tile summary contrast`, tagRatio >= 4.5, `${tagRatio.toFixed(2)}:1`);
-      record(`${tag}: icon chip contrast`, chipRatio >= 3, `${chipRatio.toFixed(2)}:1`);
-    } else {
-      record(`${tag}: tile samples readable`, false, 'no visible tile to sample');
-    }
 
     // search: filter, empty, and clear
     await page.fill('#tool-search', 'excel');

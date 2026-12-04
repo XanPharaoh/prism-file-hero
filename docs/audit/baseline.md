@@ -2868,3 +2868,65 @@ The owner-only checklist for the rest of the cutover is `docs/community-cutover-
 - Three owner decisions are still open and carried in the plan notes: whether internal device activation stays
   (and its "unlimited runs" copy), the donation `unknown`-state wording, and `--line-strong: #8A8178` in the
   palette.
+
+## 2026-12-04 — Plan C finished: the warm task-first site, measured across viewports
+
+Plan C (`docs/superpowers/plans/community/C-task-first-redesign-seo.md`) is complete: the abandoned dark
+design is gone from every shipped page, the homepage is the whole catalogue, and the SEO surface — titles,
+descriptions, canonicals, sitemap, redirects and one structured-data block — says the same thing everywhere.
+Eight tasks, commits `989e15e..` this branch head, each with its own gate recorded in
+`.superpowers/sdd/C-task-first-redesign-seo/progress.md`.
+
+**The acceptance run** — `node tests/e2e/community-redesign.mjs`, Chromium, **98 passed, 0 failed**:
+
+| surface | what was measured | result |
+| :--- | :--- | :--- |
+| 11 pages × 2 viewports (1440×1000, 390×844) | `/`, one tool page per group (6), `/financial`, `/support`, `/legal`, `/404` | 22/22 loads: 0 px horizontal scroll, 0 page errors, 0 failed requests |
+| colour | every visible text node against its composited background, with the large-text exception (≥ 24 px, or ≥ 18.66 px bold) applied per pair; type-in control borders, the drop target and icon strokes at the 3:1 non-text floor | 218 pairs on the homepage, lowest **3.82:1** — that is `--line-strong` on `--surface`, a control border, against its 3:1 floor. No text pair fell below 4.5:1 on any page |
+| keyboard | 60 Tab stops from a fresh load | reaches the nav, the search box and a `/features/…` link; `:focus-visible` paints a 2 px accent ring on the search box (`evidence/community-redesign/focus-search-desktop.png`) |
+| drawer at 390 px | open, then Escape | opens with its destinations, `aria-expanded` flips, Escape closes it **and returns focus to its button** |
+| one light theme | `colorScheme: 'dark'` emulated | body stays `rgb(255, 249, 242)`, `h1` stays `rgb(23, 32, 42)` — the OS cannot repaint the site |
+| a real job | `/features/merge-pdf` with two generated fixture PDFs | Run enabled, result card names `merged.pdf`, and clicking the download anchor produced a **download event with a readable stream** — not a dead link |
+
+Screenshots are in `evidence/community-redesign/` (git-ignored, regenerable with the same command).
+
+**The gate that closed the plan** — every step run as its own statement under `set -e`, so a failure aborts:
+`npx tsc --noEmit` exit 0 · `npm run typecheck --prefix worker` exit 0 · `npx vitest run` **99 files,
+1061 passed, 5 skipped** · `build:financial` + `generate-features.mjs` (36 pages) + `generate-sitemap.mjs`
+(40 URLs) + `asset-version.mjs` (0 pages needed re-versioning) · `check:site-guard` 4 passed 0 failed ·
+`check:asset-integrity` **PASS — every local asset URL matches the bytes on disk** · `check:secrets` 616
+tracked files, nothing credential-shaped · `release:build` 100 files / 32.4 MB · `check:release`
+**74 passed, 0 failed** · `site-visibility.mjs` **44 passed, 0 failed** · `community-redesign.mjs`
+**98 passed, 0 failed**.
+
+**Visual checks NOT performed, and why they still matter.** This run is honest about its edges:
+- **No second engine.** Only Chromium — the project's installed engine. No Firefox or WebKit pass.
+- **No screen reader.** Accessible names, focus order and `aria-current`/`aria-expanded` states are asserted;
+  what VoiceOver or NVDA actually *says* was not listened to.
+- **No text scaling or zoom.** 390×844 at 100 % text only. A 200 % font scale or a 4-inch phone with the OS
+  text size raised could wrap the badge row or the nav pill and nothing here would notice.
+- **`prefers-reduced-motion` was not emulated.** The rules exist in `site.css` and the marquee/lift
+  suppressions are read from source by `communityVisualSystem.test.ts`, but no reduced-motion render was
+  captured.
+- **The review-required uploader state was never reached.** It needs a real unbalanced bank statement, not a
+  blank fixture; 19 of 36 pages were driven into their error card and 17 into a result card. The review list
+  and its "Unverified draft" hint rest on the token floors (5.69:1 and 4.61:1), not on a measurement.
+- **Six tool pages were pixel-audited, not all 36** — one per group, plus the two the plan names. The template
+  is shared, but a page-specific layout surprise is possible on an unmeasured slug.
+- **No performance budget.** No LCP/CLS/INP was collected. The homepage no longer loads an animation library or
+  a hero photograph, which is the only performance claim this run can support.
+- **Nothing was deployed.** The redirect and 404 probes ran against the local Pages runtime over the built
+  artifact; staging and production were not touched, and applying `20261203000010_retire_billing_and_usage.sql`
+  to production remains an owner action.
+- **Decorative hairlines are excluded from the 3:1 control rule on purpose.** A tool tile's `--line` border is
+  1.13:1 against the card; the spec asks for a fine border and no heavy shadow, and the tile is identified by
+  its text, not its rule. The borders that *do* identify a control — type-in fields and the drop target — are
+  held to 3:1 and clear it.
+
+**One gate-methodology defect found and fixed during this work, recorded in full in the plan ledger.** A C7
+gate chained `check:site-guard && check:asset-integrity && check:secrets` on one line; bash's errexit does not
+fire for a command failing in the middle of an `&&` list, so when asset-integrity reported 82 stale `?v=`
+references the chain skipped the secrets scan, continued into `release:build`, and still exited 0. The recorded
+pass was not a pass. The versions were refreshed, and every gate since — including the one above — runs each
+step as its own statement under `set -e`. Nothing in CI was affected: `.github/workflows/deploy.yml` runs its
+own steps separately.

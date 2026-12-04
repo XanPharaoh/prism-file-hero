@@ -167,11 +167,11 @@
 
 **Files:** Modify `tests/e2e/site-visibility.mjs`. Create `tests/e2e/community-redesign.mjs`. Append to `docs/audit/baseline.md`. Screenshots go in `evidence/community-redesign/`.
 
-- [ ] **Step 1: Write the browser script.** At 1440×1000 and 390×844:
+- [x] **Step 1: Write the browser script.** At 1440×1000 and 390×844:
   - No horizontal scroll on `/`, one tool page per group (6 pages), `/financial.html`, `/support.html`, `/legal.html`, `/404.html`.
   - Tab order reaches nav, search, and tool links; `:focus-visible` outline is visible (screenshot it).
   - For every visible text node, the computed colour vs the computed background is ≥ 4.5 (≥ 3 for ≥ 24 px or ≥ 18.66 px bold). Buttons, drop target borders, and icons are ≥ 3.
   - Emulate `colorScheme: 'dark'` → the body background is still `rgb(255, 249, 242)`.
   - Run a real local tool (Merge PDF with two fixture PDFs) → a download appears.
-- [ ] **Step 2: Full gate:** `npx tsc --noEmit && npm run typecheck --prefix worker`; `npm test`; `npm run build:financial && node site/tools/generate-features.mjs && node site/tools/generate-sitemap.mjs && node site/tools/asset-version.mjs`; `npm run check:asset-integrity`; `npm run release:build && npm run check:release`; `node tests/e2e/community-redesign.mjs`.
-- [ ] **Step 3:** Save screenshots. Append pass counts, viewports, and an explicit list of visual checks **not** performed to the baseline. Commit `test(site): verify the task-first redesign across viewports`.
+- [x] **Step 2: Full gate:** `npx tsc --noEmit && npm run typecheck --prefix worker`; `npm test`; `npm run build:financial && node site/tools/generate-features.mjs && node site/tools/generate-sitemap.mjs && node site/tools/asset-version.mjs`; `npm run check:asset-integrity`; `npm run release:build && npm run check:release`; `node tests/e2e/community-redesign.mjs`.
+- [x] **Step 3:** Save screenshots. Append pass counts, viewports, and an explicit list of visual checks **not** performed to the baseline. Commit `test(site): verify the task-first redesign across viewports`.

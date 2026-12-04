@@ -60,7 +60,7 @@ h1,h2,h3{text-wrap:balance;}
 }
 
 /* keyboard focus */
-a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px;}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px;}
 
 /* anchor navigation clears the fixed pill nav */
 @media (prefers-reduced-motion: no-preference){ html{scroll-behavior:smooth;} }
