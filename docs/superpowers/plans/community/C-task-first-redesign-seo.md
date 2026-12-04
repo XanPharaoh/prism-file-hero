@@ -59,7 +59,7 @@
 - [x] **Step 3:** Replace the light/dark token sets with the single palette. Delete the dark media overrides and any leftover account/checkout styles. Map the Tailwind aliases in `tw.js` to the new surface/ink/line tokens.
 - [x] **Step 4:** Rewrite `mountNav` and the footer around those destinations. Keep keyboard, Escape, focus-return, and drawer behaviour. Use `textContent` for anything dynamic.
 - [x] **Step 5:** Run. Expect: PASS.
-- [ ] **Step 6:** Commit `feat(site): add the warm community design system`.
+- [x] **Step 6:** Commit `feat(site): add the warm community design system`.
 
 ---
 
