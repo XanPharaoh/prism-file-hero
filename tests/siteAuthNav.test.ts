@@ -57,9 +57,11 @@ describe('the marketing nav', () => {
       'All tools',
       'Bank statements',
       'Support',
+      // Plan D's one money word. It is not an account, a plan or a sign-in, and the banned list below still holds.
+      'Buy me a coffee',
     ]);
     // Extensionless and root-absolute: Pages 308s `/x.html` to `/x`, so a `.html` href costs a redirect.
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/#tools', '/financial', '/support']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/#tools', '/financial', '/support', '/donate']);
     const text = navRoot(window).textContent ?? '';
     for (const banned of ['Sign in', 'Account', 'Pricing', 'Upgrade']) {
       expect(text, `the nav still offers "${banned}"`).not.toContain(banned);

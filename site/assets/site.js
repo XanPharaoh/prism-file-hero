@@ -30,7 +30,9 @@
     var links = [
       { k: "tools", t: "All tools", href: "/#tools" },
       { k: "financial", t: "Bank statements", href: "/financial" },
-      { k: "support", t: "Support", href: "/support" }
+      { k: "support", t: "Support", href: "/support" },
+      // The one money word on the site, and it says what it is: an optional coffee, not a plan.
+      { k: "donate", t: "Buy me a coffee", href: "/donate" }
     ];
     var linkHtml = links.map(function (l) {
       var cur = l.k === page ? ' aria-current="page"' : "";
@@ -99,6 +101,7 @@
               '<a href="/#tools" ' + link + ">All tools</a>" +
               '<a href="/financial" ' + link + ">Bank statements</a>" +
               '<a href="/support" ' + link + ">Support</a>" +
+              '<a href="/donate" ' + link + ">Buy me a coffee</a>" +
               '<a href="/legal" ' + link + ">Legal</a>" +
             "</div>" +
           "</div>" +

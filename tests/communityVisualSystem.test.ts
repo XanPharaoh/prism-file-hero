@@ -277,6 +277,7 @@ describe('the shared shell', () => {
       { label: 'All tools', href: '/#tools' },
       { label: 'Bank statements', href: '/financial' },
       { label: 'Support', href: '/support' },
+      { label: 'Buy me a coffee', href: '/donate' },
     ]);
     expect(c.drawer.map((l) => l.href), 'the drawer hides a destination the bar does not show').toEqual(
       c.nav.map((l) => l.href),

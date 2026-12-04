@@ -282,6 +282,52 @@ if (process.env.PRISM_ARTIFACT_ENV === 'staging') {
   ok('staging artifact instructs robots not to index', present.noindex, '');
 }
 
+// 7c. The donation surface: a page that exists, stays unindexed, and brings no PayPal code with it.
+//     A donation is the only money this product touches, and it moves through this Worker's own routes.
+//     A merchant-hosted PayPal button would add a third-party origin to the CSP and a script this project
+//     does not audit — so the artifact must not contain one, even if some future page asks for it.
+{
+  const files = [];
+  const walkAll = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name);
+      if (entry.isDirectory()) walkAll(p);
+      else files.push(p);
+    }
+  };
+  walkAll('deploy');
+  const staticFiles = files.filter((f) => /\.(html|js|mjs|css|json|webmanifest|xml|txt|ico|svg)$/i.test(f));
+  const donate = 'deploy/donate.html';
+  ok('the donation page ships', existsSync(donate), '');
+  ok('the donation page is noindex', existsSync(donate) && /name="robots" content="noindex"/.test(readFileSync(donate, 'utf8')), '');
+  ok('the donation page is not in the sitemap', !/donate/.test(readFileSync('deploy/sitemap.xml', 'utf8')), '');
+
+  const sdk = [];
+  const credentialNames = [];
+  for (const f of staticFiles) {
+    const text = readFileSync(f, 'utf8');
+    const lower = text.toLowerCase();
+    for (const banned of ['paypal.com/sdk', 'paypalobjects', 'paypal.com/buttons', 'paypal.com/js-sdk']) {
+      if (lower.includes(banned)) sdk.push(`${f}: ${banned}`);
+    }
+    for (const m of lower.matchAll(/<(?:script[^>]*src|iframe[^>]*src)="([^"]*)"/g)) if (/paypal/.test(m[1])) sdk.push(`${f}: ${m[1]}`);
+    if (/PAYPAL_CLIENT_ID|PAYPAL_SECRET|PAYPAL_WEBHOOK/.test(text)) credentialNames.push(f);
+  }
+  ok('no merchant-hosted PayPal code is shipped in the artifact', sdk.length === 0, sdk.slice(0, 3).join(' | '));
+  ok('no static file names a PayPal credential variable', credentialNames.length === 0, credentialNames.slice(0, 3).join(' | '));
+
+  const router = readFileSync('deploy/_worker.js', 'utf8');
+  const cspPaypal = [];
+  for (const directive of ['script-src', 'frame-src', 'connect-src', 'img-src', 'worker-src']) {
+    const match = new RegExp(`${directive}[^;"']*`).exec(router);
+    if (match && /paypal/i.test(match[0])) cspPaypal.push(`${directive}: ${match[0].slice(0, 80)}`);
+  }
+  ok('the CSP grants PayPal no host', cspPaypal.length === 0, cspPaypal.join(' | '));
+
+  const donationRoutes = readFileSync('worker/src/index.ts', 'utf8');
+  ok('the donation routes are registered before the final 404', donationRoutes.indexOf('/api/donations/') < donationRoutes.lastIndexOf("error: 'Not found'"), '');
+}
+
 // 8. no broken static resources anywhere in the run
 ok('no 4xx/5xx asset or script responses during the whole run', netFail.length === 0, netFail.slice(0, 5).join(' | '));
 ok('no browser CSP violations during the whole run', cspErrors.length === 0, cspErrors.slice(0, 3).join(' | '));
