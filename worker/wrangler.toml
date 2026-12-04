@@ -3,25 +3,50 @@ main = "src/index.ts"
 compatibility_date = "2024-11-01"
 compatibility_flags = ["nodejs_compat"]
 
+# ── Donation secrets: set by the owner, never stored here ──────────────────────────────────
+# The donation routes read exactly two credentials, and both are `wrangler secret put` values:
+#   cd worker && npx wrangler secret put PAYPAL_CLIENT_ID
+#   cd worker && npx wrangler secret put PAYPAL_SECRET
+# (per environment: `--env staging` sets the staging copy). No value belongs in this file, and none is here.
+# Without them the routes still answer — a create fails as 502 "the donation service is unavailable" — so a
+# half-configured environment cannot start a payment it has no business starting.
+# The only other secret this Worker reads is the desktop activation code:
+#   wrangler secret put INTERNAL_ACTIVATION_CODE
+
 [vars]
 # Comma-separated exact browser origins. Add staging origins explicitly; do not use private-network ranges.
 # No suffix rules on production: a wildcard preview subdomain of any project is not a trusted origin.
 ALLOWED_ORIGIN_SUFFIXES = ""
 ALLOWED_ORIGINS = "https://prismfilehero.com,https://www.prismfilehero.com,https://prismfilehero.free.nf,https://app.prismfilehero.free.nf,https://prism-file-hero.pages.dev,http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://localhost:4173,https://localhost,http://tauri.localhost,tauri://localhost"
-# SECURITY: Secrets must NOT be in this file — use: cd worker && npx wrangler secret put <KEY_NAME>
-# The only secret this Worker reads is the desktop activation code:
-#   wrangler secret put INTERNAL_ACTIVATION_CODE
 # Optional non-secret vars: INTERNAL_DEVICE_TOKEN_TTL_DAYS = "90", INTERNAL_MAX_ACTIVE_DEVICES = "10"
 # KV must be bound as KV; see docs-internal-desktop.md before deployment.
+
+# Donations. `live` is the only value that may appear in production: the client refuses an approval link whose
+# host is not www.paypal.com unless PAYPAL_ENV says sandbox, so a typo here cannot quietly route a payer to the
+# sandbox while the site claims real donations.
+PAYPAL_ENV = "live"
+# The bare origin PayPal return and cancel URLs are built from. Nothing request-derived: a visitor on
+# www.prismfilehero.com and one on prismfilehero.com are the same site and both must come back to the same page.
+FRONTEND_URL = "https://prismfilehero.com"
 
 [[kv_namespaces]]
 binding = "KV"
 id = "4b7542976fcb4b97ba52b08d6f92f73c"
 
-# `--env localtest` is the configuration the HTTP route tests run against (scripts/worker-routes-check.mjs)
-# and needs no variable of its own: `wrangler dev --local` emulates the KV binding above in a throwaway
-# namespace, and with no activation code bound /api/internal/activate fails closed.
+# `--env localtest` is the configuration the HTTP route tests run against (scripts/worker-routes-check.mjs).
+# It deliberately binds NO KV: `allowCounter` returns true when the namespace is absent, which is what lets the
+# route tests hammer a route without tripping a throttle they are not testing. The donation throttle itself is
+# covered with an in-memory KV in tests/donationRoutes.test.ts, where counting is the thing under test.
+#
+# PAYPAL_ENV stays sandbox here for the same reason: a local Worker must never be one misconfigured variable
+# away from live money. Note that an operator's `worker/.dev.vars.localtest` (git-ignored) overrides these vars
+# locally and on some machines still carries the paid product's sandbox credentials — which is why
+# scripts/worker-routes-check.mjs asserts only answers the Worker gives before it contacts PayPal at all.
 [env.localtest.vars]
+ALLOWED_ORIGIN_SUFFIXES = ""
+ALLOWED_ORIGINS = "http://127.0.0.1:3000,http://localhost:3000,http://localhost:5173,http://localhost:4173,https://prism-file-hero.pages.dev"
+PAYPAL_ENV = "sandbox"
+FRONTEND_URL = "http://127.0.0.1:3000"
 
 # ── Staging: the same free Worker, separate device-token store ──────────────────────────────
 # `--env staging` never inherits the production bindings — wrangler does not merge [vars] into
@@ -34,6 +59,10 @@ workers_dev = true          # *.workers.dev only — no custom domain, never pri
 [env.staging.vars]
 ALLOWED_ORIGINS = "https://prism-file-hero-staging.pages.dev"
 ALLOWED_ORIGIN_SUFFIXES = "prism-file-hero-staging.pages.dev"
+# Sandbox money only. Staging must never be able to charge a real card, and its approval-link host check
+# (www.sandbox.paypal.com) is what makes an accidental live credential visible instead of silent.
+PAYPAL_ENV = "sandbox"
+FRONTEND_URL = "https://prism-file-hero-staging.pages.dev"
 
 # Created 2026-10-14 with `wrangler kv namespace create STAGING_KV` (title STAGING_KV,
 # id 638dafd65847402c8271625f9182d582). Bound as `KV` so the code is unchanged, but the
