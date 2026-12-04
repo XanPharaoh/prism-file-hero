@@ -105,3 +105,11 @@ drop only the tag.
   The mockup uses the shipped name. C5 writes titles from the data file, so the guide's table is what is stale.
 - The mock nav already shows "Buy me a coffee" → `/donate`, which Plan D builds. C2's test therefore checks
   required and banned links rather than a count, exactly as the guide requires.
+
+## C1 approval (owner, 2026-12-03)
+
+Asked "Approve this visual direction, or what should change?" against the 6 required screenshots plus 3
+full-page shots. The owner chose **Approve — start C2**, i.e. the warm canvas, the per-group tint set above,
+the upload-first tool page, and the mobile tile grid are the approved direction, unchanged. That is the gate
+Plan C1 Step 4 and the guide's owner-only row required; C2 onward may now edit production UI. The approved
+tint hexes are the ones C2's token test asserts, and `--line-strong: #8A8178` is approved with them.

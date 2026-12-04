@@ -34,13 +34,13 @@
 
 **Files:** Create `.superpowers/community-edition/mockups/home.html`, `tool.html`, `financial.html`, plus 6 PNGs in the same folder.
 
-- [ ] **Step 1:** Build 3 self-contained HTML files (inline CSS and inline SVG wordmark/icons, no production asset changes) using the palette, fonts, and spec order:
+- [x] **Step 1:** Build 3 self-contained HTML files (inline CSS and inline SVG wordmark/icons, no production asset changes) using the palette, fonts, and spec order:
   - `home.html`: nav; H1 `Every PDF tool you need. Free, in your browser.`; search; 5 groups (33 tiles); a financial band (3 tiles); a free/community section; a support/donation invitation; footer.
   - `tool.html` (use Merge PDF): breadcrumb, H1, one-line promise, uploader + Run, result area, "How it works", local-processing note, related tools.
   - `financial.html`: `Bank statement and ledger tools` with 3 cards.
-- [ ] **Step 2:** Use Playwright Chromium to save `home-desktop.png`, `tool-desktop.png`, `financial-desktop.png` (1440×1000) and `home-mobile.png`, `tool-mobile.png`, `financial-mobile.png` (390×844).
-- [ ] **Step 3:** Open each PNG yourself and check: no horizontal overflow, the tool uploader is visible in `tool-mobile.png`, and no text is cut off. Fix and re-shoot until all three checks hold.
-- [ ] **Step 4: STOP.** Show the owner the 6 images and ask: "Approve this visual direction, or what should change?" Record the answer in `docs/superpowers/plans/notes/C-discovery.md`. Repeat Steps 1–4 for every requested change. Do not start C2 without the word "approve" (or equivalent) from the owner.
+- [x] **Step 2:** Use Playwright Chromium to save `home-desktop.png`, `tool-desktop.png`, `financial-desktop.png` (1440×1000) and `home-mobile.png`, `tool-mobile.png`, `financial-mobile.png` (390×844).
+- [x] **Step 3:** Open each PNG yourself and check: no horizontal overflow, the tool uploader is visible in `tool-mobile.png`, and no text is cut off. Fix and re-shoot until all three checks hold.
+- [x] **Step 4: STOP.** Show the owner the 6 images and ask: "Approve this visual direction, or what should change?" Record the answer in `docs/superpowers/plans/notes/C-discovery.md`. Repeat Steps 1–4 for every requested change. Do not start C2 without the word "approve" (or equivalent) from the owner.
 
 ---
 
