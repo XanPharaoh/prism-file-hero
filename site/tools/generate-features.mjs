@@ -65,30 +65,70 @@ function runsChips(runs) {
 function relatedLinks(slugs) {
   return slugs.map(function (s) {
     var f = PRISM.bySlug(s); if (!f) return "";
-    return '<a href="' + f.slug + '.html" class="group flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-5 py-4 transition-colors hover:border-[color:var(--accent)]">' +
+    return '<a href="/features/' + f.slug + '" class="tool-card group flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-5 py-4 transition-colors hover:border-[color:var(--accent)]">' +
       '<span><span class="block font-display font-semibold text-[15px] text-ink">' + esc(f.name) + '</span>' +
       '<span class="block mt-0.5 text-sm text-muted">' + esc(f.tag) + "</span></span>" +
       '<span class="text-accent transition-transform group-hover:translate-x-0.5" aria-hidden="true">&rarr;</span></a>';
   }).join("");
 }
 
+// The spec keeps related tools inside the same job family, and the data's own `related` lists cross that
+// line in twenty places. So the list is a preference, not a licence: same-group entries first, then the
+// nearest neighbours in the group, until there are three to show.
+function relatedFor(f) {
+  var sameGroup = PRISM.ALL.filter(function (o) { return o.group === f.group && o.slug !== f.slug; });
+  var picked = (f.related || []).filter(function (s) {
+    var o = PRISM.bySlug(s);
+    return o && o.group === f.group && o.slug !== f.slug;
+  });
+  sameGroup.forEach(function (o) { if (picked.length < 3 && picked.indexOf(o.slug) < 0) picked.push(o.slug); });
+  return picked.slice(0, 3);
+}
+
+function breadcrumb(f) {
+  var here = SITE_URL + "/features/" + f.slug;
+  var groupHome = f.group === "financial" ? SITE_URL + "/financial" : SITE_URL + "/#tools";
+  var items = [
+    { name: "Home", url: SITE_URL + "/" },
+    { name: f.group === "financial" ? "Bank statements" : "All tools", url: groupHome },
+    { name: f.name, url: here },
+  ];
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map(function (it, i) {
+      return { "@type": "ListItem", position: i + 1, name: it.name, item: it.url };
+    }),
+  }).replace(/</g, "\\u003c");
+}
+
 function page(f) {
-  const isFin = f.family === "Financial";
-  const toolsHref = "../tools.html";
-  const finHref = "../financial.html";
-  const backHref = isFin ? finHref : toolsHref;
-  const backLabel = isFin ? "Back to the financial engine" : "Back to all tools";
-  const demoCta = '<a href="#tool" class="rounded-full bg-white px-7 py-3.5 font-display font-semibold text-sm transition-transform duration-300 hover:-translate-y-0.5" style="color:#0b0f16;">Try it here</a>';
+  const isFin = f.group === "financial";
+  const groupLabel = isFin ? "Bank statements" : f.family;
+  const backHref = isFin ? "/financial" : "/#tools";
+  const related = relatedFor(f);
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${meta(f.name)} &middot; Prism File Hero</title>
-<meta name="description" content="${meta(f.lede)}">
+<title>${meta(f.seoTitle)}</title>
+<meta name="description" content="${meta(f.seoDescription)}">
+<link rel="canonical" href="${SITE_URL}/features/${f.slug}">
+<meta name="theme-color" content="#C43C2C">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Prism File Hero">
+<meta property="og:url" content="${SITE_URL}/features/${f.slug}">
+<meta property="og:title" content="${meta(f.seoTitle)}">
+<meta property="og:description" content="${meta(f.seoDescription)}">
+<meta property="og:image" content="${SITE_URL}/assets/img/brand/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${meta(f.seoTitle)}">
+<meta name="twitter:description" content="${meta(f.seoDescription)}">
+<meta name="twitter:image" content="${SITE_URL}/assets/img/brand/og-image.png">
 <link rel="stylesheet" href="../assets/fonts.css?${v("assets/fonts.css")}" integrity="sha384-YiRFjtFUpF14QV1s++pYX1JHYg0RF9mdJisd5Xb62y4JNjMvYQOWlMU0HtFH9E6Z" crossorigin="anonymous">
-<script src="../assets/vendor/tailwind-jit.js" integrity="sha384-r6SdLxFNrT+/0GxNHTD+RxE7wK3cZsdzxOJp1T7+PN1TNyyrDk6jn1RDdlObV95f" crossorigin="anonymous"></script>
+<script src="../assets/vendor/tailwind-jit.js?${v("assets/vendor/tailwind-jit.js")}" integrity="sha384-r6SdLxFNrT+/0GxNHTD+RxE7wK3cZsdzxOJp1T7+PN1TNyyrDk6jn1RDdlObV95f" crossorigin="anonymous"></script>
 <script src="../assets/tw.js?${v("assets/tw.js")}"></script>
 <link rel="stylesheet" href="../assets/site.css?${v("assets/site.css")}">
 <link rel="icon" href="../assets/img/brand/favicon.svg" type="image/svg+xml">
@@ -96,81 +136,55 @@ function page(f) {
 <link rel="icon" type="image/png" sizes="16x16" href="../assets/img/brand/favicon-16x16.png">
 <link rel="apple-touch-icon" href="../assets/img/brand/apple-touch-icon.png">
 <link rel="manifest" href="../assets/site.webmanifest">
-<meta name="theme-color" content="#0b0f16">
-<link rel="canonical" href="${SITE_URL}/features/${f.slug}.html">
-<meta property="og:type" content="article">
-<meta property="og:site_name" content="Prism File Hero">
-<meta property="og:url" content="${SITE_URL}/features/${f.slug}.html">
-<meta property="og:title" content="${meta(f.name)} &middot; Prism File Hero">
-<meta property="og:description" content="${meta(f.lede)}">
-<meta property="og:image" content="${SITE_URL}/assets/img/brand/og-image.png">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="${meta(f.name)} &middot; Prism File Hero">
-<meta name="twitter:description" content="${meta(f.lede)}">
-<meta name="twitter:image" content="${SITE_URL}/assets/img/brand/og-image.png">
+<script type="application/ld+json">${breadcrumb(f)}</script>
 </head>
 <body data-page="${isFin ? "financial" : "tools"}" data-base="../">
 <div id="nav-root"></div>
 
-<main id="main" class="overflow-x-hidden w-full max-w-full bg-ground text-ink font-body antialiased">
+<main id="main" class="w-full font-body text-ink antialiased">
 
-  <section id="top" class="relative isolate overflow-hidden" style="background:var(--slab);color:var(--slab-ink);">
-    <div class="absolute inset-0 -z-10" style="background:radial-gradient(90% 80% at 85% 0%, rgba(200,16,46,.18) 0%, rgba(11,15,22,0) 55%);"></div>
-    <div class="mx-auto max-w-4xl px-6 pt-40 pb-20 md:pt-48 md:pb-24">
-      <a href="${backHref}" class="font-mono text-[11px] uppercase tracking-[0.16em]" style="color:#8b95a3;">${isFin ? "Financial engine" : f.family} &middot; ${esc(FAMILY_BLURB[f.family] || "")}</a>
-      <h1 class="hero-in mt-4 font-display font-bold tracking-tighter leading-[1.04]" style="font-size:clamp(2.3rem,5vw,4rem);">${esc(f.name)}</h1>
-      <p class="hero-in mt-6 max-w-2xl text-lg md:text-xl leading-relaxed" style="color:#b6bfcb;">${esc(f.lede)}</p>
-      <div class="hero-in mt-10 flex flex-wrap items-center gap-4">
-        ${demoCta}
-      </div>
-    </div>
+  <section id="top" class="mx-auto max-w-4xl px-6 pt-24 pb-2 md:pt-28">
+    <nav aria-label="Breadcrumb" class="font-mono text-[11px] uppercase tracking-[0.16em]">
+      <a href="/" class="text-muted hover:text-ink">Home</a>
+      <span aria-hidden="true">&nbsp;&middot;&nbsp;</span>
+      <a href="${backHref}" class="text-muted hover:text-ink">${esc(groupLabel)}</a>
+    </nav>
+    <h1 class="mt-3 font-display font-bold tracking-tight text-ink leading-[1.06]" style="font-size:clamp(1.9rem,4.4vw,3rem);">${esc(f.name)}</h1>
+    <p class="mt-3 max-w-2xl text-base leading-relaxed text-muted md:text-lg">${esc(f.tag)}</p>
+    <p class="tool-badge mt-5">Free &middot; Runs in your browser</p>
   </section>
 
-  <section id="tool" class="mx-auto max-w-4xl px-6 pt-14 md:pt-16 scroll-mt-24">
-    <div id="tool-mount" data-tool="${f.slug}" data-name="${esc(f.name)}"></div>
+  <section id="tool" class="mx-auto max-w-4xl px-6 pt-5 pb-14 scroll-mt-24">
+    <div id="tool-mount" class="tool" data-tool="${f.slug}" data-name="${esc(f.name)}"></div>
   </section>
 
-  <section class="mx-auto max-w-4xl px-6 py-20 md:py-28">
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-10">
+  <section class="mx-auto max-w-4xl px-6 pb-16">
+    <div class="grid gap-8 md:grid-cols-3">
       <div class="md:col-span-2">
         <h2 class="font-display font-bold tracking-tight text-ink text-2xl">How it works</h2>
-        <ul class="mt-5 space-y-4">
+        <ul class="mt-4 space-y-3">
           ${f.how.map(function (h) { return '<li class="flex gap-3 text-[15px] leading-relaxed text-muted"><span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full" style="background:var(--accent);"></span><span>' + esc(h) + "</span></li>"; }).join("")}
         </ul>
       </div>
       <aside class="md:col-span-1">
-        <div class="rounded-2xl border border-line bg-surface p-6">
-          <p class="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">Runs on</p>
-          <div class="mt-3 flex flex-wrap gap-2">${runsChips(f.runs)}</div>
-          <p class="mt-5 text-sm text-muted">Files are processed on your machine. Nothing is uploaded for local jobs.</p>
+        <div class="tool-note">
+          <p class="tool-note-l">Runs on</p>
+          <div class="mt-2 flex flex-wrap gap-2">${runsChips(f.runs)}</div>
+          <p class="mt-4 text-sm leading-relaxed text-muted">Every job runs on your own device. Nothing is uploaded.</p>
         </div>
       </aside>
     </div>
   </section>
 
-  ${f.related && f.related.length ? `<section class="border-t border-line bg-ground">
-    <div class="mx-auto max-w-4xl px-6 py-16 md:py-20">
-      <h2 class="font-display font-bold tracking-tight text-ink text-xl">Related tools</h2>
-      <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">${relatedLinks(f.related)}</div>
-    </div>
+  ${related.length ? `<section class="mx-auto max-w-4xl px-6 pb-20">
+    <h2 class="font-display font-bold tracking-tight text-ink text-xl">Related tools</h2>
+    <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">${relatedLinks(related)}</div>
   </section>` : ""}
-
-  <section class="relative isolate overflow-hidden" style="background:var(--slab);color:var(--slab-ink);">
-    <div class="mx-auto max-w-4xl px-6 py-20 md:py-24 text-center">
-      <h2 class="font-display font-bold tracking-tighter leading-[1.05]" style="font-size:clamp(1.8rem,4vw,2.8rem);">Run ${esc(f.name)} right in your browser.</h2>
-      <p class="mt-4 text-lg" style="color:#b6bfcb;">No install and no account &middot; it runs in this tab, on your file.</p>
-      <div class="mt-9 flex flex-wrap items-center justify-center gap-4">
-        <a href="#tool" class="rounded-full bg-white px-8 py-4 font-display font-semibold text-base transition-transform duration-300 hover:-translate-y-0.5" style="color:#0b0f16;">Use this tool</a>
-      </div>
-    </div>
-  </section>
 
 </main>
 
 <div id="footer-root"></div>
 
-<script src="../assets/vendor/gsap.min.js" integrity="sha384-g4NTh/Iv5PPU4xPyhEWqPcwtNXOvdaDI8LLnyYfyNZOjKJeYQyjzQ9X5275eBjpt" crossorigin="anonymous"></script>
-<script src="../assets/vendor/scrolltrigger.min.js" integrity="sha384-Z3REaz79l2IaAZqJsSABtTbhjgOUYyV3p90XNnAPCSHg3EMTz1fouunq9WZRtj3d" crossorigin="anonymous"></script>
 <script src="../assets/features.data.js?${v("assets/features.data.js")}"></script>
 <script src="../assets/site.js?${v("assets/site.js")}"></script>
 <script src="../assets/tool.js?${v("assets/tool.js")}"></script>

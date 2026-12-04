@@ -219,6 +219,14 @@ describe('the community palette', () => {
       const ratio = contrast(TOKENS[mark], TOKENS[tint]);
       expect(ratio, `${mark} on ${tint} is ${ratio.toFixed(2)}:1, needs 3:1 for an icon`).toBeGreaterThanOrEqual(3);
     }
+    // the tool page's error card: coral text and a muted hint on the coral tint
+    for (const pair of [
+      ['--accent-hover', '--tint-coral'],
+      ['--muted', '--tint-coral'],
+    ] as const) {
+      const ratio = contrast(TOKENS[pair[0]], TOKENS[pair[1]]);
+      expect(ratio, `${pair[0]} on ${pair[1]} is ${ratio.toFixed(2)}:1, needs 4.5:1 for text`).toBeGreaterThanOrEqual(4.5);
+    }
     expect(white).toBe('#FFFFFF');
   });
 });

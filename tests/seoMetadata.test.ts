@@ -18,8 +18,10 @@ const slugs = Array.from(featuresSrc.matchAll(/\{\s*slug:\s*"([^"]+)"/g)).map(m 
 describe('SEO metadata on generated feature pages', () => {
   it('a sample feature page has an absolute canonical + og:url', () => {
     const html = readFileSync(resolve(ROOT, 'site/features/merge-pdf.html'), 'utf8');
-    expect(html).toMatch(/<link rel="canonical" href="https:\/\/prismfilehero\.com\/features\/merge-pdf\.html">/);
-    expect(html).toMatch(/property="og:url" content="https:\/\/prismfilehero\.com\/features\/merge-pdf\.html"/);
+    // extensionless, because Pages answers /features/x.html with a 308 to /features/x — the canonical is
+    // the URL the site wants indexed. The sitemap still lists the .html form until C7 rewrites it.
+    expect(html).toMatch(/<link rel="canonical" href="https:\/\/prismfilehero\.com\/features\/merge-pdf">/);
+    expect(html).toMatch(/property="og:url" content="https:\/\/prismfilehero\.com\/features\/merge-pdf"/);
     expect(html).toMatch(/property="og:image" content="https:\/\//); // absolute, not relative
   });
 

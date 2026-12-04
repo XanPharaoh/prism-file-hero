@@ -123,7 +123,7 @@
 
 **Files:** Modify `site/tools/generate-features.mjs`, `site/assets/tool.js`, `site/assets/site.css`. Regenerate `site/features/*.html`. Create `tests/communityToolPages.test.ts`.
 
-- [ ] **Step 1: Write the tests** (generate into a temp dir via `PRISM_FEATURE_OUT`). For every entry:
+- [x] **Step 1: Write the tests** (generate into a temp dir via `PRISM_FEATURE_OUT`). For every entry:
   - `h1` text equals the tool name.
   - `#tool-mount` appears in the source **before** the heading `How it works`.
   - `<link rel="canonical" href="https://prismfilehero.com/features/<slug>.html">`.
@@ -133,11 +133,11 @@
   - Related links point at existing slugs in the same group.
   - No Pro/pricing/AI wording, and no in-page CTA whose `href` is `#tool-mount`.
   - `.tool-run` and `.tool-result-dl` hooks still exist.
-- [ ] **Step 2:** Run. Expect: FAIL.
-- [ ] **Step 3:** Template order: breadcrumb → H1 → one-line promise → small `Free · Runs in your browser` badge → `#tool-mount` → result → How it works → local-processing note → related tools → footer. Build the JSON-LD with `JSON.stringify(obj).replace(/</g, '\\u003c')`.
-- [ ] **Step 4:** Uploader styles: white card with a `--line-strong` dashed drop target, coral Run button, clear error/review/warning colours (each text ≥ 4.5:1), stacked layout on mobile. Keep the disabled, drag-over, working, result, and error states.
-- [ ] **Step 5:** Regenerate: `node site/tools/generate-features.mjs && node site/tools/generate-sitemap.mjs && node site/tools/asset-version.mjs`. Run the tests. Expect: PASS.
-- [ ] **Step 6: Browser check** at 390×844 on `merge-pdf` and `pdf-to-excel`: `document.querySelector('#tool-mount').getBoundingClientRect().top < 520`, and it is above the first `h2`.
+- [x] **Step 2:** Run. Expect: FAIL.
+- [x] **Step 3:** Template order: breadcrumb → H1 → one-line promise → small `Free · Runs in your browser` badge → `#tool-mount` → result → How it works → local-processing note → related tools → footer. Build the JSON-LD with `JSON.stringify(obj).replace(/</g, '\\u003c')`.
+- [x] **Step 4:** Uploader styles: white card with a `--line-strong` dashed drop target, coral Run button, clear error/review/warning colours (each text ≥ 4.5:1), stacked layout on mobile. Keep the disabled, drag-over, working, result, and error states.
+- [x] **Step 5:** Regenerate: `node site/tools/generate-features.mjs && node site/tools/generate-sitemap.mjs && node site/tools/asset-version.mjs`. Run the tests. Expect: PASS.
+- [x] **Step 6: Browser check** at 390×844 on `merge-pdf` and `pdf-to-excel`: `document.querySelector('#tool-mount').getBoundingClientRect().top < 520`, and it is above the first `h2`.
 - [ ] **Step 7:** Commit `feat(site): make every tool page upload-first and PDF-searchable`.
 
 ---

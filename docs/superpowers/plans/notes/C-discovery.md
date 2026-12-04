@@ -209,3 +209,28 @@ example "Add Stamp or Badge to PDF Free Online" became "Add Stamp Badge PDF Free
 (the guide's "or" name does not exist in the catalogue — the same stale row C1 already recorded); and
 `bank-statement-to-xlsx` must say "bank statement" in its description, because the two spreadsheet tools are
 the pair a person and a search engine are most likely to confuse.
+
+## C6: upload-first tool pages, and the states a visitor can actually reach (measured 2026-12-04)
+
+The generator now writes the spec's order: breadcrumb → `h1` → one-line promise → `Free · Runs in your
+browser` badge → `#tool-mount` → result area → How it works → local-processing note → related tools → footer.
+`<title>` and the meta description come from C5's `seoTitle`/`seoDescription`, `theme-color` is `#C43C2C`, the
+canonical/og:url/breadcrumb/related URLs are extensionless, and a `BreadcrumbList` JSON-LD block is built with
+`JSON.stringify(…).replace(/</g,'\\u003c')` so no tag can break out of the script. GSAP, ScrollTrigger, the
+gradient hero, the dark inline styles and the bottom "use this tool" CTA are gone from the template.
+
+Measured at 390×844 (`c6-check.mjs`): `#tool-mount` sits at **y=272 on merge-pdf and y=298 on
+pdf-to-excel**, both far above the C6/C8 target of 520 and above the first `h2` (y=766 / y=792). 0 px
+overflow, and the lowest text pair in idle, loaded, result and error states is 5.21:1.
+
+`state-sweep.mjs` walked all 36 pages with real PDFs and reported which states a visitor reaches: **17 pages
+produce a result card, 19 produce an error card, 0 strings below 4.5:1**. The error card measures 5.69:1
+(`--accent-hover` on `--tint-coral`), which is why that pair is now a gated floor in
+`tests/communityVisualSystem.test.ts` rather than a guess. The review-required state (`.tool-error-list` plus
+the "Unverified draft" hint) was **not** reachable with a blank fixture — C8 has to drive it with a real
+unbalanced statement, and until then its colours rest on the token floors, not on a measurement.
+
+Two template decisions worth keeping visible: related links are filtered to the tool's own group inside the
+generator (the data's `related` arrays cross groups in twenty places, and `features.data.js` is C5's file), and
+the Run button keeps the tool's own name rather than lowercasing it, because "Run merge pdf" mislabels the
+primary action on a page that is otherwise naming the tool correctly everywhere else.

@@ -702,7 +702,7 @@
     });
     if ((cfg.opts || []).length) inCol.appendChild(optWrap);
 
-    var run = el("button", "tool-run", "Run " + name.toLowerCase()); run.type = "button"; run.disabled = true;
+    var run = el("button", "tool-run", "Run " + name); run.type = "button"; run.disabled = true;
     inCol.appendChild(run);
 
     var outIdle = el("div", "tool-idle", "Your result appears here, on this device.");
