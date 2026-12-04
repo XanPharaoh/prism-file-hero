@@ -154,7 +154,7 @@ describe('the marketing pages match the catalogue', () => {
 
   it('scans every shipping page', () => {
     expect(pages).toEqual([
-      '404.html', 'financial.html', 'index.html', 'legal.html', 'support.html', 'tools.html',
+      '404.html', 'financial.html', 'index.html', 'legal.html', 'support.html',
     ]);
   });
 
@@ -237,34 +237,14 @@ describe('one catalogue, generated pages, shared parity', () => {
     }
   });
 
-  it('site.js renders the tool grid from the catalogue, not from its own list', () => {
+  it('keeps one tool list: site.js holds no copy of the catalogue', () => {
+    // tools.html was deleted in C7 and the homepage renders from PRISM.ALL, so site.js has no grid of its
+    // own any more. These guards are what keeps it that way: a second list is a list nobody checks.
     expect(siteSrc).not.toMatch(/var TOOLS = \[/);
     expect(siteSrc).not.toMatch(/var FINANCIAL = \[/);
-    const all = catalogue();
-    const dom = new JSDOM(
-      '<body data-page="tools"><div id="nav-root"></div><div id="footer-root"></div>' +
-        '<div role="group" aria-label="Filter tools by category">' +
-        '<button class="filter-btn" data-filter="all" aria-pressed="true">All</button>' +
-        '<button class="filter-btn" data-filter="AI Labs" aria-pressed="false">AI Labs</button></div>' +
-        '<div id="tool-groups"></div><div id="fin-band"></div></body>',
-      { url: 'https://prismfilehero.com/tools.html', runScripts: 'outside-only' },
-    );
-    const w = dom.window as any;
-    w.matchMedia = () => ({ matches: false }) as any;
-    Object.defineProperty(w.document, 'readyState', { value: 'complete', configurable: true });
-    w.PRISM = { ALL: all, bySlug: (s: string) => all.find((t) => t.slug === s) };
-    w.eval(siteSrc);
-
-    const hrefs = Array.from(w.document.querySelectorAll('#tool-groups a')).map((a: Element) => a.getAttribute('href'));
-    expect(hrefs.slice().sort()).toEqual(
-      all.filter((t) => t.group !== 'financial').map((t) => `features/${t.slug}.html`).sort(),
-    );
-    expect(hrefs.filter((h: string) => REMOVED.some((s) => h.endsWith(`${s}.html`)))).toEqual([]);
-    const bandNames = Array.from(w.document.querySelectorAll('#fin-band h3')).map((h: Element) => h.textContent);
-    expect(bandNames).toEqual(all.filter((t) => t.group === 'financial').map((t) => t.name));
-    const filters = Array.from(w.document.querySelectorAll('.filter-btn')).map((b: Element) => b.getAttribute('data-filter'));
-    expect(filters).toEqual(['all', 'Organize', 'Convert', 'Optimize', 'Security', 'OCR']);
-    dom.window.close();
+    expect(siteSrc).not.toMatch(/["']merge-pdf["']/);
+    expect(siteSrc).toContain('window.PRISM && window.PRISM.ALL');
+    expect(siteSrc).toContain('function mountHomeCatalogue');
   });
 
   it('TOOL_CATALOG holds one row per public slug and no web-ai execution', () => {
@@ -282,13 +262,14 @@ describe('one catalogue, generated pages, shared parity', () => {
       expect(res.status, res.stderr.slice(0, 500)).toBe(0);
       const xml = readFileSync(join(dir, 'sitemap.xml'), 'utf8');
       const urls = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g)).map((m) => m[1]);
-      expect(urls.length).toBe(39);
+      expect(urls.length).toBe(40);
       expect(urls.filter((u) => u.includes('/features/')).sort())
-        .toEqual(catalogue().map((t) => `https://prismfilehero.com/features/${t.slug}.html`).sort());
+        .toEqual(catalogue().map((t) => `https://prismfilehero.com/features/${t.slug}`).sort());
       expect(urls.filter((u) => !u.includes('/features/')).sort()).toEqual([
         'https://prismfilehero.com/',
-        'https://prismfilehero.com/financial.html',
-        'https://prismfilehero.com/tools.html',
+        'https://prismfilehero.com/financial',
+        'https://prismfilehero.com/legal',
+        'https://prismfilehero.com/support',
       ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });

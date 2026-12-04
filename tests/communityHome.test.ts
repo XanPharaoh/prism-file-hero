@@ -121,7 +121,9 @@ describe('the homepage catalogue', () => {
     h.search('<img src=x onerror=alert(1)>');
     expect(h.q('img').length, 'a search query created an element').toBe(before);
     expect(h.emptyMessage()?.textContent).toBe('No tool matches “<img src=x onerror=alert(1)>”.');
-    expect(h.q('script').length, 'the page grew a script').toBe(0);
+    // the homepage does ship one script block: its own WebApplication JSON-LD. Only executable ones count here.
+    const executable = h.q('script').filter((n) => !['application/ld+json', 'application/json'].includes(n.getAttribute('type') || ''));
+    expect(executable.length, 'the page grew an executable script from the query').toBe(0);
     h.close();
   });
 

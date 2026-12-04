@@ -3,56 +3,80 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Financial Engine: reconciled, VAT-ready workbooks | Prism File Hero</title>
-<meta name="description" content="The Prism financial engine: 14 bank profiles, one canonical schema, a six-strategy self-healing chain, five deterministic reconciliation layers and SARS VAT-ready output in English and Afrikaans.">
+<title>Bank Statement and Ledger Tools | Prism File Hero</title>
+<meta name="description" content="Prism reads South African bank and portfolio statements, rebuilds every transaction into one schema, and blocks the export until the ledger reconciles line by line.">
+<link rel="canonical" href="https://prismfilehero.com/financial">
+<meta name="theme-color" content="#C43C2C">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Prism File Hero">
+<meta property="og:url" content="https://prismfilehero.com/financial">
+<meta property="og:title" content="Bank Statement and Ledger Tools | Prism File Hero">
+<meta property="og:description" content="Prism reads South African bank and portfolio statements, rebuilds every transaction into one schema, and blocks the export until the ledger reconciles line by line.">
+<meta property="og:image" content="https://prismfilehero.com/assets/img/brand/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Bank Statement and Ledger Tools | Prism File Hero">
+<meta name="twitter:description" content="Prism reads South African bank and portfolio statements, rebuilds every transaction into one schema, and blocks the export until the ledger reconciles line by line.">
+<meta name="twitter:image" content="https://prismfilehero.com/assets/img/brand/og-image.png">
 <link rel="stylesheet" href="assets/fonts.css?v=9b4bf81286" integrity="sha384-YiRFjtFUpF14QV1s++pYX1JHYg0RF9mdJisd5Xb62y4JNjMvYQOWlMU0HtFH9E6Z" crossorigin="anonymous">
 <script src="assets/vendor/tailwind-jit.js?v=6cdb72b843" integrity="sha384-r6SdLxFNrT+/0GxNHTD+RxE7wK3cZsdzxOJp1T7+PN1TNyyrDk6jn1RDdlObV95f" crossorigin="anonymous"></script>
 <script src="assets/tw.js?v=9d6ca64e66"></script>
-<link rel="stylesheet" href="assets/site.css?v=d4ef76c90f">
+<link rel="stylesheet" href="assets/site.css?v=6c8b1f2797">
 <link rel="icon" href="assets/img/brand/favicon.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/img/brand/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="assets/img/brand/favicon-16x16.png">
 <link rel="apple-touch-icon" href="assets/img/brand/apple-touch-icon.png">
 <link rel="manifest" href="assets/site.webmanifest">
-<meta name="theme-color" content="#0b0f16">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Prism File Hero">
-<meta property="og:title" content="Financial Engine: reconciled, VAT-ready workbooks | Prism File Hero">
-<meta property="og:description" content="The Prism financial engine: 14 bank profiles, one canonical schema, a six-strategy self-healing chain, five deterministic reconciliation layers and SARS VAT-ready output in English and Afrikaans.">
-<meta property="og:image" content="assets/img/brand/og-image.png">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Financial Engine: reconciled, VAT-ready workbooks | Prism File Hero">
-<meta name="twitter:description" content="The Prism financial engine: 14 bank profiles, one canonical schema, a six-strategy self-healing chain, five deterministic reconciliation layers and SARS VAT-ready output in English and Afrikaans.">
-<meta name="twitter:image" content="assets/img/brand/og-image.png">
 </head>
 <body data-page="financial">
 <div id="nav-root"></div>
 
-<main id="main" class="w-full max-w-full bg-ground text-ink font-body antialiased">
+<main id="main" class="w-full font-body text-ink antialiased">
 
   <!-- HERO -->
-  <section class="relative isolate overflow-hidden" style="background:#0b0f16;color:#f2f4f8;">
-    <div class="mx-auto max-w-4xl px-6 py-32 text-center md:py-40">
-      <h1 class="hero-in font-display font-bold tracking-tighter leading-[1.05] mx-auto max-w-3xl" style="font-size:clamp(2.5rem,5vw,4.25rem);">
-        Numbers you can hand<br>to the revenue service.
-      </h1>
-      <p class="hero-in mt-7 mx-auto max-w-2xl text-lg leading-relaxed md:text-xl" style="color:#b6bfcb;">
-        Prism reads bank and portfolio statements, rebuilds every transaction into one schema, and blocks an export when the ledger does not reconcile.
-      </p>
-      <div class="hero-in mt-10">
-        <a href="features/bank-statement-to-xlsx.html" class="inline-block rounded-full bg-white px-8 py-4 font-display font-semibold text-base transition-transform duration-300 hover:-translate-y-0.5" style="color:#0b0f16;">Start with the engine</a>
-        <p class="mt-4 text-sm" style="color:#9aa4b2;">First statement run free &middot; no sign-in</p>
-      </div>
+  <section class="mx-auto max-w-4xl px-6 pt-28 pb-6 md:pt-36">
+    <h1 class="font-display font-bold tracking-tight text-ink leading-[1.05] mx-auto max-w-3xl" style="font-size:clamp(2rem,4.6vw,3.4rem);">
+      Numbers you can hand<br>to the revenue service.
+    </h1>
+    <p class="mt-6 max-w-2xl text-lg leading-relaxed text-muted">
+      Prism reads bank and portfolio statements, rebuilds every transaction into one schema, and blocks an
+      export when the ledger does not reconcile.
+    </p>
+    <p class="tool-badge mt-6">Free &middot; Runs in your browser &middot; No sign-in</p>
+  </section>
+
+  <!-- THE THREE TOOLS THIS PAGE IS ABOUT -->
+  <section class="mx-auto max-w-4xl px-6 py-10" aria-labelledby="fin-tools-heading">
+    <h2 id="fin-tools-heading" class="font-display font-bold tracking-tight text-ink" style="font-size:clamp(1.4rem,2.6vw,2rem);">Bank statement and ledger tools</h2>
+    <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <a class="home-tile" data-tile data-group="financial" href="/features/bank-statement-to-xlsx">
+        <span class="home-chip" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 20v-6M12 20v-10M17 20v-4"/></svg></span>
+        <span class="home-tile-name">Bank Statement to XLSX</span>
+        <span class="home-tile-tag">Fourteen profiles, one canonical schema.</span>
+      </a>
+      <a class="home-tile" data-tile data-group="financial" href="/features/ledger-guard">
+        <span class="home-chip" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4-3 6-7 9-4-3-7-5-7-9V6z"/></svg></span>
+        <span class="home-tile-name">Ledger Guard</span>
+        <span class="home-tile-tag">Five deterministic checks before export.</span>
+      </a>
+      <a class="home-tile" data-tile data-group="financial" href="/features/portfolio-statements">
+        <span class="home-chip" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18l5-6 4 3 6-8"/></svg></span>
+        <span class="home-tile-name">Portfolio Statements</span>
+        <span class="home-tile-tag">Unit trusts and holdings reconciled.</span>
+      </a>
     </div>
+    <p class="mt-6">
+      <a href="/features/bank-statement-to-xlsx" class="home-cta">Start with the engine</a>
+    </p>
   </section>
 
   <!-- ONE SCHEMA -->
-  <section class="mx-auto max-w-5xl px-6 py-24 md:py-28">
-    <h2 class="font-display font-bold tracking-tight text-ink leading-tight max-w-2xl" style="font-size:clamp(2rem,3.5vw,3rem);">Same columns, whatever the bank.</h2>
+  <section class="mx-auto max-w-5xl px-6 py-16 md:py-20">
+    <h2 class="font-display font-bold tracking-tight text-ink leading-tight max-w-2xl" style="font-size:clamp(1.8rem,3.4vw,2.8rem);">Same columns, whatever the bank.</h2>
     <p class="mt-5 max-w-2xl text-lg leading-relaxed text-muted">Different statements come in. The same six columns come out: date, description, category, debit, credit, and running balance.</p>
 
     <div class="mt-10 overflow-x-auto rounded-2xl border border-line bg-surface p-6 md:p-8">
       <table class="w-full min-w-[620px] text-sm font-mono num">
+        <caption class="sr-only">Example rows produced from a statement</caption>
         <thead>
           <tr class="text-left text-[11px] uppercase tracking-[0.14em] text-muted">
             <th class="py-2 pr-4 font-medium">Date</th>
@@ -63,7 +87,7 @@
             <th class="py-2 font-medium text-right">Balance</th>
           </tr>
         </thead>
-        <tbody class="divide-y text-ink" style="border-color:var(--line);">
+        <tbody class="divide-y text-ink">
           <tr>
             <td class="py-3 pr-4 text-muted">01 Sep</td>
             <td class="py-3 pr-4">Salary &middot; client retainer</td>
@@ -90,16 +114,17 @@
           </tr>
         </tbody>
       </table>
+      <p class="mt-4 text-xs text-muted">Figures above are an example row set, not a customer&rsquo;s statement.</p>
     </div>
   </section>
 
   <!-- PROCESS -->
   <section class="border-t border-line">
-    <div class="mx-auto max-w-5xl px-6 py-24 md:py-28">
-      <h2 class="font-display font-bold tracking-tight text-ink leading-tight max-w-2xl" style="font-size:clamp(2rem,3.5vw,3rem);">How a statement becomes proof.</h2>
-      <p class="mt-5 max-w-2xl text-lg leading-relaxed text-muted">Every file follows the same four checks before it reaches a workbook.</p>
+    <div class="mx-auto max-w-5xl px-6 py-16 md:py-20">
+      <h2 class="font-display font-bold tracking-tight text-ink leading-tight max-w-2xl" style="font-size:clamp(1.8rem,3.4vw,2.8rem);">How a statement becomes proof.</h2>
+      <p class="mt-5 max-w-2xl text-lg leading-relaxed text-muted">Every file follows the same checks before it reaches a workbook.</p>
 
-      <div class="mt-12 grid gap-x-12 gap-y-10 md:grid-cols-2">
+      <div class="mt-10 grid gap-x-12 gap-y-10 md:grid-cols-2">
         <div>
           <h3 class="font-display font-semibold text-xl tracking-tight text-ink">Repair the file</h3>
           <p class="mt-3 text-[15px] leading-relaxed text-muted">Damaged compression and unreadable streams are repaired before extraction begins.</p>
@@ -121,49 +146,45 @@
   </section>
 
   <!-- RECONCILIATION -->
-  <section class="relative isolate overflow-hidden" style="background:#0b0f16;color:#f2f4f8;">
-    <div class="mx-auto max-w-5xl px-6 py-24 md:py-28">
-      <h2 class="font-display font-bold tracking-tighter leading-[1.06] max-w-3xl" style="font-size:clamp(2rem,4vw,3.5rem);">Five checks before export.</h2>
-      <p class="mt-5 max-w-2xl text-lg leading-relaxed" style="color:#b6bfcb;">Reconciliation is deterministic. Each check re-adds the ledger and surfaces a problem instead of passing it through.</p>
+  <section class="mx-auto max-w-5xl px-6 pb-16 md:pb-20">
+    <h2 class="font-display font-bold tracking-tight text-ink leading-tight max-w-3xl" style="font-size:clamp(1.8rem,3.4vw,2.8rem);">Five checks before export.</h2>
+    <p class="mt-5 max-w-2xl text-lg leading-relaxed text-muted">Reconciliation is deterministic. Each check re-adds the ledger and surfaces a problem instead of passing it through.</p>
 
-      <ul class="mt-12 grid gap-4 sm:grid-cols-2">
-        <li class="rounded-xl border p-5" style="border-color:rgba(242,244,248,.18);background:#151b25;color:#f2f4f8;">
-          <h3 class="font-display font-semibold text-base tracking-tight" style="color:#f2f4f8;">Opening to closing</h3>
-          <p class="mt-2 text-sm leading-relaxed" style="color:#b6bfcb;">Every balance is recomputed from the line before it.</p>
-        </li>
-        <li class="rounded-xl border p-5" style="border-color:rgba(242,244,248,.18);background:#151b25;color:#f2f4f8;">
-          <h3 class="font-display font-semibold text-base tracking-tight" style="color:#f2f4f8;">One side only</h3>
-          <p class="mt-2 text-sm leading-relaxed" style="color:#b6bfcb;">A transaction is recorded as either a debit or a credit, never both.</p>
-        </li>
-        <li class="rounded-xl border p-5" style="border-color:rgba(242,244,248,.18);background:#151b25;color:#f2f4f8;">
-          <h3 class="font-display font-semibold text-base tracking-tight" style="color:#f2f4f8;">Outlier review</h3>
-          <p class="mt-2 text-sm leading-relaxed" style="color:#b6bfcb;">Amounts far outside their context are flagged for a human decision.</p>
-        </li>
-        <li class="rounded-xl border p-5" style="border-color:rgba(242,244,248,.18);background:#151b25;color:#f2f4f8;">
-          <h3 class="font-display font-semibold text-base tracking-tight" style="color:#f2f4f8;">Duplicate control</h3>
-          <p class="mt-2 text-sm leading-relaxed" style="color:#b6bfcb;">Overlapping pages and re-imports are prevented from counting twice.</p>
-        </li>
-        <li class="rounded-xl border p-5 sm:col-span-2" style="border-color:rgba(65,192,127,.35);background:#10231b;color:#f2f4f8;">
-          <h3 class="font-display font-semibold text-base tracking-tight" style="color:#f2f4f8;">Closing proof</h3>
-          <p class="mt-2 text-sm leading-relaxed" style="color:#c3cad4;">The ledger must balance from opening to closing before the workbook is released.</p>
-        </li>
-      </ul>
-    </div>
+    <ul class="mt-10 grid gap-4 sm:grid-cols-2">
+      <li class="tool-note">
+        <h3 class="font-display font-semibold text-base tracking-tight text-ink">Opening to closing</h3>
+        <p class="mt-2 text-sm leading-relaxed text-muted">Every balance is recomputed from the line before it.</p>
+      </li>
+      <li class="tool-note">
+        <h3 class="font-display font-semibold text-base tracking-tight text-ink">One side only</h3>
+        <p class="mt-2 text-sm leading-relaxed text-muted">A transaction is recorded as either a debit or a credit, never both.</p>
+      </li>
+      <li class="tool-note">
+        <h3 class="font-display font-semibold text-base tracking-tight text-ink">Outlier review</h3>
+        <p class="mt-2 text-sm leading-relaxed text-muted">Amounts far outside their context are flagged for a human decision.</p>
+      </li>
+      <li class="tool-note">
+        <h3 class="font-display font-semibold text-base tracking-tight text-ink">Duplicate control</h3>
+        <p class="mt-2 text-sm leading-relaxed text-muted">Overlapping pages and re-imports are prevented from counting twice.</p>
+      </li>
+      <li class="tool-note sm:col-span-2" style="border-color:var(--credit);">
+        <h3 class="font-display font-semibold text-base tracking-tight text-ink">Closing proof</h3>
+        <p class="mt-2 text-sm leading-relaxed text-muted">The ledger must balance from opening to closing before the workbook is released.</p>
+      </li>
+    </ul>
   </section>
 
   <!-- CTA -->
-  <section class="mx-auto max-w-3xl px-6 py-24 text-center md:py-28">
-    <h2 class="font-display font-bold tracking-tighter text-ink mx-auto max-w-2xl" style="font-size:clamp(2rem,4vw,3.25rem);">Put the engine on your books.</h2>
-    <a href="features/bank-statement-to-xlsx.html" class="mt-9 inline-block rounded-full px-9 py-4 font-display font-semibold text-base transition-transform duration-300 hover:-translate-y-0.5" style="background:#12161c;color:#fff;">Run a statement free</a>
+  <section class="mx-auto max-w-3xl px-6 pb-24 text-center">
+    <h2 class="font-display font-bold tracking-tight text-ink mx-auto max-w-2xl" style="font-size:clamp(1.8rem,3.4vw,2.8rem);">Put the engine on your books.</h2>
+    <p class="mt-6"><a href="/features/bank-statement-to-xlsx" class="home-cta">Run a statement free</a></p>
   </section>
 
 </main>
 
 <div id="footer-root"></div>
 
-<script src="assets/vendor/gsap.min.js?v=28033e449a" integrity="sha384-g4NTh/Iv5PPU4xPyhEWqPcwtNXOvdaDI8LLnyYfyNZOjKJeYQyjzQ9X5275eBjpt" crossorigin="anonymous"></script>
-<script src="assets/vendor/scrolltrigger.min.js?v=ad33c2df9a" integrity="sha384-Z3REaz79l2IaAZqJsSABtTbhjgOUYyV3p90XNnAPCSHg3EMTz1fouunq9WZRtj3d" crossorigin="anonymous"></script>
 <script src="assets/features.data.js?v=f0216d4805"></script>
-<script src="assets/site.js?v=fe2c3d111e"></script>
+<script src="assets/site.js?v=b4c61378c8"></script>
 </body>
 </html>

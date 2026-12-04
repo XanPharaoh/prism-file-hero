@@ -14,14 +14,17 @@ const here = dirname(fileURLToPath(import.meta.url));
 const SITE_DIR = process.env.PRISM_SITE_OUT || join(here, "..");
 const today = new Date().toISOString().slice(0, 10);
 
-const CORE = ["", "tools", "financial"];
+// The homepage is the catalogue, so tools.html is retired (it 301s to /#tools) and the
+// three real marketing pages are listed. URLs are extensionless: Pages 308s X.html down to X, and a
+// sitemap that lists the redirected form asks crawlers to follow a redirect to reach a page it could link directly.
+const CORE = ["", "financial", "support", "legal"];
 const featureSlugs = (PRISM.ALL || []).map(f => f.slug).filter(Boolean);
 
 const urls = [];
 for (const p of CORE) {
-  urls.push(`${SITE}/${p === "" ? "" : p + (p.endsWith(".html") ? "" : ".html")}`);
+  urls.push(p === "" ? `${SITE}/` : `${SITE}/${p}`);
 }
-for (const s of featureSlugs) urls.push(`${SITE}/features/${s}.html`);
+for (const s of featureSlugs) urls.push(`${SITE}/features/${s}`);
 
 // de-dup, keep order, drop obvious dupes
 const seen = new Set();

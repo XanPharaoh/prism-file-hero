@@ -22,7 +22,7 @@ import { join } from 'node:path';
 
 const ROOT = process.cwd();
 const DEPLOY = join(ROOT, 'deploy');
-// The retired paid pages, in one place: the router below embeds this object and
+// The retired pages, in one place: the router below embeds this object and
 // tests/communityFreeSite.test.ts reads it back, so a redirect added without a test row (or the reverse)
 // fails. `/app` is deliberately not here — it predates this table and redirects to the root.
 // Every retired path is keyed twice. Cloudflare Pages canonicalises `X.html` to `X` with a 308 of its own
@@ -35,6 +35,7 @@ const REDIRECTS = {
   '/usage.html': '/#free', '/usage': '/#free',
   '/receipts.html': '/#free', '/receipts': '/#free',
   '/download.html': '/#tools', '/download': '/#tools',
+  '/tools.html': '/#tools', '/tools': '/#tools',
 };
 // 'unsafe-eval' stays for one measured reason: the vendored OCR worker (site/assets/vendor/tesseract/
 // tesseract-worker.min.js) calls `new Function`, and 'wasm-unsafe-eval' does not cover that. Nothing in

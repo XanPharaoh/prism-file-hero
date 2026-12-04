@@ -248,8 +248,8 @@ try {
   record('the tile destination keeps its uploader', toolState.hasMount && toolState.top >= 0, JSON.stringify(toolState));
 
   await page.goto(url('/financial'));
-  record('the financial CTA still opens the statement tool',
-    (await page.getByRole('link', { name: 'Start with the engine' }).getAttribute('href')) === 'features/bank-statement-to-xlsx.html');
+  record('the financial CTA opens the statement tool, extensionless',
+    (await page.getByRole('link', { name: 'Start with the engine' }).getAttribute('href')) === '/features/bank-statement-to-xlsx');
   await page.close();
 } finally {
   await browser.close();

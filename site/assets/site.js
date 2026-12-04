@@ -12,15 +12,6 @@
   var ALL = (typeof window !== "undefined" && window.PRISM && window.PRISM.ALL) || [];
   var GROUP_LABEL = { organize: "Organize", convert: "Convert", optimize: "Optimize", security: "Security", ocr: "OCR", financial: "Financial" };
   function labelOf(group) { return GROUP_LABEL[group] || group; }
-  // The financial engine is presented in its own band, so the grid below carries the document tools.
-  var TOOLS = ALL.filter(function (f) { return f.group !== "financial"; }).map(function (f) {
-    return { n: f.name, d: f.tag, c: labelOf(f.group), s: f.slug };
-  });
-  var FINANCIAL = ALL.filter(function (f) { return f.group === "financial"; }).map(function (f) {
-    return { n: f.name, d: f.tag, c: "Financial", s: f.slug };
-  });
-
-  var TICKER = TOOLS.map(function (t) { return t.n; });
 
   /* ---------------- helpers ---------------- */
   function el(html) {
@@ -123,123 +114,6 @@
     // A year is data, not markup: it goes in through textContent so nothing can inject through it.
     var year = root.querySelector("#footer-year");
     if (year) year.textContent = String(new Date().getFullYear());
-  }
-
-  /* ---------------- ticker ---------------- */
-  function mountTicker() {
-    var track = document.querySelector("[data-ticker]");
-    if (!track) return;
-    var set = TICKER.map(function (w) {
-      return '<span class="whitespace-nowrap">' + w + "</span><span class=\"text-accent\">&middot;</span>";
-    }).join("");
-    track.innerHTML = set + set; // two identical halves for a seamless -50% loop
-  }
-
-  /* ---------------- tool grid: five category chapters, gapless 6-col rows ---------------- */
-  // The first tool of a group leads its chapter, so the layout follows the order the catalogue is
-  // written in instead of a name kept in a second place.
-  function mountTools() {
-    var root = document.getElementById("tool-groups");
-    if (!root) return;
-    var cats = [];
-    TOOLS.forEach(function (t) { if (cats.indexOf(t.c) < 0) cats.push(t.c); });
-
-    function toolHref(t) {
-      return BASE + "features/" + t.s + ".html";
-    }
-    function card(t, featured) {
-      var href = toolHref(t);
-      if (featured) {
-        return '<a href="' + href + '" class="tool-card group relative overflow-hidden rounded-2xl border border-line bg-surface p-7 col-span-full lg:col-span-3 block" data-cat="' + t.c + '">' +
-            '<span class="absolute -right-3 -bottom-12 font-display font-extrabold leading-none pointer-events-none select-none" style="font-size:9rem;color:var(--ink);opacity:.07;" aria-hidden="true">' + t.c.charAt(0) + "</span>" +
-            '<h3 class="font-display font-bold text-2xl tracking-tight text-ink">' + t.n + "</h3>" +
-            '<p class="mt-2 text-sm leading-relaxed text-muted max-w-sm">' + t.d + "</p>" +
-          "</a>";
-      }
-      return '<a href="' + href + '" class="tool-card rounded-2xl border border-line bg-surface p-5 lg:col-span-2 block" data-cat="' + t.c + '">' +
-          '<h3 class="font-display font-semibold text-[15px] tracking-tight text-ink">' + t.n + "</h3>" +
-        "</a>";
-    }
-
-    function group(cat, items, chrome) {
-      var feat = items[0];
-      var rest = items.filter(function (t) { return t !== feat; });
-      var cells = [];
-      if (chrome) {
-        cells.push({ s: 3, h: '<div class="rounded-2xl p-7 col-span-full lg:col-span-3 flex flex-col justify-end" style="background:var(--bg);">' +
-            '<p class="font-display font-extrabold leading-[0.9] tracking-tighter text-ink" style="font-size:clamp(3rem,5vw,4.6rem);opacity:.14;">' + cat + "</p>" +
-          "</div>" });
-      }
-      if (feat) cells.push({ s: 3, h: card(feat, true) });
-      if (!chrome && feat) {
-        cells.push({ s: 3, h: '<div class="rounded-2xl col-span-full lg:col-span-3 grid place-items-center" style="border:1px dashed var(--line);">' +
-            '<p class="font-mono text-xs text-muted">every tool, free in your browser</p></div>' });
-      }
-      rest.forEach(function (t) { cells.push({ s: 2, h: card(t, false) }); });
-      if (chrome) {
-        cells.push({ s: 2, h: '<div class="rounded-2xl p-5 grid place-items-center lg:col-span-2" style="background:var(--surface);border:1px dashed var(--line);" aria-hidden="true">' +
-            '<span class="font-display font-extrabold text-4xl num text-ink">' + items.length + "</span></div>" });
-      }
-      var sum = cells.reduce(function (s, c) { return s + c.s; }, 0);
-      var pad = (6 - (sum % 6)) % 6;
-      if (pad) {
-        cells.push({ s: pad, h: '<div class="rounded-2xl col-span-full px-4 py-5 lg:col-span-' + pad + ' grid place-items-center text-center" style="border:1px dashed var(--line);">' +
-            '<p class="font-mono text-xs text-muted">every tool, free in your browser</p></div>' });
-      }
-      return '<section class="tool-group" data-cat="' + cat + '">' +
-          '<div class="mt-20 mb-6 flex items-baseline justify-between gap-4">' +
-            '<h2 class="font-display font-bold tracking-tight text-ink" style="font-size:clamp(1.5rem,2.4vw,2.1rem);">' + cat + "</h2>" +
-            '<p class="font-mono text-xs text-muted num">' + items.length + " tools</p>" +
-          "</div>" +
-          '<div class="grid grid-cols-2 lg:grid-cols-6 grid-flow-dense gap-4">' + cells.map(function (c) { return c.h; }).join("") + "</div>" +
-        "</section>";
-    }
-
-    root.innerHTML = cats.map(function (c) { return group(c, TOOLS.filter(function (t) { return t.c === c; }), true); }).join("");
-
-    // The filter row is the list of groups the catalogue actually has, so the page cannot offer a
-    // chapter whose tools are gone.
-    var firstBtn = document.querySelector(".filter-btn");
-    if (firstBtn && firstBtn.parentNode) {
-      firstBtn.parentNode.innerHTML = ["all"].concat(cats).map(function (c) {
-        return '<button class="filter-btn rounded-full border border-line px-4 py-2 text-xs font-semibold" data-filter="' + c +
-            '" aria-pressed="' + (c === "all" ? "true" : "false") + '">' + (c === "all" ? "All" : c) + "</button>";
-      }).join("");
-    }
-
-    var buttons = Array.prototype.slice.call(document.querySelectorAll(".filter-btn"));
-    function apply(cat) {
-      root.innerHTML = (cat === "all" ? cats : [cat]).map(function (c) {
-        return group(c, TOOLS.filter(function (t) { return t.c === c; }), cat === "all");
-      }).join("");
-      buttons.forEach(function (b) {
-        b.setAttribute("aria-pressed", b.getAttribute("data-filter") === cat ? "true" : "false");
-      });
-      if (window.gsap) {
-        gsap.utils.toArray(".tool-group").forEach(function (node) {
-          gsap.from(node, { y: 30, opacity: 0, duration: 0.6, ease: "power3.out",
-            scrollTrigger: { trigger: node, start: "top 92%" } });
-        });
-      }
-    }
-    buttons.forEach(function (b) {
-      b.addEventListener("click", function () { apply(b.getAttribute("data-filter")); });
-    });
-  }
-
-  /* ---------------- financial band ---------------- */
-  function mountFinBand() {
-    var band = document.getElementById("fin-band");
-    if (!band) return;
-    band.innerHTML = FINANCIAL.map(function (t, i) {
-      var hot = i === 0;
-      return '<div class="rounded-2xl bg-surface p-6 ' + (hot ? "border-2" : "border border-line") + '"' +
-          (hot ? ' style="border-color:var(--accent);"' : "") + ">" +
-          (hot ? '<p class="text-[10px] uppercase tracking-[0.16em] font-semibold text-accent">Flagship</p>' : "") +
-          '<h3 class="' + (hot ? "mt-1 " : "") + 'font-display font-semibold text-base tracking-tight text-ink">' + t.n + "</h3>" +
-          '<p class="mt-1.5 text-sm text-muted">' + t.d + "</p>" +
-        "</div>";
-    }).join("");
   }
 
   /* ---------------- homepage catalogue: every tool, one link each ---------------- */
@@ -408,10 +282,8 @@
 
   /* ---------------- boot ---------------- */
   function boot() {
-    mountNav(); mountFooter(); mountTicker(); mountTools(); mountFinBand(); mountHomeCatalogue(); motion();
+    mountNav(); mountFooter(); mountHomeCatalogue(); motion();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
-
-  window.PrismSite = { TOOLS: TOOLS, FINANCIAL: FINANCIAL };
 })();

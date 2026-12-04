@@ -249,6 +249,7 @@ describe('the release router redirects the retired pages', () => {
     ['/usage', '/#free'],
     ['/receipts', '/#free'],
     ['/download', '/#tools'],
+    ['/tools', '/#tools'],
   ];
   // Pages canonicalises `X.html` down to `X` with a 308 of its own, so the extensionless spelling is the
   // URL a visitor ends up on. Measured on `wrangler pages dev` (2026-12-03): with only the `.html` keys,
@@ -286,7 +287,7 @@ describe('the release router redirects the retired pages', () => {
 });
 
 describe('the sitemap advertises only free pages', () => {
-  it('lists 39 urls and none of them paid', () => {
+  it('lists 40 urls and none of them paid', () => {
     const dir = mkdtempSync(join(tmpdir(), 'prism-free-sitemap-'));
     try {
       const res = spawnSync(process.execPath, [resolve(SITE, 'tools/generate-sitemap.mjs')], {
@@ -297,15 +298,16 @@ describe('the sitemap advertises only free pages', () => {
       const urls = Array.from(
         readFileSync(join(dir, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)
       ).map((m) => m[1]);
-      expect(urls.length).toBe(39);
+      expect(urls.length).toBe(40);
       expect(urls.filter((u) => /(pricing|upgrade|account|usage|receipts|checkout|billing)\.html/.test(u))).toEqual([]);
-      // `tools.html` stays because it is the index of every tool. `support.html` and `legal.html` are not
-      // in the core list and were not before this plan either; the sitemap's URL *form* is Plan C's to
-      // change, because Cloudflare Pages 308s `X.html` to `X` and Plan C moves to extensionless canonicals.
+      // C7 retired tools.html (the homepage is the catalogue) and added support and legal, which were
+      // never in the core list. Every URL is extensionless because Pages 308s `X.html` down to `X`, so the
+      // sitemap now points at the canonical form instead of at a redirect.
       expect(urls.filter((u) => !u.includes('/features/')).sort()).toEqual([
         'https://prismfilehero.com/',
-        'https://prismfilehero.com/financial.html',
-        'https://prismfilehero.com/tools.html',
+        'https://prismfilehero.com/financial',
+        'https://prismfilehero.com/legal',
+        'https://prismfilehero.com/support',
       ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });

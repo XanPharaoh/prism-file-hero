@@ -146,7 +146,7 @@
 
 **Files:** Modify `site/financial.html`, `site/support.html`, `site/legal.html`, `site/404.html`, `site/tools/generate-sitemap.mjs`, `scripts/build-release.mjs`. Delete `site/tools.html`. Create `tests/communitySeoRouting.test.ts`.
 
-- [ ] **Step 1: Write the tests:**
+- [x] **Step 1: Write the tests:**
   - The sitemap has exactly the 40 guide URLs, unique; `/` once; no `/index.html`, `/donate.html`, `/404.html`, or removed slug.
   - Every sitemap page exists and has a self-referencing canonical.
   - `financial`/`support`/`legal` have unique titles and descriptions and absolute OG URLs.
@@ -154,12 +154,12 @@
   - `404.html` has `<meta name="robots" content="noindex">` and links to `/#tools`.
   - The router has exactly the 7 guide redirects (all 301) and no catch-all that turns unknown paths into 200.
   - `site/tools.html` does not exist.
-- [ ] **Step 2:** Run. Expect: FAIL.
-- [ ] **Step 3:** Pages: Financial becomes `Bank statement and ledger tools` with 3 true cards. Support and legal use the new shell and keep the Formspree, privacy, and security text. 404 says `This page may have been removed.` and links to `/#tools`. Add canonical/social meta where it is missing.
-- [ ] **Step 4:** Sitemap: one root URL, exclude noindex and deleted pages, dedupe by canonical. Router: add `/tools.html → /#tools`. Keep asset-store resolution so unknown files stay 404.
-- [ ] **Step 5:** Run the tests, then `npm run release:build && npm run check:release`. Expect: PASS.
-- [ ] **Step 6: Runtime probe.** In the local Pages runtime, run `curl -sI` on each of the 7 redirect sources (expect `301` and the right `location`), on `/features/compare-pdf.html` (expect `404`), and on `/nope.html` (expect `404`). Paste the output into C-discovery.
-- [ ] **Step 7:** Commit `feat(site): finish the colourful SEO shell and route table`.
+- [x] **Step 2:** Run. Expect: FAIL.
+- [x] **Step 3:** Pages: Financial becomes `Bank statement and ledger tools` with 3 true cards. Support and legal use the new shell and keep the Formspree, privacy, and security text. 404 says `This page may have been removed.` and links to `/#tools`. Add canonical/social meta where it is missing.
+- [x] **Step 4:** Sitemap: one root URL, exclude noindex and deleted pages, dedupe by canonical. Router: add `/tools.html → /#tools`. Keep asset-store resolution so unknown files stay 404.
+- [x] **Step 5:** Run the tests, then `npm run release:build && npm run check:release`. Expect: PASS.
+- [x] **Step 6: Runtime probe.** In the local Pages runtime, run `curl -sI` on each of the 7 redirect sources (expect `301` and the right `location`), on `/features/compare-pdf.html` (expect `404`), and on `/nope.html` (expect `404`). Paste the output into C-discovery.
+- [x] **Step 7:** Commit `feat(site): finish the colourful SEO shell and route table`.
 
 ---
 

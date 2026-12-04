@@ -234,3 +234,44 @@ Two template decisions worth keeping visible: related links are filtered to the 
 generator (the data's `related` arrays cross groups in twenty places, and `features.data.js` is C5's file), and
 the Run button keeps the tool's own name rather than lowercasing it, because "Run merge pdf" mislabels the
 primary action on a page that is otherwise naming the tool correctly everywhere else.
+
+## C7: what is indexed, what redirects, and what the router actually answered (probed 2026-12-04)
+
+`site/tools.html` is gone. The homepage is the catalogue, so the retired page redirects in both spellings and
+the sitemap now lists **40 extensionless URLs**: `/`, `/financial`, `/support`, `/legal` and the 36 feature
+pages. `generate-sitemap.mjs` no longer emits `.html`, so the sitemap and every page's own canonical agree for
+the first time — the disagreement C6 left behind is closed.
+
+The core pages were rebuilt on the warm shell: financial.html is now titled for the tools it ships
+("Bank statement and ledger tools" with three real cards linking `/features/bank-statement-to-xlsx`,
+`/features/ledger-guard`, `/features/portfolio-statements`), support.html keeps the Formspree endpoint and the
+"do not include document contents" warning but hands its inputs to the tokenised control rule instead of a
+`border-line` class, legal.html gained a canonical, and 404.html says `This page may have been removed.`,
+links `/#tools`, and stays `noindex` without a canonical of its own. GSAP, ScrollTrigger, the gradient heroes
+and the `#0b0f16` inline paint are out of all four, and the homepage carries a truthful `WebApplication` block
+with `offers.price = "0"` and no `aggregateRating` or `review`.
+
+**Runtime probe.** `npx wrangler pages dev deploy --port 8791` against the artifact from
+`npm run release:build`, then `curl -sI` (headers abridged to status + location):
+
+```
+/pricing.html    → 301  Location: /#free      /receipts.html   → 301  Location: /#free
+/pricing         → 301  Location: /#free      /receipts        → 301  Location: /#free
+/upgrade.html    → 301  Location: /#free      /download.html   → 301  Location: /#tools
+/upgrade         → 301  Location: /#free      /download        → 301  Location: /#tools
+/account.html    → 301  Location: /#free      /tools.html      → 301  Location: /#tools
+/account         → 301  Location: /#free      /tools           → 301  Location: /#tools
+/usage.html      → 301  Location: /#free      /features/compare-pdf.html → 404 Not Found
+/usage           → 301  Location: /#free      /nope.html                 → 404 Not Found
+```
+
+Every response also carried the hardened headers (`Strict-Transport-Security`, the CSP,
+`X-Frame-Options: DENY`), and the two removed paths answered a genuine 404 rather than the homepage — the
+soft-404 failure mode a catch-all rule creates. `npm run check:release` reports 74 passed, 0 failed over the
+same artifact, including all fourteen redirect keys and `/features/compare-pdf.html`.
+
+Two honesty fixes the rebuild surfaced, both in copy that predated this plan: the privacy policy still said
+the processing libraries come from jsDelivr and that the browser stores a theme choice. Neither is now true —
+every library is vendored under `site/assets/vendor/`, no page or script holds a remote `src`/`href`, and C2
+removed the theme switch — so the paragraphs say what the site does instead. And the financial page promised a
+"first statement run free", which implied a meter the product no longer has.

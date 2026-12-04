@@ -19,7 +19,7 @@ describe('SEO metadata on generated feature pages', () => {
   it('a sample feature page has an absolute canonical + og:url', () => {
     const html = readFileSync(resolve(ROOT, 'site/features/merge-pdf.html'), 'utf8');
     // extensionless, because Pages answers /features/x.html with a 308 to /features/x — the canonical is
-    // the URL the site wants indexed. The sitemap still lists the .html form until C7 rewrites it.
+    // the URL the site wants indexed, and the form the sitemap now lists too.
     expect(html).toMatch(/<link rel="canonical" href="https:\/\/prismfilehero\.com\/features\/merge-pdf">/);
     expect(html).toMatch(/property="og:url" content="https:\/\/prismfilehero\.com\/features\/merge-pdf"/);
     expect(html).toMatch(/property="og:image" content="https:\/\//); // absolute, not relative
@@ -38,10 +38,13 @@ describe('sitemap + robots', () => {
     const xml = readFileSync(sitemapPath, 'utf8');
     expect(xml).toMatch(/^<\?xml version="1\.0"/);
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
-    for (const s of slugs) expect(xml).toContain(`https://prismfilehero.com/features/${s}.html`);
-    for (const p of ['https://prismfilehero.com/', 'https://prismfilehero.com/tools.html', 'https://prismfilehero.com/financial.html']) {
-      expect(xml).toContain(p);
-    }
+    // extensionless, the same form every canonical declares, because Pages 308s `X.html` down to `X`
+    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    for (const s of slugs) expect(locs, `sitemap lost ${s}`).toContain(`https://prismfilehero.com/features/${s}`);
+    expect(locs).toContain('https://prismfilehero.com/');
+    for (const p of ['financial', 'support', 'legal']) expect(locs).toContain(`https://prismfilehero.com/${p}`);
+    expect(locs.some((u) => u.includes('.html')), 'the sitemap lists a redirected form').toBe(false);
+    expect(locs.some((u) => u.includes('/tools')), 'the sitemap still lists the retired tools page').toBe(false);
     // balanced <url> tags
     expect((xml.match(/<url>/g) || []).length).toBe((xml.match(/<\/url>/g) || []).length);
   });

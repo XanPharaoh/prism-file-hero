@@ -160,7 +160,7 @@ for (const path of ['/', '/tools.html', '/assets/site.js']) {
   ok(`${path}'s CSP names no captcha or identity host`, !/challenges\.cloudflare\.com/.test(csp) && !/clerk/i.test(csp), csp.slice(0, 200));
   await response.body?.cancel?.();
 }
-for (const path of ['/features/merge-pdf.html', '/features/bank-statement-to-xlsx.html', '/tools.html', '/financial.html', '/legal.html', '/support.html']) {
+for (const path of ['/features/merge-pdf.html', '/features/bank-statement-to-xlsx.html', '/404.html', '/financial.html', '/legal.html', '/support.html']) {
   const d = await doc(path);
   ok(`page ${path} serves the marketing document`, !d.isApp && /PDF|tool|statement|Prism|support|financ/i.test(d.text), d.text.slice(0, 60));
 }
@@ -188,7 +188,7 @@ const apiOnPages = await fetch(`${PAGES}/api/health`).then((r) => r.status).catc
 ok('Pages does not serve /api/* (Worker origin stays separate)', apiOnPages === 404, `status=${apiOnPages}`);
 
 // 5. A missing file is an error, not some other page (the failure mode a naive SPA fallback creates)
-for (const missing of ['/assets/does-not-exist.js', '/assets/does-not-exist.css', '/definitely-not-here.html']) {
+for (const missing of ['/assets/does-not-exist.js', '/assets/does-not-exist.css', '/definitely-not-here.html', '/features/compare-pdf.html']) {
   const r = await fetch(`${PAGES}${missing}`);
   const body = await r.text();
   const isAppDoc = /id="root"/.test(body) && /\/app\/assets\/index-/.test(body);
