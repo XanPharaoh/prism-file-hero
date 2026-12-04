@@ -367,6 +367,21 @@ Pending owner decisions carried to the end of the plan: (1) keep or remove inter
 defaults to KEEP, which is spec decision 2 unchanged; (2) copy for the unknown donation state (D5);
 (3) --line-strong #8A8178 in the approved palette (C2).
 
+Task B1: Ruling: B1 deleted the pages, so it also deletes their tests. The suite gate came back with
+`tests/clerkVendor.test.ts` and `tests/upgradePage.test.ts` unable to collect (subjects gone: the Clerk vendor
+mirror and `site/assets/upgrade.js`) and three cases in `tests/siteDownloadsRemoval.test.ts` reading
+`site/pricing.html`/`site/account.html`. Plan B2 Step 7 owns those deletions; doing them in B1 is the part B1
+forced, and leaving a red suite trains the reader to ignore one. The download-surface cases in
+`siteDownloadsRemoval.test.ts` describe a page that really is gone, so they stay; the two pricing/account
+describes became one case asserting the files do not exist. — Cost if wrong: B2 finds tests it expected to
+delete already deleted; nothing else.
+
+Task B1: Ruling: sitemap `CORE` is `["", "tools", "financial"]`, not the set first written in the brief. Step 6
+says "remove pricing/account from the core list" and says nothing about `tools.html`; dropping the tool index
+from the sitemap is an SEO loss no task in this plan asked for. 39 URLs, and `support.html`/`legal.html` stay
+out because they were never in the sitemap — Plan C's call. All three sitemap assertions say 39. — Cost if
+wrong: a tool index disappears from the sitemap.
+
 Task B3: Ruling: the static "no paid system" scan is scoped to the Worker's own shipped files (worker/src/**.ts and worker/wrangler.toml), not the repository — the same files npx vitest run --coverage attributes to the Worker build — because scripts/*.mjs are Plan B5's declared file list (they are deleted there, not here) and supabase/migrations/*.sql are immutable historical records that must keep naming the RPCs they created. A repo-wide grep would make B3 unpassable without violating two standing constraints. — Cost if wrong: a paid path outside worker/ survives B3 unnoticed; it is caught by B5's release gate instead, which is where it belongs.
 
 Task B3: Ruling: `scripts/quota-policy-check.mjs` and its `npm run check:quota` entry are deleted here, not in B5 — Step 6 authorises deleting retired check scripts "once grep finds no references", and this one reads `worker/src/usageTracker.ts`, so leaving it would ship a gate that dies with ENOENT rather than one that fails. B5 Step 5 still owns the scripts that only assert on paid behaviour (paypal-*, clerk-pair, auth-isolation, backend, privilege, paid-output, checkout, prod-auth). — Cost if wrong: AGENTS.md §2 still names `npm run check:quota` in the mandatory gate list, so the protocol now points at a command that no longer exists; that line is B5/B7 documentation work, and the first person to follow AGENTS.md literally hits "missing script".
