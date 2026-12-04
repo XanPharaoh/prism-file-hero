@@ -39,12 +39,67 @@ cutover rather than overdue.
       (fresh install, upgrade in place, dump/restore) and fails if any billing or usage object survives. It must
       print `5 passed, 0 failed`. CI never runs it and never applies a schema.
 
-## Later plans, for completeness
+## Plan C — shipped in the tree, owner-side steps still due
 
-The guide lists owner-only rows for Plan C (approve the mockups in writing before Task 2; submit the new sitemap
-in Google Search Console after shipping) and Plan D (confirm the PayPal REST app is a **Business** app with
-standard checkout enabled, in live and sandbox; then set the live bindings and secrets, deploy, and make one real
-$3 donation and record what PayPal shows). They are not due in Plan B.
+Plan C (the warm task-first redesign and the SEO surface) is complete in code: the owner approved the C1
+mockups in writing on 2026-02-03, and Tasks C2–C8 each carry their own gate in
+`docs/audit/baseline.md`. Two owner steps remain outside the repository:
+
+- [ ] **Submit the new sitemap after the first production deploy of this branch.** It now lists exactly 40
+      extensionless URLs (`/`, `/financial`, `/support`, `/legal` and the 36 tool pages) and no longer contains
+      `tools.html`, which is retired. Submit `https://prismfilehero.com/sitemap.xml` in Google Search Console
+      and ask it to recrawl.
+      *Why:* the old index still points at pages this branch 301s away from.
+
+## Plan D — donations: the live-money steps, in order
+
+Nothing here can be done by an agent, and no step is optional except step 2. No secret value belongs in chat,
+in a commit, or in a log.
+
+- [ ] **1. Confirm the PayPal REST app, in both environments.** It must be a **Business** app with **standard
+      checkout / Orders v2** enabled — not subscriptions-only — for the live app *and* the sandbox app.
+      *Why:* this product creates and captures one-time Orders v2 payments. A subscriptions-only app cannot do
+      it, and the failure only shows up when a real visitor presses the button.
+- [ ] **2. Optional but strongly recommended — prove the sandbox first.** With the sandbox credentials in the
+      environment:
+      ```bash
+      node scripts/donation-sandbox-check.mjs
+      # open the printed approval URL in a browser, approve with a sandbox buyer account
+      node scripts/donation-sandbox-check.mjs --capture <orderId>
+      ```
+      It prints `order created`, the approval host and the URL, then stops; `--capture` prints only the status.
+      It refuses to run against live, refuses to run without both credentials, never approves anything itself and
+      never writes the URL to a file.
+- [ ] **3. Set the two production secrets** (no values in this file, in chat, or in a commit):
+      ```bash
+      cd worker
+      npx wrangler secret put PAYPAL_CLIENT_ID
+      npx wrangler secret put PAYPAL_SECRET
+      ```
+      **Use no `--env` flag.** The plan's draft said `--env production`; there is no `[env.production]` block in
+      `worker/wrangler.toml` — the *default* configuration is production (`name = "prism-worker"`), and the only
+      named environments are `localtest` and `staging`. Passing `--env production` would create a fourth,
+      unreferenced environment and leave production without credentials.
+- [ ] **4. Confirm the production configuration** in the default `[vars]` block of `worker/wrangler.toml`:
+      `PAYPAL_ENV = "live"` and `FRONTEND_URL = "https://prismfilehero.com"`. (The plan's draft called this
+      `[env.production]`; the same correction as step 3 applies.) `tests/workerFreeCore.test.ts` fails if either
+      moves, or if a credential value is ever written into the file.
+- [ ] **5. Deploy through the normal `main` workflow.** `.github/workflows/deploy.yml` runs on push to `main`;
+      it holds no payment credential, so it cannot be the step that turns money on — step 3 is.
+- [ ] **6. Make one real $3 donation** as a normal visitor, from the live site. Confirm the page shows
+      `Thank you — PayPal confirmed your donation.` and that PayPal shows the payment in the Business account.
+      **Record the fee and the settled amount from PayPal's own records only** — this product stores nothing
+      about a donation and cannot report one.
+- [ ] **7. Optionally refund the test donation** in the PayPal dashboard. A refund proves the money was real and
+      that nothing in this repository depends on keeping it.
+
+**What is already proven without any of this** (so a skipped step is a visible choice, not a silent gap): the
+source contracts and the mocked PayPal requests (`tests/paypalOrdersClient.test.ts`, 20), the five page states in
+jsdom (`tests/donatePage.test.ts`, 17), the anonymous routes and their refusals (`tests/donationRoutes.test.ts`,
+17, plus `scripts/worker-routes-check.mjs` 37), the entry points and the artifact's absence of any PayPal surface
+(`tests/donationEntryPoints.test.ts`, 11, and `release-artifact-check` 81), and the sandbox guard
+(`tests/donationSandboxCheck.test.ts`, 10). **Not proven until steps 2 and 6 run: that these PayPal credentials
+can open and capture an order. No real donation has been made.**
 
 ## What the repository already guarantees
 

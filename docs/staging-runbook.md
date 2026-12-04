@@ -8,6 +8,39 @@
 > today, read `AGENTS.md` §2 and `docs/community-cutover-owner-actions.md`. The numbers below are not re-runnable
 > and must not be quoted as current.
 
+## Current staging procedure — the free product (2026-12-04)
+
+Everything below this heading, and everything after it in this file, is the historical paid-product record.
+**This section replaces it.** The product no longer has a database, an auth provider, a plan table, a usage
+ledger or a webhook, so staging is three steps, not eight:
+
+1. **Staging KV** (unchanged, still needed): `npx wrangler kv namespace create STAGING_KV --text`, then put the
+   id in `[[env.staging.kv_namespaces]]` in `worker/wrangler.toml`. It is bound as `KV` so the code is
+   identical, and it stays separate from production because the device records live there.
+2. **Staging secrets** — exactly two, both for the PayPal *sandbox* app:
+   ```bash
+   cd worker
+   npx wrangler secret put PAYPAL_CLIENT_ID --env staging
+   npx wrangler secret put PAYPAL_SECRET    --env staging
+   ```
+   No Supabase key, no Clerk key, no `PAYPAL_WEBHOOK_ID`, no `PAYPAL_PLAN_*`: nothing receives a webhook and
+   there is no plan to reference. `[env.staging.vars]` already pins `PAYPAL_ENV = "sandbox"`,
+   `FRONTEND_URL = "https://prism-file-hero-staging.pages.dev"` and the staging origin allowlist, because
+   wrangler does not inherit `[vars]` into `[env.*]`.
+3. **Deploy and verify:**
+   ```bash
+   npm ci && npm run release:build && npm run check:release
+   cd worker && npx wrangler deploy --env staging
+   node scripts/staging-probe.mjs
+   ```
+   `check:release` proves the artifact carries no PayPal SDK, no `paypalobjects`, no PayPal iframe or script
+   source, no `PAYPAL_` credential name in any static file, and no PayPal host in the CSP.
+
+**Optional, before production:** prove the sandbox credentials really open and capture an order —
+`node scripts/donation-sandbox-check.mjs`, approve the printed URL with a sandbox buyer, then
+`node scripts/donation-sandbox-check.mjs --capture <orderId>`. The script refuses to run against live, refuses
+to run without both credentials, never approves anything itself, and writes nothing to disk.
+
 Isolated pre-production target: **staging Worker + staging Supabase project + staging Pages
 project**, PayPal **sandbox**, Clerk **development instance**, no paid AI provider keys.
 

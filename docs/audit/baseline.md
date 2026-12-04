@@ -2930,3 +2930,52 @@ references the chain skipped the secrets scan, continued into `release:build`, a
 pass was not a pass. The versions were refreshed, and every gate since — including the one above — runs each
 step as its own statement under `set -e`. Nothing in CI was affected: `.github/workflows/deploy.yml` runs its
 own steps separately.
+
+
+## 2026-12-04 — Plan C shipped: the warm task-first site, measured across viewports
+
+See the 2026-12-04 sections of `docs/superpowers/plans/notes/C-discovery.md` for the per-task measurements
+(C2 tokens, C3 brand, C4 homepage, C5 copy data, C6 tool template, C7 routing) and
+`.superpowers/sdd/C-task-first-redesign-seo/progress.md` for the rulings. The acceptance numbers are in the
+C8 section above; the headline is that **no shipped page carries dark-theme paint any more**, the homepage is
+the whole 36-tool catalogue, and every generated tool page puts the uploader above the fold (y=272–298 at
+390×844).
+
+## 2026-12-04 — Plan D shipped: optional PayPal donations, with no paid side effect anywhere
+
+Plan D (`docs/superpowers/plans/community/D-paypal-donations.md`) adds a donation path and nothing else: no
+account, no entitlement, no receipt, no webhook, no database record, and no plan. Tasks D0–D7 each carry their
+own gate line in `.superpowers/sdd/D-paypal-donations/progress.md`.
+
+**Proven in this repository, against the committed tree:**
+
+| Layer | Check | Result |
+| :--- | :--- | :--- |
+| money rules | `tests/donationPolicy.test.ts` | 7 — three presets only, USD, the order-id shape, and the brief's own mutation (a fourth preset) failing two tests |
+| provider client | `tests/paypalOrdersClient.test.ts` | 20 — exact create body, token cached per host+credential, payer-action/approve link selection, five foreign-host refusals, capture refusals before any POST, `ORDER_ALREADY_CAPTURED` re-read, capture-status-not-order-status; mutations 5/5 |
+| anonymous routes | `tests/donationRoutes.test.ts` | 17 — create with no credential, 403 before the provider, five malformed bodies + a 1025-byte body all 400, malformed id 400, 404 for an unhandled subpath, 409/502 mapped without leaking provider text, 429 with `Retry-After`, KV keys never holding the raw IP, and a source scan finding no session/plan/usage call |
+| live HTTP | `scripts/worker-routes-check.mjs` | 37 passed, 0 failed against a `--env localtest` Worker — including the six donation refusals, all of which happen before PayPal is contacted |
+| page states | `tests/donatePage.test.ts` | 17 — one create per double click, no navigation for `http:`/`javascript:`/lookalike hosts, zero fetches for a missing or malformed token, 202 never reading as thank-you, a network error never reading as "no donation was captured", token stripped from the URL; mutations 5/5 |
+| sandbox guard | `tests/donationSandboxCheck.test.ts` | 11 — refuses without credentials, refuses `live` and refuses an unset `PAYPAL_ENV`, never calls fetch on a refusal, probe marker equals the Worker's, and `--capture` refuses an order whose marker, intent or unit count is not ours |
+| entry points | `tests/donationEntryPoints.test.ts` | 11 — nav + footer + one homepage `data-section="community"` + one support sentence, all `/donate`; no donation wording inside `#tool-mount` on any of the 36 pages; sitemap still exactly 40 URLs with no donate |
+| artifact | `scripts/release-artifact-check.mjs` | 81 passed, 0 failed — donate.html ships with `noindex`, is absent from the sitemap, no `paypal.com/sdk` / `paypalobjects` / PayPal script or iframe source anywhere, no `PAYPAL_` name in a static file, and no PayPal host in `script-src`, `frame-src`, `connect-src`, `img-src` or `worker-src` |
+| whole tree | `npx vitest run` | 104 files, 1134 passed, 5 skipped |
+| redesign regression | `tests/e2e/site-visibility.mjs` · `tests/e2e/community-redesign.mjs` · render probe | 44 / 98 / 18 views — all pass; the donation page measures lowest pair 4.98:1 |
+
+**What the sandbox would add, and only the owner can do it:** that a real PayPal REST app can open and capture
+an Orders v2 payment with the credentials about to be set. No mocked test can prove that, and a mocked test that
+appeared to would be worth nothing. `node scripts/donation-sandbox-check.mjs` is the one-command way to prove it
+in sandbox before touching live.
+
+**Not proven: live Orders capability; no real donation has been made.** No live PayPal call, no live
+credential, no production secret change and no deploy happened in this work, and none can: the credential steps
+are owner-terminal steps (`docs/community-cutover-owner-actions.md`, "Plan D"), and `.github/workflows/deploy.yml`
+holds no payment credential.
+
+**One incident, recorded in full in the Plan D ledger.** While D3 was being written, an early draft of the new
+`scripts/worker-routes-check.mjs` assertions sent a **valid** create at the localtest Worker. That Worker reads
+the operator's git-ignored `worker/.dev.vars.localtest`, which still carries the paid product's **sandbox**
+credentials, so the request reached PayPal and returned a real sandbox order (`CREATED`, never captured, no money
+moved, expires on its own). The check now asserts only answers the Worker can give before it speaks to PayPal at
+all, and the file says why in a comment. The order was deliberately left to expire rather than voided, because
+voiding would have been a second live API call made on the owner's credentials without instruction.
