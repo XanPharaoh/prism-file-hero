@@ -72,7 +72,7 @@
 - [x] **Step 3:** Make the SVG a simple prism/document mark with a legible `PDF` label in coral/amber/sky, taken from the approved mockup.
 - [x] **Step 4:** `build-brand-assets.mjs` renders the SVG to every PNG size and a 1200×630 social card (an HTML page screenshotted with the installed Playwright Chromium), and writes the ICO. Update the manifest colours.
 - [x] **Step 5:** Run `node scripts/build-brand-assets.mjs` (expect exit 0), then run the tests. Expect: PASS.
-- [ ] **Step 6:** Open `og-image.png` and check that the wordmark and `PDF` are readable. Commit `feat(site): add the PDF-legible brand assets`.
+- [x] **Step 6:** Open `og-image.png` and check that the wordmark and `PDF` are readable. Commit `feat(site): add the PDF-legible brand assets`.
 
 ---
 
