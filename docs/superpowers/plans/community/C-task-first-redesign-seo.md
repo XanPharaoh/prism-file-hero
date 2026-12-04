@@ -115,7 +115,7 @@
 - [x] **Step 1: Write the tests:** 36 `seoTitle` values, unique, ≤ 65; 36 `seoDescription` values, unique, length within 120–165; `/pdf/i` appears in the title or the description; banned words are absent; the `pdf-to-excel` rules hold.
 - [x] **Step 2:** Run. Expect: FAIL.
 - [x] **Step 3:** Write the 72 strings. Work one group at a time and rerun the test after each group.
-- [ ] **Step 4:** Run. Expect: PASS. Commit `feat(site): add unique PDF-intent titles and descriptions`.
+- [x] **Step 4:** Run. Expect: PASS. Commit `feat(site): add unique PDF-intent titles and descriptions`.
 
 ---
 
