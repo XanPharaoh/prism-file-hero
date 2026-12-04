@@ -160,3 +160,32 @@ silently renders nothing is the failure mode to watch for in C8's browser gates 
 Two debts the render made visible, both already owned elsewhere in the plan: 42 `theme-color` metas still say
 `#0b0f16` (C4/C6/C7 rewrite the files holding them), and `og:image` is relative on the 6 core pages but
 absolute on the 36 feature pages (C7 settles the canonical form).
+
+## C4: the homepage became the catalogue (measured 2026-12-04)
+
+`site/index.html` now carries the spec's order and nothing else: task-led hero with a labelled search box,
+five chapters of tiles, the three-tile financial band, the free statement, the support invitation. The tiles
+are rendered by `mountHomeCatalogue()` in site.js from `PRISM.ALL`, each one an `<a href="/features/<slug>">`
+with its group's tint on the 40 px icon chip. The demo window, `#pdf-input`, the job buttons, the GSAP hero
+entrance, the financial hero image and the tools doorway are gone, together with their CSS and 200 lines of
+demo JS; the homepage no longer loads an animation library at all.
+
+**Measured in the browser** (`node tests/e2e/site-visibility.mjs`, rewritten to 50 checks, all passing at
+1440×1000 and 390×844): 36 tiles on the page and 36 visible; chapter headings in contract order; every tile
+has an accessible name; 0 px horizontal overflow; `color-scheme` is `light` and the body paints
+`rgb(255, 249, 242)`; tile name 15.7:1 and summary 5.5:1 on the tile; icon mark on its tint ≥3:1 for all six
+groups; `excel` shows `pdf-to-excel` and nothing unrelated; `zzzz` leaves 0 tiles and says
+`No tool matches “zzzz”.`; a `<img src=x onerror=alert(1)>` query creates no element; clearing restores 36;
+and a same-origin spider of every link in `main`, the nav and the footer returns 200 for all of them. The
+local server maps `/features/merge-pdf` → `features/merge-pdf.html`, the way Pages does, so the spider tests
+the link form the site actually ships rather than a shape only the test understands.
+
+**One defect only the screenshots caught:** at 390 px the fixed nav pill overlapped the top of the `h1`
+(`pt-16` = 64 px against a pill that ends near 72 px). The hero now starts at `pt-28 md:pt-36`. No assertion
+saw it — the heading was present, reachable and readable; it was simply behind the pill. C8 should keep
+screenshot review, not only numeric checks, in its acceptance list.
+
+**Left for the tasks that own them:** homepage JSON-LD (`WebApplication`, `offers.price = "0"`, no
+`aggregateRating`) is C7 Step 1's assertion and is not on the page yet; `mountTools()` and `mountFinBand()`
+now serve only `site/tools.html`, which C7 deletes; `mountTicker()` already serves nothing, because no page
+carries `[data-ticker]`.

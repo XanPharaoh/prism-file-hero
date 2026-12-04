@@ -19,6 +19,12 @@
   --tint-mint:#DFF2E6;
   --tint-lavender:#E9E6F8;
   --tint-teal:#DAEFEF;
+  /* The four marks that are not also the accent or the credit token: the homepage chapters and, from C6,
+     the per-group icon chips paint with these. */
+  --mark-amber:#A8630B;
+  --mark-sky:#1F5FA8;
+  --mark-lavender:#5B44B8;
+  --mark-teal:#0F6E74;
   /* Names the pages that Plan C has not rewritten yet still paint with, folded onto the warm values.
      C4 (home), C6 (tool pages) and C7 (core pages) drop the references and this alias group with them. */
   --slab:var(--bg);
@@ -87,43 +93,46 @@ details[open] .faq-plus{transform:rotate(45deg);}
 .bank-chip{display:flex;align-items:center;gap:.75rem;border:1px solid var(--line);background:var(--surface);border-radius:.9rem;padding:.85rem 1rem;}
 .bank-mono{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:.6rem;background:var(--bg);font-family:'Geist Mono',ui-monospace,monospace;font-size:.8rem;font-weight:600;color:var(--ink);letter-spacing:.02em;}
 
-/* hero: popular-job chips */
-.job-chip{border-color:var(--line);color:var(--muted);background:var(--surface);transition:transform .25s ease,border-color .25s ease,background .25s ease;}
-.job-chip:hover{transform:translateY(-2px);border-color:var(--accent);background:color-mix(in srgb, var(--accent) 6%, var(--surface));}
-
-/* hero: live demo window */
-.demo-window{border:1px solid var(--line);border-radius:1rem;background:var(--surface);box-shadow:0 44px 120px -50px rgba(23,32,42,.35);}
-.demo-titlebar{border-bottom:1px solid var(--line);background:var(--bg);}
-.demo-tab{border:1px solid transparent;border-radius:.5rem;padding:.35rem .7rem;font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;color:var(--muted);white-space:nowrap;transition:color .2s ease,background .2s ease;}
-.demo-tab:hover{color:var(--ink);}
-.demo-tab[aria-selected="true"]{color:var(--ink);background:var(--bg);border-color:var(--line);}
-.demo-scene{opacity:0;visibility:hidden;}
-.demo-scene.is-live{opacity:1;visibility:visible;}
-/* The drop column and the job panel stack on phones: the divider follows the stacking direction,
-   and only the drop target keeps a minimum height. A min-height on the whole grid stretched both
-   auto rows (align-content: stretch), leaving ~300px of empty card between them. */
-#drop-zone{cursor:pointer;transition:background .25s ease;border-bottom:1px solid var(--line);}
-@media (min-width:768px){
-  #drop-zone{border-bottom:0;border-right:1px solid var(--line);}
+/* homepage catalogue: the whole product, one tile per tool */
+.home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;}
+@media (min-width:640px){.home-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:.9rem;}}
+@media (min-width:1024px){.home-grid{grid-template-columns:repeat(4,minmax(0,1fr));}}
+.home-tile{display:flex;flex-direction:column;align-items:flex-start;gap:.55rem;border:1px solid var(--line);
+  border-radius:1rem;background:var(--surface);padding:1rem;text-decoration:none;
+  transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease;}
+.home-tile-name{font-family:'Outfit',ui-sans-serif,sans-serif;font-weight:600;font-size:15px;line-height:1.25;color:var(--ink);}
+.home-tile-tag{font-size:13px;line-height:1.45;color:var(--muted);}
+.home-chip{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:.75rem;
+  background:var(--tint,var(--bg));color:var(--mark,var(--ink));}
+.home-chapter+.home-chapter,.home-band{margin-top:2.5rem;}
+.home-chapter-top{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;margin-bottom:.8rem;}
+.home-chapter-top h2{font-family:'Outfit',ui-sans-serif,sans-serif;font-weight:700;letter-spacing:-.01em;color:var(--ink);font-size:clamp(1.15rem,2vw,1.5rem);}
+.home-count{font-family:'Geist Mono',ui-monospace,monospace;font-size:11px;color:var(--muted);}
+.home-band{border:1px solid var(--line-strong);border-radius:1.25rem;background:var(--bg);padding:1.25rem;}
+.home-empty{margin-top:1.5rem;text-align:center;font-size:15px;color:var(--muted);}
+.home-panel{border:1px solid var(--line);border-radius:1.25rem;background:var(--surface);padding:1.5rem;}
+.home-panel-h{font-family:'Outfit',ui-sans-serif,sans-serif;font-weight:700;letter-spacing:-.01em;color:var(--ink);font-size:clamp(1.3rem,2.6vw,1.9rem);}
+.home-facts{list-style:none;margin:0;padding:0;display:grid;gap:.6rem;font-size:15px;color:var(--ink);}
+.home-facts li{border-left:2px solid var(--accent);padding-left:.85rem;}
+.home-cta{display:inline-block;margin-top:1.1rem;background:var(--accent);color:var(--on-accent);border-radius:9999px;
+  padding:.7rem 1.5rem;font-family:'Outfit',ui-sans-serif,sans-serif;font-weight:600;font-size:15px;text-decoration:none;}
+.home-cta:hover{background:var(--accent-hover);}
+/* one tint and one mark per chapter, so the group reads before the name does */
+[data-group="organize"]{--tint:var(--tint-coral);--mark:var(--accent);}
+[data-group="convert"]{--tint:var(--tint-amber);--mark:var(--mark-amber);}
+[data-group="optimize"]{--tint:var(--tint-sky);--mark:var(--mark-sky);}
+[data-group="security"]{--tint:var(--tint-mint);--mark:var(--credit);}
+[data-group="ocr"]{--tint:var(--tint-lavender);--mark:var(--mark-lavender);}
+[data-group="financial"]{--tint:var(--tint-teal);--mark:var(--mark-teal);}
+@media (hover:hover){
+  .home-tile:hover{transform:translateY(-2px);border-color:var(--line-strong);box-shadow:0 14px 30px -20px rgba(23,32,42,.4);}
 }
-#drop-zone:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
-.drop-frame{border:1.5px dashed var(--line-strong);transition:border-color .25s ease,background .25s ease;}
-#drop-zone.is-drop .drop-frame{border-color:var(--accent);background:color-mix(in srgb, var(--accent) 7%, var(--surface));}
-/* idle invite: breathing dashed frame + bobbing icon, only while empty */
-.demo-scene[data-scene="merge"]:not(.has-files):not(.is-magic) .drop-frame{animation:dropPulse 2.8s ease-in-out infinite;}
-.demo-scene[data-scene="merge"]:not(.has-files):not(.is-magic) .drop-icon{animation:dropBob 2.8s ease-in-out infinite;}
-@keyframes dropPulse{0%,100%{border-color:var(--line-strong);}50%{border-color:var(--accent);}}
-@keyframes dropBob{0%,100%{transform:translateY(0);}50%{transform:translateY(-4px);}}
-#drop-list{scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent;}
-/* magic: the output page breathes while merging — a tint flash, no shine to paint */
-.demo-scene[data-scene="merge"].is-magic .magic-shine{animation:magicPulse 1.1s ease-in-out infinite;}
-@keyframes magicPulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);}50%{box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);}}
 @media (prefers-reduced-motion: reduce){
-  .demo-scene{opacity:1;visibility:visible;position:relative;}
-  .demo-scene + .demo-scene{margin-top:2rem;}
-  .demo-body{height:auto !important;}
-  .drop-frame,.drop-icon,.magic-shine{animation:none !important;}
+  .home-tile{transition:none;}
+  .home-tile:hover{transform:none;}
 }
+
+[hidden]{display:none !important;}
 
 /* accessibility: skip link */
 .skip-link{position:fixed;left:12px;top:-56px;z-index:100;background:var(--surface);color:var(--ink);padding:.6rem 1rem;border-radius:.6rem;font-family:'Outfit',ui-sans-serif,sans-serif;font-weight:600;font-size:.9rem;text-decoration:none;box-shadow:0 8px 24px -8px rgba(23,32,42,.4);transition:top .2s ease;}
@@ -134,22 +143,14 @@ details[open] .faq-plus{transform:rotate(45deg);}
   a:active,button:active,.tool-card:active,.job-chip:active,.filter-btn:active{filter:brightness(.93) saturate(.92);}
 }
 
-/* job buttons in the live demo */
-[hidden]{display:none !important;}
-.job-btn{display:flex;align-items:center;justify-content:space-between;gap:.5rem;text-align:left;border:1px solid var(--line);border-radius:.6rem;padding:.6rem .75rem;font-family:'Outfit',ui-sans-serif,sans-serif;font-size:13px;font-weight:500;color:var(--ink);background:var(--surface);cursor:pointer;transition:border-color .2s ease,background .2s ease,transform .2s ease;}
-.job-btn:hover:not(:disabled){border-color:var(--accent);background:color-mix(in srgb, var(--accent) 6%, var(--surface));transform:translateY(-1px);}
-.job-btn:disabled{opacity:.4;cursor:not-allowed;}
-.job-tag,.job-lock{font-family:'Geist Mono',ui-monospace,monospace;font-size:9px;letter-spacing:.08em;text-transform:uppercase;padding:.1rem .35rem;border-radius:.3rem;flex-shrink:0;}
-.job-tag{background:var(--tint-mint);color:var(--credit);}
-.job-lock{background:var(--bg);color:var(--muted);}
-.job-app{cursor:pointer;}
 
 /* ============================================================
    TRANSITIONAL PAGE PAINT (Plan C)
-   Every page still carries hard-coded colours from the abandoned dark design. These rules hold those
-   pages readable and flat on the warm canvas until the task that owns them rewrites their markup:
-   index.html in C4, the generated tool pages in C6, the rest of the core pages in C7. Deleting this
-   section is part of finishing those tasks, not a cleanup to do here.
+   Pages Plan C has not rewritten yet still carry hard-coded colours from the abandoned dark design, and
+   these rules hold them readable and flat on the warm canvas until the task that owns each one rewrites
+   its markup: the generated tool pages in C6, and financial/support/legal/404/tools in C7. (index.html
+   owed a share of this and C4 paid it: the homepage now paints with tokens only.) Deleting this section
+   is part of finishing those tasks, not a cleanup to do here.
    ============================================================ */
 /* the decorative glows and the film grain were dark-theme furniture; the canvas is flat now */
 body::after{display:none !important;}
@@ -175,17 +176,6 @@ img[src*="hero-"],img[src*="scan-rescue"],img[src*="tools-archive"],img[src*="re
 [style*="color:rgb(255,255,255"],[style*="color:rgba(255,255,255"]{color:var(--ink) !important;}
 .btn-accent,.bg-white,.btn-accent *,.bg-white *,[style*="background:var(--accent)"],[style*="background:var(--ink)"],
 [style*="background:var(--accent)"] *,[style*="background:var(--ink)"] *{color:var(--on-accent) !important;}
-/* the live demo card keeps its own light-on-dark chrome inside the hero that is still there */
-#demo-window{
-  --slab:var(--surface);
-  --slab-ink:var(--ink);
-  --slab-muted:var(--muted);
-  --slab-line:var(--line);
-  background:var(--slab) !important;
-  border-color:var(--slab-line) !important;
-  box-shadow:0 24px 60px -34px rgba(23,32,42,.45);
-}
-#demo-window [style*="rgba(255,255,255,"]{background:var(--bg) !important;}
 .rounded-2xl,.rounded-xl{box-shadow:none !important;}
 footer{background:var(--bg) !important;color:var(--ink) !important;}
 footer a{color:var(--muted) !important;}

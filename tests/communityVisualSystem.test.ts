@@ -44,6 +44,10 @@ const TOKENS = {
   '--tint-mint': '#DFF2E6',
   '--tint-lavender': '#E9E6F8',
   '--tint-teal': '#DAEFEF',
+  '--mark-amber': '#A8630B',
+  '--mark-sky': '#1F5FA8',
+  '--mark-lavender': '#5B44B8',
+  '--mark-teal': '#0F6E74',
 } as const;
 
 /** The six icon marks approved with their tints in C-discovery; coral and mint are --accent and --credit. */
@@ -175,7 +179,8 @@ describe('the community palette', () => {
 
   it('keeps the leftover dark paint inside a bridge that names the task deleting it', () => {
     const bridge = css.slice(css.indexOf('TRANSITIONAL PAGE PAINT'));
-    for (const owner of ['C4', 'C6', 'C7']) {
+    // C4 rewrote index.html and dropped its share of the bridge; these two tasks still owe the rest
+    for (const owner of ['C6', 'C7']) {
       expect(bridge, `the transitional bridge no longer says ${owner} deletes it`).toContain(owner);
     }
     expect(bridge, 'the bridge paints a gradient of its own').not.toMatch(/gradient\s*\(/);
@@ -200,13 +205,19 @@ describe('the community palette', () => {
       const ratio = contrast(TOKENS[pair[0]], TOKENS[pair[1]]);
       expect(ratio, `${pair[0]} on ${pair[1]} is ${ratio.toFixed(2)}:1, needs 3:1`).toBeGreaterThanOrEqual(3);
     }
-    // the two tint/mark pairs the shared shell actually paints today: the demo's PDF chip and the job tags
-    for (const pair of [
-      ['--accent-hover', '--tint-coral'],
+    // each chapter's icon chip paints its mark on its tint: that is non-text, so the floor is 3:1, and the
+    // pair is checked rather than assumed because two of the six marks clear 4.5 and four do not
+    const tints: Array<[keyof typeof TOKENS, keyof typeof TOKENS]> = [
+      ['--accent', '--tint-coral'],
+      ['--mark-amber', '--tint-amber'],
+      ['--mark-sky', '--tint-sky'],
       ['--credit', '--tint-mint'],
-    ] as const) {
-      const ratio = contrast(TOKENS[pair[0]], TOKENS[pair[1]]);
-      expect(ratio, `${pair[0]} on ${pair[1]} is ${ratio.toFixed(2)}:1, needs 4.5:1`).toBeGreaterThanOrEqual(4.5);
+      ['--mark-lavender', '--tint-lavender'],
+      ['--mark-teal', '--tint-teal'],
+    ];
+    for (const [mark, tint] of tints) {
+      const ratio = contrast(TOKENS[mark], TOKENS[tint]);
+      expect(ratio, `${mark} on ${tint} is ${ratio.toFixed(2)}:1, needs 3:1 for an icon`).toBeGreaterThanOrEqual(3);
     }
     expect(white).toBe('#FFFFFF');
   });
@@ -214,7 +225,9 @@ describe('the community palette', () => {
 
 describe('the controls', () => {
   it('draws every border a visitor has to find from --line-strong', () => {
-    for (const selector of ['input', 'select', '.tool-drop', '.drop-frame']) {
+    // `input` is what gives the homepage search box (C4) its edge, and `.tool-drop` is the uploader the
+    // tool pages hand over to in C6; the demo's `.drop-frame` left with the demo window in C4
+    for (const selector of ['input', 'select', '.tool-drop']) {
       for (const border of borderDeclarations(selector)) {
         expect(border, `${selector} borders with something weaker than --line-strong`).toContain(
           'var(--line-strong)',

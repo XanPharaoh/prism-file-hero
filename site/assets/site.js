@@ -242,204 +242,99 @@
     }).join("");
   }
 
-  /* ---------------- hero demo window ---------------- */
-  var libQueue = null;
-  function ensureLib(cb) {
-    if (window.PDFLib) return cb(window.PDFLib);
-    if (libQueue) { libQueue.push(cb); return; }
-    libQueue = [cb];
-    var s = document.createElement("script");
-    s.src = "assets/vendor/pdf-lib.min.js";
-    s.integrity = "sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI";
-    s.crossOrigin = "anonymous";
-    s.onload = function () { var q = libQueue; libQueue = null; q.forEach(function (f) { f(window.PDFLib); }); };
-    s.onerror = function () { var q = libQueue; libQueue = null; q.forEach(function (f) { f(null); }); };
-    document.head.appendChild(s);
+  /* ---------------- homepage catalogue: every tool, one link each ---------------- */
+  // The grid is the product: the homepage has no demo window and no separate tools page to walk through,
+  // so this is the only place a visitor sees what exists. It reads PRISM.ALL and nothing else, and every
+  // string it renders goes through textContent — the search box is visitor input, and visitor input is
+  // never markup.
+  var CHAPTERS = ["organize", "convert", "optimize", "security", "ocr"];
+  var ICONS = {
+    organize: '<path d="M4 6h16M4 12h10M4 18h13"/>',
+    convert: '<path d="M4 9h12l-3-3M20 15H8l3 3"/>',
+    optimize: '<path d="M12 4v6M9 7l3 3 3-3M12 20v-6M9 17l3-3 3 3"/>',
+    security: '<path d="M12 3l7 3v6c0 4-3 6-7 9-4-3-7-5-7-9V6z"/>',
+    ocr: '<path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M8 12h8"/>',
+    financial: '<path d="M4 20h16M7 20v-6M12 20v-10M17 20v-4"/>',
+  };
+
+  function tileNode(tool) {
+    var a = document.createElement("a");
+    a.className = "home-tile";
+    a.setAttribute("data-tile", "");
+    a.setAttribute("data-group", tool.group);
+    a.href = "/features/" + tool.slug;
+    var chip = document.createElement("span");
+    chip.className = "home-chip";
+    chip.setAttribute("aria-hidden", "true");
+    chip.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[tool.group] || ICONS.organize) + "</svg>";
+    var name = document.createElement("span");
+    name.className = "home-tile-name";
+    name.textContent = tool.name;
+    var tag = document.createElement("span");
+    tag.className = "home-tile-tag";
+    tag.textContent = tool.tag;
+    a.appendChild(chip); a.appendChild(name); a.appendChild(tag);
+    return { node: a, hay: (tool.name + " " + tool.tag).toLowerCase() };
   }
 
-  function mountDemo() {
-    var win = document.getElementById("demo-window");
-    if (!win) return;
-    var zone = win.querySelector("#drop-zone");
-    var list = win.querySelector("#drop-list");
-    var idle = win.querySelector("#drop-idle");
-    var input = win.querySelector("#pdf-input");
-    var bar = win.querySelector(".demo-proc-bar");
-    var pEmpty = win.querySelector('[data-state="empty"]');
-    var pJobs = win.querySelector('[data-state="jobs"]');
-    var pResult = win.querySelector('[data-state="result"]');
-    var rTitle = win.querySelector("#result-title");
-    var rNote = win.querySelector("#result-note");
-    var rBadge = win.querySelector("#result-badge");
-    var rStats = win.querySelector("#result-stats");
-    var rDl = win.querySelector("#result-dl");
-    var jobGrid = win.querySelector("#job-grid");
-    var fileCount = win.querySelector("#file-count");
-    var docs = [], lastUrl = null, busy = false;
+  function chapterNode(group, tools) {
+    var section = document.createElement("section");
+    section.className = group === "financial" ? "home-band" : "home-chapter";
+    section.setAttribute("data-group", group);
+    var top = document.createElement("div");
+    top.className = "home-chapter-top";
+    var h2 = document.createElement("h2");
+    h2.textContent = group === "financial" ? "Bank statements and ledgers" : labelOf(group);
+    var count = document.createElement("p");
+    count.className = "home-count";
+    count.textContent = tools.length + (tools.length === 1 ? " tool" : " tools");
+    top.appendChild(h2); top.appendChild(count);
+    var grid = document.createElement("div");
+    grid.className = "home-grid";
+    return { section: section, top: top, grid: grid, count: count, heading: h2 };
+  }
 
-    function setState(name) {
-      [[pEmpty, "empty"], [pJobs, "jobs"], [pResult, "result"]].forEach(function (p) {
-        p[0].hidden = p[1] !== name;
+  function mountHomeCatalogue() {
+    var root = document.getElementById("home-catalogue");
+    if (!root) return;
+    var empty = document.getElementById("home-empty");
+    var search = document.getElementById("tool-search");
+    var buckets = {};
+    ALL.forEach(function (t) { (buckets[t.group] = buckets[t.group] || []).push(t); });
+    var order = CHAPTERS.concat(buckets.financial ? ["financial"] : []);
+    var tiles = [], chapters = [], counts = [];
+    order.forEach(function (group) {
+      if (!buckets[group]) return;
+      var c = chapterNode(group, buckets[group]);
+      buckets[group].forEach(function (t) {
+        var entry = tileNode(t);
+        tiles.push(entry);
+        c.grid.appendChild(entry.node);
       });
-    }
-    function sweep() {
-      if (!bar) return;
-      bar.style.transition = "none"; bar.style.width = "0";
-      requestAnimationFrame(function () { bar.style.transition = "width .7s ease-in-out"; bar.style.width = "100%"; });
-    }
-    function total() { return docs.reduce(function (s, d) { return s + (d.pages || 0); }, 0); }
-    function valid() { return docs.filter(function (d) { return d.doc; }); }
-
-    function addFiles(files) {
-      var pdfs = Array.prototype.filter.call(files, function (f) { return /\.pdf$/i.test(f.name) || f.type === "application/pdf"; });
-      if (!pdfs.length) return;
-      if (!docs.length && idle) { idle.style.opacity = "0"; idle.style.visibility = "hidden"; }
-      if (list) list.style.visibility = "visible";
-      pdfs.slice(0, 12 - docs.length).forEach(chip);
-      setState("jobs");
-    }
-
-    function chip(file) {
-      var row = document.createElement("div");
-      row.className = "demo-chip flex items-center gap-3 rounded-lg px-3 py-2.5";
-      row.style.cssText = "background:var(--bg);border:1px solid var(--line);";
-      var tag = document.createElement("span");
-      tag.className = "shrink-0 rounded font-mono text-[9px] px-1.5 py-0.5";
-      tag.style.cssText = "background:var(--tint-coral);color:var(--accent-hover);";
-      tag.textContent = "PDF";
-      var nm = document.createElement("span");
-      nm.className = "text-xs truncate"; nm.style.color = "var(--slab-ink)"; nm.textContent = file.name; nm.title = file.name;
-      var pg = document.createElement("span");
-      pg.className = "ml-auto shrink-0 font-mono text-[10px]"; pg.style.color = "var(--slab-muted)"; pg.textContent = "…";
-      row.appendChild(tag); row.appendChild(nm); row.appendChild(pg);
-      if (list) list.appendChild(row);
-      var entry = { doc: null, pages: 0 };
-      docs.push(entry);
-      ensureLib(function (PDFLib) {
-        if (!PDFLib) { pg.textContent = "n/a"; refresh(); return; }
-        file.arrayBuffer().then(function (buf) { return PDFLib.PDFDocument.load(buf, { ignoreEncryption: true }); })
-          .then(function (d) { entry.doc = d; entry.pages = d.getPageCount(); pg.textContent = entry.pages + " pp"; })
-          .catch(function () { pg.textContent = "unreadable"; })
-          .then(refresh);
-      });
-    }
-
-    function refresh() {
-      if (fileCount) { var n = docs.length; fileCount.textContent = n + (n === 1 ? " file" : " files") + (total() ? " · " + total() + " pp" : ""); }
-      if (jobGrid) Array.prototype.forEach.call(jobGrid.querySelectorAll("[data-job]"), function (b) {
-        var need = +b.getAttribute("data-needs") || 1;
-        var ok = valid().length >= need;
-        b.disabled = !ok;
-        b.title = ok ? "" : "Needs " + need + " valid PDF" + (need > 1 ? "s" : "");
-      });
-    }
-
-    function showResult(o) {
-      if (rTitle) rTitle.textContent = o.title;
-      if (rNote) rNote.textContent = o.note;
-      if (rStats) { rStats.hidden = !o.stats; if (o.stats) rStats.textContent = o.stats; }
-      if (rBadge) {
-        rBadge.textContent = o.badge || (o.bytes ? "Done · on this device" : "Read");
-        rBadge.style.background = o.ok === false ? "color-mix(in srgb,var(--accent) 10%,transparent)" : "color-mix(in srgb,var(--credit) 10%,transparent)";
-        rBadge.style.color = o.ok === false ? "var(--accent)" : "var(--credit)";
-      }
-      if (rDl) {
-        if (lastUrl) { URL.revokeObjectURL(lastUrl); lastUrl = null; }
-        if (o.bytes) {
-          lastUrl = URL.createObjectURL(new Blob([o.bytes], { type: "application/pdf" }));
-          rDl.href = lastUrl; rDl.setAttribute("download", o.filename || "prism.pdf");
-          rDl.textContent = "Download " + (o.filename || "prism.pdf");
-          rDl.hidden = false;
-        } else { rDl.hidden = true; rDl.removeAttribute("href"); }
-      }
-      setState("result");
-    }
-
-    var JOBS = {
-      merge: { needs: 2, run: function (PDFLib) {
-        return PDFLib.PDFDocument.create().then(function (out) {
-          return Promise.all(valid().map(function (d) {
-            return out.copyPages(d.doc, d.doc.getPageIndices()).then(function (ps) { ps.forEach(function (p) { out.addPage(p); }); });
-          })).then(function () { return out.save(); }).then(function (bytes) {
-            return { bytes: bytes, filename: "combined.pdf", title: "combined.pdf",
-              note: valid().length + " files, " + total() + " pages merged in your browser. Nothing uploaded." };
-          });
-        });
-      } },
-      rotate: { needs: 1, run: function (PDFLib) {
-        var d = valid()[0].doc;
-        d.getPages().forEach(function (p) { p.setRotation(PDFLib.degrees((p.getRotation().angle + 90) % 360)); });
-        return d.save().then(function (bytes) {
-          return { bytes: bytes, filename: "rotated.pdf", title: "rotated.pdf", note: "All " + d.getPageCount() + " pages turned 90 degrees." };
-        });
-      } },
-      meta: { needs: 1, run: function (PDFLib) {
-        var d = valid()[0].doc;
-        ["setTitle", "setAuthor", "setSubject", "setProducer", "setCreator"].forEach(function (m) { try { d[m](undefined); } catch (e) {} });
-        try { d.setKeywords([]); } catch (e) {}
-        return d.save().then(function (bytes) {
-          return { bytes: bytes, filename: "clean.pdf", title: "clean.pdf", note: "Author, title and producer stripped from the file." };
-        });
-      } },
-      pagenum: { needs: 1, run: function (PDFLib) {
-        var d = valid()[0].doc, pages = d.getPages();
-        pages.forEach(function (p, i) { var s = p.getSize(); p.drawText(String(i + 1), { x: s.width / 2 - 8, y: 18, size: 10, color: PDFLib.rgb(0.42, 0.42, 0.42) }); });
-        return d.save().then(function (bytes) {
-          return { bytes: bytes, filename: "numbered.pdf", title: "numbered.pdf", note: "All " + pages.length + " pages numbered, bottom centre." };
-        });
-      } },
-      watermark: { needs: 1, run: function (PDFLib) {
-        var d = valid()[0].doc, pages = d.getPages();
-        pages.forEach(function (p) { var s = p.getSize(); p.drawText("DRAFT", { x: s.width / 2 - 78, y: s.height / 2, size: 60, color: PDFLib.rgb(0.78, 0.06, 0.18), opacity: 0.18, rotate: PDFLib.degrees(30) }); });
-        return d.save().then(function (bytes) {
-          return { bytes: bytes, filename: "watermarked.pdf", title: "watermarked.pdf", note: "A DRAFT mark laid across every page." };
-        });
-      } },
-      info: { needs: 1, run: function () {
-        var d = valid()[0].doc, size = d.getPage(0).getSize();
-        return { title: "Page details",
-          note: "Read locally, in a few milliseconds.",
-          stats: valid().length + " file(s) \u00b7 " + total() + " pages \u00b7 first page " + Math.round(size.width) + "\u00d7" + Math.round(size.height) + " pt" };
-      } }
-    };
-
-    function runJob(key) {
-      var job = JOBS[key]; if (!job || busy) return;
-      if (valid().length < job.needs) { return; }
-      busy = true; sweep(); setState("result");
-      if (rTitle) rTitle.textContent = "Working…";
-      if (rNote) rNote.textContent = "Running this in your browser.";
-      if (rStats) rStats.hidden = true;
-      if (rBadge) { rBadge.textContent = "In progress"; rBadge.style.background = "color-mix(in srgb,var(--muted) 12%,transparent)"; rBadge.style.color = "var(--muted)"; }
-      if (rDl) rDl.hidden = true;
-      ensureLib(function (PDFLib) {
-        if (!PDFLib) { busy = false; showResult({ title: "Engine unavailable", note: "The in-browser engine didn't load.", ok: false }); return; }
-        Promise.resolve(job.run(PDFLib)).then(showResult).catch(function (e) {
-          showResult({ title: "Couldn't run that", note: (e && e.message) || "Try a different file.", ok: false });
-        }).then(function () { busy = false; });
-      });
-    }
-
-    if (zone) {
-      zone.addEventListener("click", function () { if (input) input.click(); });
-      zone.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.key === " ") && input) { e.preventDefault(); input.click(); } });
-      zone.addEventListener("dragover", function (e) { e.preventDefault(); zone.classList.add("is-drop"); });
-      zone.addEventListener("dragleave", function (e) { if (!zone.contains(e.relatedTarget)) zone.classList.remove("is-drop"); });
-      zone.addEventListener("drop", function (e) { e.preventDefault(); zone.classList.remove("is-drop"); addFiles(e.dataTransfer && e.dataTransfer.files); });
-    }
-    if (input) input.addEventListener("change", function () { addFiles(input.files); input.value = ""; });
-    if (jobGrid) jobGrid.addEventListener("click", function (e) {
-      var b = e.target.closest("[data-job]"); if (b && !b.disabled) { e.preventDefault(); runJob(b.getAttribute("data-job")); }
-    });
-    Array.prototype.forEach.call(win.querySelectorAll("[data-reset]"), function (r) {
-      r.addEventListener("click", function () { setState(docs.length ? "jobs" : "empty"); });
+      c.section.appendChild(c.top); c.section.appendChild(c.grid);
+      root.appendChild(c.section);
+      chapters.push(c); counts.push(c.count);
     });
 
-    setState("empty");
-    refresh();
-    if (typeof gsap !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      gsap.from(win, { y: 24, opacity: 0, duration: 0.8, ease: "power3.out", scrollTrigger: { trigger: win, start: "top 88%" } });
+    function apply(raw) {
+      var query = (raw || "").trim().toLowerCase();
+      var shown = 0;
+      tiles.forEach(function (t) {
+        t.node.hidden = !!query && t.hay.indexOf(query) < 0;
+        if (!t.node.hidden) shown++;
+      });
+      chapters.forEach(function (c) {
+        var live = c.grid.querySelectorAll('[data-tile]:not([hidden])').length;
+        c.section.hidden = live === 0;
+      });
+      counts.forEach(function (count) { count.hidden = !!query; });
+      if (empty) {
+        empty.hidden = shown !== 0;
+        empty.textContent = shown ? "" : "No tool matches \u201c" + (raw || "").trim() + "\u201d.";
+      }
     }
+
+    if (search) search.addEventListener("input", function () { apply(search.value); });
   }
 
   /* ---------------- motion (guarded per element) ---------------- */
@@ -513,7 +408,7 @@
 
   /* ---------------- boot ---------------- */
   function boot() {
-    mountNav(); mountFooter(); mountTicker(); mountTools(); mountFinBand(); mountDemo(); motion();
+    mountNav(); mountFooter(); mountTicker(); mountTools(); mountFinBand(); mountHomeCatalogue(); motion();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

@@ -82,7 +82,7 @@
 
 **Interfaces — Produces:** `mountHomeCatalogue()` in `site.js`. Search input `aria-label="Search PDF tools"`. Empty text exactly `No tool matches “{query}”.` (curly quotes, `{query}` replaced and set via `textContent`).
 
-- [ ] **Step 1: Write the DOM tests** with the real `features.data.js`:
+- [x] **Step 1: Write the DOM tests** with the real `features.data.js`:
   - 36 visible tool links, each `href` = `features/<slug>.html`.
   - Group headings in order: Organize, Convert, Optimize, Security, OCR; then a financial band containing all 3 financial links.
   - `PDF to Excel` appears under Convert.
@@ -93,12 +93,12 @@
   - Elements `#tools` and `#free` exist.
   - None of `#demo-window`, `#pdf-input`, Premium, pricing link, `Explore all tools`, or `/\bAI\b/`.
   - The `h1` text is exactly `Every PDF tool you need. Free, in your browser.`
-- [ ] **Step 2:** Run `npx vitest run tests/communityHome.test.ts --pool=threads`. Expect: FAIL.
-- [ ] **Step 3:** Rebuild `index.html` in the spec order. Delete `#demo-window`, `#pdf-input`, the job buttons, the GSAP hero entrance, the Premium section, the financial hero image, and their CSS/JS. Each tile uses its group's pale tint and a simple inline icon (no remote images).
-- [ ] **Step 4:** Styles: 2 px hover lift, visible `:focus-visible` ring, `@media (prefers-reduced-motion: reduce)` disables the lift, 2-column grid under 640 px, wider grid on desktop.
-- [ ] **Step 5:** Run. Expect: PASS.
-- [ ] **Step 6: Mutation.** Filter out `group === 'financial'` inside `mountHomeCatalogue` → the 36-link test FAILS → undo → PASS.
-- [ ] **Step 7: Browser check.** Serve `site/`. At 1440×1000 and 390×844: all headings are reachable, `document.documentElement.scrollWidth <= innerWidth`, search works, every tile has an accessible name, and a same-origin spider of every `href` returns 200 or one of the guide's redirects.
+- [x] **Step 2:** Run `npx vitest run tests/communityHome.test.ts --pool=threads`. Expect: FAIL.
+- [x] **Step 3:** Rebuild `index.html` in the spec order. Delete `#demo-window`, `#pdf-input`, the job buttons, the GSAP hero entrance, the Premium section, the financial hero image, and their CSS/JS. Each tile uses its group's pale tint and a simple inline icon (no remote images).
+- [x] **Step 4:** Styles: 2 px hover lift, visible `:focus-visible` ring, `@media (prefers-reduced-motion: reduce)` disables the lift, 2-column grid under 640 px, wider grid on desktop.
+- [x] **Step 5:** Run. Expect: PASS.
+- [x] **Step 6: Mutation.** Filter out `group === 'financial'` inside `mountHomeCatalogue` → the 36-link test FAILS → undo → PASS.
+- [x] **Step 7: Browser check.** Serve `site/`. At 1440×1000 and 390×844: all headings are reachable, `document.documentElement.scrollWidth <= innerWidth`, search works, every tile has an accessible name, and a same-origin spider of every `href` returns 200 or one of the guide's redirects.
 - [ ] **Step 8:** Commit `feat(site): put every free PDF task on the homepage`.
 
 ---
