@@ -189,3 +189,23 @@ screenshot review, not only numeric checks, in its acceptance list.
 `aggregateRating`) is C7 Step 1's assertion and is not on the page yet; `mountTools()` and `mountFinBand()`
 now serve only `site/tools.html`, which C7 deletes; `mountTicker()` already serves nothing, because no page
 carries `[data-ticker]`.
+
+## C5: the copy data, and what the length rules could not catch (2026-12-04)
+
+`site/assets/features.data.js` now carries `seoTitle` and `seoDescription` for all 36 tools: 36 unique titles
+of `≤65` characters in the form `{shipped name}[ PDF] Free Online | Prism File Hero`, and 36 unique
+descriptions of 120–165 characters that name the task, the input, the output and the word "free". Nothing here
+is wired into a page yet — C6's template is what emits them into `<title>`, the meta description and og/twitter
+tags — so the data file is the only place to review the wording.
+
+The brief's own rules were not enough to keep the copy honest. Every description passed the length band, the
+uniqueness check and the banned-word scan while still reading like filler: `rotate-pdf`, `pdf-to-plain-text`
+and `protect-pdf` each had eleven or fewer distinct meaningful words. `tests/communitySeoCopy.test.ts` therefore
+adds a content floor (≥12 distinct words of four or more letters, minus a stop list) alongside the brief's
+rules; it is the assertion that did the work, and it is the one a later copy pass should not soften.
+
+Two copy decisions that were not in the brief: titles always open with the shipped tool name, so the plan's
+example "Add Stamp or Badge to PDF Free Online" became "Add Stamp Badge PDF Free Online | Prism File Hero"
+(the guide's "or" name does not exist in the catalogue — the same stale row C1 already recorded); and
+`bank-statement-to-xlsx` must say "bank statement" in its description, because the two spreadsheet tools are
+the pair a person and a search engine are most likely to confuse.

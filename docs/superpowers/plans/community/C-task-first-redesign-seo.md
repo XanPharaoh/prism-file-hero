@@ -112,9 +112,9 @@
 - `seoDescription` 120–165 chars (aim for 145–160). It says the task, the input, the output, and "free". No "best", "#1", "AI", "unlimited cloud", or ratings.
 - `pdf-to-excel` description mentions XLSX and does not say "bank". `bank-statement-to-xlsx` description may mention bank statements and reconciliation.
 
-- [ ] **Step 1: Write the tests:** 36 `seoTitle` values, unique, ≤ 65; 36 `seoDescription` values, unique, length within 120–165; `/pdf/i` appears in the title or the description; banned words are absent; the `pdf-to-excel` rules hold.
-- [ ] **Step 2:** Run. Expect: FAIL.
-- [ ] **Step 3:** Write the 72 strings. Work one group at a time and rerun the test after each group.
+- [x] **Step 1: Write the tests:** 36 `seoTitle` values, unique, ≤ 65; 36 `seoDescription` values, unique, length within 120–165; `/pdf/i` appears in the title or the description; banned words are absent; the `pdf-to-excel` rules hold.
+- [x] **Step 2:** Run. Expect: FAIL.
+- [x] **Step 3:** Write the 72 strings. Work one group at a time and rerun the test after each group.
 - [ ] **Step 4:** Run. Expect: PASS. Commit `feat(site): add unique PDF-intent titles and descriptions`.
 
 ---
