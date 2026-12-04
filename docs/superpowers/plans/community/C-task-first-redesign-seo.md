@@ -138,7 +138,7 @@
 - [x] **Step 4:** Uploader styles: white card with a `--line-strong` dashed drop target, coral Run button, clear error/review/warning colours (each text ≥ 4.5:1), stacked layout on mobile. Keep the disabled, drag-over, working, result, and error states.
 - [x] **Step 5:** Regenerate: `node site/tools/generate-features.mjs && node site/tools/generate-sitemap.mjs && node site/tools/asset-version.mjs`. Run the tests. Expect: PASS.
 - [x] **Step 6: Browser check** at 390×844 on `merge-pdf` and `pdf-to-excel`: `document.querySelector('#tool-mount').getBoundingClientRect().top < 520`, and it is above the first `h2`.
-- [ ] **Step 7:** Commit `feat(site): make every tool page upload-first and PDF-searchable`.
+- [x] **Step 7:** Commit `feat(site): make every tool page upload-first and PDF-searchable`.
 
 ---
 
