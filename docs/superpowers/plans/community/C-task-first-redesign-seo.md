@@ -99,7 +99,7 @@
 - [x] **Step 5:** Run. Expect: PASS.
 - [x] **Step 6: Mutation.** Filter out `group === 'financial'` inside `mountHomeCatalogue` → the 36-link test FAILS → undo → PASS.
 - [x] **Step 7: Browser check.** Serve `site/`. At 1440×1000 and 390×844: all headings are reachable, `document.documentElement.scrollWidth <= innerWidth`, search works, every tile has an accessible name, and a same-origin spider of every `href` returns 200 or one of the guide's redirects.
-- [ ] **Step 8:** Commit `feat(site): put every free PDF task on the homepage`.
+- [x] **Step 8:** Commit `feat(site): put every free PDF task on the homepage`.
 
 ---
 
