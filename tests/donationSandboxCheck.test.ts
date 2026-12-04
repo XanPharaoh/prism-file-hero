@@ -63,19 +63,20 @@ describe('the sandbox guard', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('treats an unset PAYPAL_ENV as live and refuses it', async () => {
+  it('refuses an unset PAYPAL_ENV the same way it refuses live', async () => {
     const fetchImpl = vi.fn();
     const result = await run([], { env: { PAYPAL_CLIENT_ID: 'a', PAYPAL_SECRET: 'b' }, fetchImpl, log: sink().log });
     expect(result.code).not.toBe(0);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('builds only the sandbox host', () => {
+  it('builds only the sandbox host, with the same exact-string rule the Worker uses', () => {
     expect(apiHost({ PAYPAL_ENV: 'sandbox' })).toBe('https://api-m.sandbox.paypal.com');
-    expect(apiHost({ PAYPAL_ENV: 'SANDBOX' })).toBe('https://api-m.sandbox.paypal.com');
     expect(apiHost({ PAYPAL_ENV: 'live' })).toBe('https://api-m.paypal.com');
     expect(apiHost({})).toBe('https://api-m.paypal.com');
-    expect(apiHost({ PAYPAL_ENV: 'sandbox' })).not.toContain('api-m.paypal.com/');
+    // `Sandbox` is not sandbox: the probe and the Worker must agree about which PayPal a run touches
+    expect(apiHost({ PAYPAL_ENV: 'Sandbox' })).toBe('https://api-m.paypal.com');
+    expect(apiHost({ PAYPAL_ENV: 'SANDBOX' })).toBe('https://api-m.paypal.com');
   });
 });
 

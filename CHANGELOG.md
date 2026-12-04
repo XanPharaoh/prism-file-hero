@@ -18,7 +18,7 @@ gate; the audit trail is the 2026-12-04 entries in `docs/audit/baseline.md`.
   `#FFF9F2`, surface, ink, muted, two line weights, the coral accent and its darker step, the on-accent and
   credit greens, six pale group tints, and the four marks that are not already the accent or the credit — 20
   colour values in total), `color-scheme: light`, and no `prefers-color-scheme`, no `data-theme` and no gradient anywhere in
-  the design system. `tests/communityVisualSystem.test.ts` (17) pins the values, the WCAG floors, the borders and
+  the design system. `tests/communityVisualSystem.test.ts` (16) pins the values, the WCAG floors, the borders and
   the shell.
 - The homepage **is** the catalogue: 36 tiles rendered from `PRISM.ALL` by `mountHomeCatalogue()`, five chapters
   plus the financial band, a labelled search box, and a `No tool matches “{query}”.` empty state written through

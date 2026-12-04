@@ -52,8 +52,16 @@ const APPROVAL_HOST = { live: 'www.paypal.com', sandbox: 'www.sandbox.paypal.com
 
 type Mode = 'live' | 'sandbox';
 
-function mode(env: DonationEnv): Mode {
-  return env.PAYPAL_ENV === 'sandbox' ? 'sandbox' : 'live';
+/**
+ * No default. A missing or misspelled `PAYPAL_ENV` must not decide which PayPal a donation talks to: guessing
+ * "live" would send a half-configured environment's traffic to production PayPal with production credentials,
+ * and guessing "sandbox" would make a real donation silently fake. Anything but the exact word is refused
+ * before a single request is made.
+ */
+export function mode(env: DonationEnv): Mode {
+  if (env.PAYPAL_ENV === 'sandbox') return 'sandbox';
+  if (env.PAYPAL_ENV === 'live') return 'live';
+  throw new PayPalProviderError('PAYPAL_ENV must be exactly "live" or "sandbox"');
 }
 
 /**
@@ -159,8 +167,8 @@ export async function createDonationOrder(
           brand_name: 'Prism File Hero',
           shipping_preference: 'NO_SHIPPING',
           user_action: 'PAY_NOW',
-          return_url: `${base}/donate.html?donation=returned`,
-          cancel_url: `${base}/donate.html?donation=cancelled`,
+          return_url: `${base}/donate?donation=returned`,
+          cancel_url: `${base}/donate?donation=cancelled`,
         },
       },
     },

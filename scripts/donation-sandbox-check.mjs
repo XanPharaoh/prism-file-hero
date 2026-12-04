@@ -32,8 +32,10 @@ const LIVE_HOST = 'https://api-m.paypal.com';
 const PROBE_AMOUNT = '3.00';
 const ORDER_ID = /^[A-Z0-9]{10,32}$/;
 
+// The same exact-string rule the Worker uses: `Sandbox` and `SANDBOX` are not sandbox here either, so the two
+// implementations of this decision cannot disagree about which PayPal a run touches.
 export function apiHost(env) {
-  return String(env.PAYPAL_ENV || '').toLowerCase() === 'sandbox' ? SANDBOX_HOST : LIVE_HOST;
+  return env.PAYPAL_ENV === 'sandbox' ? SANDBOX_HOST : LIVE_HOST;
 }
 
 /**
@@ -52,7 +54,7 @@ export async function run(argv, { env = {}, fetchImpl = fetch, log = console.log
   };
 
   if (!env.PAYPAL_CLIENT_ID || !env.PAYPAL_SECRET) return fail('sandbox credentials not configured');
-  const mode = String(env.PAYPAL_ENV || '').toLowerCase();
+  const mode = env.PAYPAL_ENV;
   if (mode !== 'sandbox') return fail('This check only runs against sandbox. Set PAYPAL_ENV=sandbox to use it.');
 
   const host = apiHost(env);
@@ -133,8 +135,8 @@ export async function run(argv, { env = {}, fetchImpl = fetch, log = console.log
           brand_name: 'Prism File Hero',
           shipping_preference: 'NO_SHIPPING',
           user_action: 'PAY_NOW',
-          return_url: 'https://prismfilehero.com/donate.html?donation=returned',
-          cancel_url: 'https://prismfilehero.com/donate.html?donation=cancelled',
+          return_url: 'https://prismfilehero.com/donate?donation=returned',
+          cancel_url: 'https://prismfilehero.com/donate?donation=cancelled',
         },
       },
     },

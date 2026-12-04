@@ -275,3 +275,177 @@ the processing libraries come from jsDelivr and that the browser stores a theme 
 every library is vendored under `site/assets/vendor/`, no page or script holds a remote `src`/`href`, and C2
 removed the theme switch — so the paragraphs say what the site does instead. And the financial page promised a
 "first statement run free", which implied a meter the product no longer has.
+
+## Decisions mirrored from the execution ledger
+
+The working ledger for this plan lives in `.superpowers/sdd/<plan>/progress.md`, which is git-ignored on
+purpose (`.superpowers/sdd/.gitignore` holds `*`). Every decision that changed what was built — each
+`Ruling:`, the gate `CORRECTION`, the donation `INCIDENT` and the deferred minors — is copied below so the
+tracked record is self-sufficient: a reviewer cloning this branch can see what was decided and why without the
+executor's machine. The ledger remains the running record; this section is the durable one.
+
+Pre-flight: Task C4/C6/C7 vs docs/superpowers/plans/notes/C-discovery.md — the plan text asserts `.html`
+canonicals, `.html` tile hrefs and `financial.html`/`support.html` nav links, while C-discovery (written in
+Plan B at the owner's instruction) rules that extensionless is the canonical form because Cloudflare Pages
+308s `/x.html → /x`. Ruling: extensionless canonicals, sitemap URLs and internal links; the `.html` forms
+keep answering through the router's 301s. C6 Step 1 and C4 Step 1's `.html` assertions are superseded by the
+owner directive; the existing tests that pin `.html` (tests/communityCatalogue.test.ts, tests/seoMetadata.test.ts,
+tests/communityFreeSite.test.ts, tests/siteAuthNav.test.ts) change in the same task as the generator, not after.
+Cost if wrong: every internal click costs a 308 and the sitemap contradicts the canonicals.
+
+Pre-flight: Task C7 vs disk — the guide's "7 redirects" counts logical retired paths; REDIRECTS has 12 keys
+because B1 added the extensionless aliases. Ruling: C7's router test asserts the guide's 7 destinations and
+that both forms of each retired path 301s, plus no catch-all turns an unknown path into 200. Cost if wrong: a
+test that "proves" 7 entries by deleting the aliases B added for the same 308 reason.
+
+Task C1: Ruling: the mockups live in .superpowers/sdd/C-task-first-redesign-seo/mockups/ instead of the
+plan's `.superpowers/community-edition/mockups/` — that path is not git-ignored (`.superpowers/sdd/.gitignore`
+holds the `*`), so the plan's location would leave approval artifacts untracked at the repo root and one
+`git add -A` away from the tree. Cost if wrong: the owner looks in a folder named in the plan; the real path
+is recorded in the ledger and in C-discovery.
+
+Task 2: Ruling: the palette bans (`prefers-color-scheme`/`data-theme`/gradient/`#0b0f16`) run over the
+design-system files and over every shipped HTML for the scheme switches, but the gradient/dark-ground ban
+over site.css stops at the `TRANSITIONAL PAGE PAINT` marker — the bridge has to name the colours it
+neutralises, and a ban that matched its own selector text would either be toothless or block the bridge.
+A separate assertion requires the bridge to name C4/C6/C7 as the tasks deleting it. Cost if wrong: the
+bridge outlives Plan C because nothing records which tasks owe its deletion.
+
+Task 2: Ruling: nav and footer destinations are root-absolute and extensionless (`/#tools`, `/financial`,
+`/support`), superseding the plan's literal `.html` wording, per the pre-flight 308 ruling. Cost if wrong:
+every internal click pays a 308.
+
+Task 2: Ruling: the bridge also matches the `color: rgb(182, 191, 203)`-style spellings because GSAP's hero
+reveal re-serialises the animated elements' inline styles and the hex disappears from the attribute once the
+page settles. C4 deletes that animator and the rgb() half of the selector list with it. Cost if wrong: the
+homepage lede renders at 1.78:1 — measured, not guessed.
+
+Task 2: Ruling: small coral type on a tint uses `--accent-hover`, not `--accent`: `--accent` on
+`--tint-coral` measures 4.37:1, under the 4.5:1 floor, while `--accent-hover` on it measures 5.69:1. C6
+inherits this rule for its Run button label and tint captions. Cost if wrong: an approved-looking page
+that fails WCAG AA at 9-15px.
+
+Task 2: CORRECTION (2026-12-04) — the Task-2 gate I recorded ran tsc + vitest + the render probe, but not
+AGENTS.md §2 step 5, so `npm run check:asset-integrity` never saw C2's asset edits: 42 pages still asked for
+the pre-C2 `?v=` hashes (204 references). Found by the C3 gate, fixed by the checker's own instruction
+(`node site/tools/generate-features.mjs && node site/tools/asset-version.mjs`), then re-measured: site-guard
+4/4, asset integrity "every local asset URL matches the bytes on disk" over 204 fingerprinted + 168
+SRI-pinned references, secrets 612 files clean. Cost had it shipped: every page serves stale CSS/JS after
+deploy, i.e. the design system C2 just installed would not have reached a visitor. Task gates from here on
+include §2 step 5.
+
+Task 3: Ruling: the PNGs, the ICO and og-image.png are generated by `scripts/build-brand-assets.mjs` from
+favicon.svg AND committed, because Pages serves them as static files and the release artifact check looks for
+bytes on disk. The gate proves the build is byte-deterministic (md5 of all 8 brand files identical across a
+rebuild), so a committed binary can never drift from the SVG without a run that changes both. Cost if wrong:
+seven binaries with no way to tell which one the mark really is.
+
+Task 3: Ruling: C3 did not touch the 42 per-page `theme-color` metas that still say `#0b0f16` — they live in
+the pages C4 (index/tools), C6 (generated template) and C7 (core pages) rewrite, per the pre-flight ruling;
+the manifest, which C3 does own, now declares coral on warm. Cost if wrong: mobile browsers paint a dark bar
+above the warm site until those tasks land.
+
+Task 3: Ruling: `og:image` is referenced two ways today — 6 core pages use a relative path, 36 feature pages
+use `https://prismfilehero.com/…`. The icon test resolves both forms and pins the host rather than forcing one
+spelling, because the canonical form is C7's SEO decision, not a brand-asset one. Cost if wrong: a crawler
+resolves a relative og:image against the wrong base and the share card goes blank.
+
+Task 4: Ruling: tile hrefs are root-absolute and extensionless (`/features/<slug>`), superseding the brief's
+`features/<slug>.html`, and `tests/e2e/site-visibility.mjs`'s local server resolves extensionless paths to the
+`.html` file the way Pages does. Cost if wrong: every tile click pays a 308, or the spider passes on a URL
+shape production does not serve.
+
+Task 4: Ruling: the financial band heading is "Bank statements and ledgers" — the brief requires a band with
+all three financial links but names no heading; these are the words the tools themselves use and the nav
+already says "Bank statements". Cost if wrong: a heading nobody chose, easy for C5/C7 copy work to rename.
+
+Task 4: Ruling: a tile paints its group's tint on the 40 px icon chip, never under text, because that is what
+the approved C1 mockups show and what C-discovery measured (tile text always sits on --surface). The four
+marks that are not --accent/--credit became tokens (--mark-amber/sky/lavender/teal, values from C1's table)
+and all six mark-on-tint pairs are now gated at the 3:1 non-text floor instead of assuming 4.5. Cost if wrong:
+text on tints at 4.14–4.37:1 — the exact regression C1 measured away.
+
+Task 4: Ruling: mountHomeCatalogue renders the five chapters AND the financial band into one mount so a single
+search covers all 36, and an empty result hides the chapters instead of leaving five bare headings. Cost if
+wrong: search silently misses the three financial tools, or `zzzz` shows five headings over nothing.
+
+Task 4: Ruling: index.html stops loading GSAP entirely; `.hero-in` stays in motion() because the four core
+pages (C7) and the feature template (C6) still use it, so the rgb() half of the C2 bridge selector list keeps
+working until those rewrite their markup. Cost if wrong: deleting the bridge early leaves animated greys at
+1.78:1 on the warm canvas.
+
+Task 4: minor (deferred): mountTicker() is dead code (no page carries [data-ticker]); mountTools()/mountFinBand()
+now serve only site/tools.html, which C7 deletes. Not removed in C4 because those are not C4's files.
+
+Task 5: Ruling: titles open with the shipped tool name, so the plan's example title "Add Stamp or Badge to PDF
+Free Online" is written as "Add Stamp Badge PDF Free Online | Prism File Hero". The catalogue ships "Add Stamp
+Badge"; the guide's "or" row is the stale side (already recorded in C-discovery from C1). Cost if wrong: the
+search result names a tool the visitor cannot find on the page.
+
+Task 5: Ruling: added a content floor the brief does not have — every description must carry ≥12 distinct
+meaningful words (≥4 letters, minus a stop list) — because length, uniqueness and the banned-word scan all
+passed on three filler-grade strings. Cost if wrong: a copy gate that measures character counts and never
+notices the sentence says nothing.
+
+Task 5: Ruling: bank-statement-to-xlsx must say "bank statement" (the brief only permits it). Cost if wrong:
+the bank engine and the generic table converter rank for each other's searches.
+
+Task 6: Ruling: canonical, og:url, breadcrumb and related URLs are extensionless, superseding the brief's
+`…/features/<slug>.html` canonical (pre-flight ruling). `tests/seoMetadata.test.ts`'s canonical + og:url
+assertions changed here with their source; its sitemap assertion still pins the .html form because
+`generate-sitemap.mjs` is C7's file, so canonicals and sitemap disagree until C7 lands. Cost if wrong: a
+308-redirected URL indexed as canonical, or C7 "fixing" a sitemap that was never in this task's scope.
+
+Task 6: Ruling: the generator filters related links to the same group and tops the list up from that group to
+three (OCR's two-member group therefore offers one). The data's `related` arrays cross groups in 20 places and
+features.data.js is C5's file, not C6's. Cost if wrong: either the spec's "link within the same job family"
+breaks, or the section goes empty for the smallest group.
+
+Task 6: Ruling: the bottom "Run X right in your browser" CTA section is deleted rather than re-pointed, because
+the brief bans a CTA aimed at the mount and the mount is now the first thing on the page (y=272 at 390×844).
+Cost if wrong: one fewer scroll-back invitation — measured, not assumed.
+
+Task 6: Ruling: the Run button keeps the tool's own name ("Run Merge PDF") instead of `name.toLowerCase()`.
+Cost if wrong: nothing functional; a primary action mislabelling the tool the page names correctly elsewhere.
+
+Task 7: Ruling: the sitemap lists 40 extensionless URLs (root + financial + support + legal + 36 features) and
+tools.html is retired with both spellings 301ing to /#tools. Cost if wrong: crawlers pay a 308/301 to reach a
+page the sitemap could name directly, or keep an index for a page that no longer exists.
+
+Task 7: Ruling: mountTools(), mountFinBand(), mountTicker(), the TOOLS/FINANCIAL mappings and window.PrismSite
+were deleted with tools.html — grep shows no page carries #tool-groups, #fin-band or [data-ticker] — and the
+communityCatalogue test that drove them became a guard that site.js holds no second tool list. Cost if wrong:
+dead code that reads like live behaviour, or the anti-duplication rule lost along with the test.
+
+Task 7: Ruling: legal.html's jsDelivr and "theme choice" paragraphs were rewritten rather than kept, even though
+the brief says keep the privacy text. Evidence: every library is under site/assets/vendor/, no page or script
+holds a remote src/href, and C2 removed the theme switch — so keeping them published a false statement about
+what leaves the device. Cost if wrong: a compliance page that misdescribes network behaviour.
+
+Task 7: Ruling: "First statement run free" is gone from financial.html (no meter exists after the billing
+retirement); replaced with "Free · Runs in your browser · No sign-in". The example ledger rows are now labelled
+as an example set, not a customer's statement. 404.html gets no canonical, because a noindex page declaring
+itself canonical contradicts itself.
+
+Task 7: CORRECTION (2026-12-04) — the first C7 gate I recorded chained `npm run check:site-guard &&
+npm run check:asset-integrity && npm run check:secrets` on one line. bash's errexit does not fire for a command
+that fails in the middle of an `&&` list, so when check:asset-integrity reported 82 stale `?v=` references
+(C7 edited site.css and site.js without re-running asset-version) the chain skipped check:secrets, continued
+straight into release:build, and the script still exited 0. The recorded "exit 0" was not a pass. Evidence from
+the log: `82 PROBLEM(S): site/404.html: assets/site.css?v=d4ef76c90f is stale`, then
+`npm notice run prism-file-hero@0.0.0 release:build` with no secrets line between them. Fixed by re-running
+generate-features + asset-version (integrity now PASSes over 41 pages / 200 fingerprinted references) and by
+rewriting every gate as newline-separated statements under `set -e`, so a failing step aborts the run. C5's and
+C6's gates were re-read and used separate lines with each step's own output in the log; only this one was
+affected. Task gates from here on never join steps with `&&`.
+
+Task 8: Ruling: colour acceptance moved out of site-visibility.mjs into community-redesign.mjs, so one
+implementation holds the large-text floors and the non-text floors; site-visibility keeps the homepage contract
+(44 checks, down from 50 once its six sampled contrast records left). Cost if wrong: two contrast helpers that
+disagree, and a 4.5-everywhere rule that fails a legitimate 3:1 border.
+
+Task 8: Ruling: only the borders that identify a control are held to 3:1 — type-in fields and the drop target.
+A tile's `--line` hairline (1.13:1 on the card) is decoration the spec asks for ("fine border, no heavy
+shadow") and the tile is identified by its text. The exclusion is written into the baseline's not-performed
+list rather than left as an unexplained gap. Cost if wrong: either a gate that fails the approved design, or a
+silent exemption nobody can see.

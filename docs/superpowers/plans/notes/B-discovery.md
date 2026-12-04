@@ -344,3 +344,79 @@ migration was rewritten.
    upgraded database carries its own `auth` schema. `restored` is now created empty and receives its whole schema
    from the dump — which is the stronger form of the path anyway: what a backup of the retired database restores is
    the retired database, with nothing left to re-drop.
+
+## Decisions mirrored from the execution ledger
+
+The working ledger for this plan lives in `.superpowers/sdd/<plan>/progress.md`, which is git-ignored on
+purpose (`.superpowers/sdd/.gitignore` holds `*`). Every decision that changed what was built — each
+`Ruling:`, the gate `CORRECTION`, the donation `INCIDENT` and the deferred minors — is copied below so the
+tracked record is self-sufficient: a reviewer cloning this branch can see what was decided and why without the
+executor's machine. The ledger remains the running record; this section is the durable one.
+
+Pre-flight: B0 Step 4 STOP condition. `worker/src/deviceTokens.ts` uses `env.KV` only →
+  `device_activation_deps: KV only`, no STOP, and B3 can remove Supabase/Clerk without breaking activation.
+Owner directive (2026-12-03, mid-B0): gate recipe = task's own tests during a task, then
+`npx vitest run --pool=threads --maxWorkers=2` once per task, re-running alone any file reported
+"Failed to start forks worker"; green = all 106 files ran and passed. Android Studio and PolyStrata stay up;
+stop only agent-started processes and stop the Worker/DB right after the step that needed them.
+Pre-existing ledger row on the 7-redirect total is SUPERSEDED: the 7th is /tools.html -> /#tools (C7), not /app.
+B1 asserts exactly its own 6 rows.
+Ruling: undo every mutation step with targeted edits, never `git checkout --` — the repo is on an NTFS/FUSE
+mount where a checkout discards the task's own uncommitted work (it did exactly that in Plan A Task A8).
+Pending owner decisions carried to the end of the plan: (1) keep or remove internal device activation — B
+defaults to KEEP, which is spec decision 2 unchanged; (2) copy for the unknown donation state (D5);
+(3) --line-strong #8A8178 in the approved palette (C2).
+
+Task B3: Ruling: the static "no paid system" scan is scoped to the Worker's own shipped files (worker/src/**.ts and worker/wrangler.toml), not the repository — the same files npx vitest run --coverage attributes to the Worker build — because scripts/*.mjs are Plan B5's declared file list (they are deleted there, not here) and supabase/migrations/*.sql are immutable historical records that must keep naming the RPCs they created. A repo-wide grep would make B3 unpassable without violating two standing constraints. — Cost if wrong: a paid path outside worker/ survives B3 unnoticed; it is caught by B5's release gate instead, which is where it belongs.
+
+Task B3: Ruling: `scripts/quota-policy-check.mjs` and its `npm run check:quota` entry are deleted here, not in B5 — Step 6 authorises deleting retired check scripts "once grep finds no references", and this one reads `worker/src/usageTracker.ts`, so leaving it would ship a gate that dies with ENOENT rather than one that fails. B5 Step 5 still owns the scripts that only assert on paid behaviour (paypal-*, clerk-pair, auth-isolation, backend, privilege, paid-output, checkout, prod-auth). — Cost if wrong: AGENTS.md §2 still names `npm run check:quota` in the mandatory gate list, so the protocol now points at a command that no longer exists; that line is B5/B7 documentation work, and the first person to follow AGENTS.md literally hits "missing script".
+
+Task B3: Ruling: the four tests whose sources live in `src/services/` (billingService, executionPolicy, usageTrackingService, edgeEnforcement) are deleted in B3 even though those sources die in B4, because the plan names them in B3's file list and each one asserts paid behaviour that this commit makes unreachable. — Cost if wrong: B4 finds a test file it expected gone; nothing else.
+
+Task B3: Ruling: `worker/wrangler.toml` drops `ENVIRONMENT` from every block — after this task nothing in `worker/src` reads it (grep: only a stale comment in `.github/workflows/deploy.yml`, B5's file) — and `[env.localtest.vars]` is left as an empty table so the environment still exists for `wrangler dev --env localtest`. The local `worker/.dev.vars*` files still declare SUPABASE_*/PAYPAL_* secrets: they are git-ignored, unread by the code now, and not mine to delete. — Cost if wrong: an environment that silently lost a var someone expected; the live check proves the Worker answers correctly with none of them bound.
+
+Task B4: Ruling: the "anonymous execution" case drives `tool.handler` directly with `fetch` spied instead of driving `runHero` — `runHero` lives inside a `useCallback` in `AppShell` and jsdom cannot reach it without mounting the whole router plus the file-cache and provider stack, which is a different test's job. The behavioural claim ("no network call for a local run") is proven at the layer that actually makes the call. — Cost if wrong: a regression in `runHero`'s own plumbing (e.g. someone re-adds an `/api/execute` fetch there) is caught only by B4's source scan of `App.tsx`, not by a run.
+
+Task B4: Ruling: files beyond the plan's B4 list were touched because the plan's list predates the survey — `src/components/home/PopularToolsGrid.tsx` (rendered a Pro badge), `tests/integration.test.ts` and `tests/toolRegistry.test.ts` and `tests/features/ocr-extraction.test.ts` (imported `usageConfig`/`authService` or asserted paid behaviour), `tests/components/{FeatureShowcase,ToolDashboardRefactor}.test.tsx` (mounted `PricingPreview`). Each one fails to compile or asserts retired behaviour if left alone. — Cost if wrong: none; the gate covers the same surface.
+
+Task B4: Ruling: two user-visible strings that promised a metered allowance were corrected in this commit (`ToolLandingView.tsx` FAQ, `PopularToolsGrid.tsx` heading) — after the quota code is gone they are false claims, and AGENTS.md §3 forbids shipping those. Details in notes/B-discovery.md. — Cost if wrong: a copy pass in Plan C rewrites them; no function changes either way.
+
+Task 5: Ruling: the CSP keeps `'unsafe-eval'` and drops `challenges.cloudflare.com` — measured, not assumed:
+`site/assets/vendor/tesseract/tesseract-worker.min.js` calls `new Function` (which `wasm-unsafe-eval` does not
+cover) and no Turnstile or captcha host is referenced anywhere in `site/**` after B1 removed Clerk. Owner item 5
+asked for exactly this measurement. Cost if wrong: OCR throws at runtime in the published tool pages, and
+`check:release`'s CSP-violation collector reports it on the first page load that runs OCR.
+
+Task 5: Ruling: two assertions I had written in `tests/releaseArtifactFree.test.ts` were wrong about the world and
+were re-specified before going green. They counted occurrences of "clerk"/"supabase" in the release gate and in
+`deploy.yml`; both files must name those strings, because naming them is how a forbidden-origin scan forbids them —
+the same reason the router is excluded from the dead-link scan. The cases now assert the absence of a *dependency*
+(getToken/signIn/storageState/createClient/supabase start/Authorization/Bearer) and of a *migration action*
+(db push/migrate deploy/supabase setup-cli/schema-release). Both mutation-proved: injecting `await getToken()` and a
+`supabase start` line makes each fail; reverting makes both pass. Cost if wrong: a gate that fails on its own
+guard-rails gets disabled instead of corrected.
+
+Task 5: Ruling: deleted the paid-era check scripts (20 files: auth-isolation, backend-integration, checkout-return,
+clerk-dns/instance/journey, local-jwks, mint-local-tokens, paid-tool-output, the three PayPal checks plus two PayPal
+wizards, privilege-escalation, prod-auth, prod-security-inspect, remote-schema-probe, schema-release,
+supabase-cutover-wizard) and their 17 npm commands. `prod-security-inspect.mjs`, `remote-schema-probe.mjs` and
+`schema-release-check.mjs` are in that set because each one exists only to examine billing/usage objects — the first
+lists `user_plans`/`usage_logs`/`billing_*` and the billing RPCs, the second probes the same tables over PostgREST,
+the third splits the migration list at `20261010000006_paypal_billing.sql`. Kept, per the plan: secret scanning,
+asset integrity, site-guard, uploader, OCR, worker routes, conversions/app/browser evidence, and the load seam.
+`test:internal-desktop` also went: it runs `tests/internalAiAuth.test.ts`, a file Plan A deleted, so the command
+could only fail. Cost if wrong: a gate the next executor needs is gone — it is all in git history, and `AGENTS.md` §2
+still names several of them, which is B7's to correct.
+
+Task 5: Ruling: `tests/features/ocr-extraction.test.ts` no longer mints a Supabase service-role JWT to count
+`usage_logs` rows. With no local PostgREST both probes returned `{n: -1}`, so "confirms zero cloud credit" was
+`-1 === -1`: a passing assertion that measured nothing. The same claim is now carried by the request log of the run
+(`external` must be empty), which fails if any non-local URL is fetched, and the unused `createHmac` import went with
+the helper. `scripts/feature-audit/ui-feature-audit.mjs:83` keeps an equivalent probe; it has no npm command and no CI
+step, so it is left for B7 rather than widened into here. Cost if wrong: a real cloud-credit regression would be
+invisible — but there is no credit system left to regress.
+
+Plan B: Ruling: the fresh whole-branch review is run once after Plan D, not after each plan — this branch carries
+A+B+C+D as one deliverable, and reviewing twice over the same diff pays for the same blind-spot pass — cost if wrong:
+B-only defects reach the reviewer inside a larger diff, where they are cheaper to mis-rank. The B gates that would
+have been the review's evidence were all run and are recorded in docs/audit/baseline.md (2026-12-03 section).

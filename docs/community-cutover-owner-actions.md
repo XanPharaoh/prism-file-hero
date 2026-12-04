@@ -42,7 +42,7 @@ cutover rather than overdue.
 ## Plan C — shipped in the tree, owner-side steps still due
 
 Plan C (the warm task-first redesign and the SEO surface) is complete in code: the owner approved the C1
-mockups in writing on 2026-02-03, and Tasks C2–C8 each carry their own gate in
+mockups in writing on 2026-12-03, and Tasks C2–C8 each carry their own gate in
 `docs/audit/baseline.md`. Two owner steps remain outside the repository:
 
 - [ ] **Submit the new sitemap after the first production deploy of this branch.** It now lists exactly 40
@@ -94,11 +94,11 @@ in a commit, or in a log.
       that nothing in this repository depends on keeping it.
 
 **What is already proven without any of this** (so a skipped step is a visible choice, not a silent gap): the
-source contracts and the mocked PayPal requests (`tests/paypalOrdersClient.test.ts`, 20), the five page states in
+source contracts and the mocked PayPal requests (`tests/paypalOrdersClient.test.ts`, 22), the five page states in
 jsdom (`tests/donatePage.test.ts`, 17), the anonymous routes and their refusals (`tests/donationRoutes.test.ts`,
-17, plus `scripts/worker-routes-check.mjs` 37), the entry points and the artifact's absence of any PayPal surface
+18, plus `scripts/worker-routes-check.mjs` 37), the entry points and the artifact's absence of any PayPal surface
 (`tests/donationEntryPoints.test.ts`, 11, and `release-artifact-check` 81), and the sandbox guard
-(`tests/donationSandboxCheck.test.ts`, 10). **Not proven until steps 2 and 6 run: that these PayPal credentials
+(`tests/donationSandboxCheck.test.ts`, 11). **Not proven until steps 2 and 6 run: that these PayPal credentials
 can open and capture an order. No real donation has been made.**
 
 ## What the repository already guarantees

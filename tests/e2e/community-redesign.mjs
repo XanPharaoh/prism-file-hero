@@ -62,6 +62,7 @@ const PAGES = [
   ['support', '/support'],
   ['legal', '/legal'],
   ['not-found', '/404'],
+  ['donate', '/donate'],
 ];
 const VIEWPORTS = [
   ['desktop', { width: 1440, height: 1000 }],
@@ -112,7 +113,7 @@ const audit = () => {
   };
 
   const text = [];
-  for (const el of document.querySelectorAll('h1,h2,h3,h4,p,a,li,button,label,summary,td,th,small,span,option,code')) {
+  for (const el of document.querySelectorAll('h1,h2,h3,h4,p,a,li,button,label,legend,summary,td,th,small,span,option,code')) {
     if (!shown(el)) continue;
     const own = (el.textContent || '').trim();
     if (!own) continue;

@@ -88,6 +88,37 @@ beforeEach(() => {
   calls = [];
 });
 
+describe('the PayPal environment switch', () => {
+  it('refuses to guess: an unset or malformed PAYPAL_ENV makes no request at all', async () => {
+    for (const PAYPAL_ENV of [undefined, '', 'Sandbox', 'SANDBOX', 'production', 'sandbox ']) {
+      const e = env();
+      if (PAYPAL_ENV === undefined) delete e.PAYPAL_ENV;
+      else e.PAYPAL_ENV = PAYPAL_ENV;
+      installFetch(() => {
+        throw new Error('no provider call expected while PAYPAL_ENV is unset or malformed');
+      });
+      await expect(createDonationOrder(e, '5.00', 'req-env')).rejects.toBeInstanceOf(PayPalProviderError);
+      expect(calls.length, `${JSON.stringify(PAYPAL_ENV)} made ${calls.length} request(s) including a token call`).toBe(0);
+    }
+  });
+
+  it('accepts exactly live or sandbox, case-sensitively', async () => {
+    installFetch((url) =>
+      url.includes('/v1/oauth2/token')
+        ? tokenResponse()
+        : jsonResponse(orderResponse({ links: [{ rel: 'payer-action', href: 'https://www.paypal.com/checkoutnow?token=A' }] })),
+    );
+    await expect(createDonationOrder(env(), '5.00', 'req-live')).resolves.toHaveProperty('orderId');
+
+    installFetch((url) =>
+      url.includes('/v1/oauth2/token')
+        ? tokenResponse()
+        : jsonResponse(orderResponse({ links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=A' }] })),
+    );
+    await expect(createDonationOrder(env({ PAYPAL_ENV: 'sandbox' }), '5.00', 'req-sbx')).resolves.toHaveProperty('orderId');
+  });
+});
+
 describe('createDonationOrder', () => {
   it('caches the OAuth token across creates', async () => {
     const shared = env();
@@ -118,8 +149,10 @@ describe('createDonationOrder', () => {
             brand_name: 'Prism File Hero',
             shipping_preference: 'NO_SHIPPING',
             user_action: 'PAY_NOW',
-            return_url: 'https://prismfilehero.com/donate.html?donation=returned',
-            cancel_url: 'https://prismfilehero.com/donate.html?donation=cancelled',
+            // extensionless, like every other internal URL on this branch: Pages 308s /donate.html to
+            // /donate, and the most redirect-sensitive navigation in the product must not depend on it
+            return_url: 'https://prismfilehero.com/donate?donation=returned',
+            cancel_url: 'https://prismfilehero.com/donate?donation=cancelled',
           },
         },
       },
@@ -147,8 +180,8 @@ describe('createDonationOrder', () => {
     await createDonationOrder(env({ FRONTEND_URL: 'https://prismfilehero.com/' }), '5.00', 'req-slash');
     const body: any = createCalls()[0].body;
     const ctx = body.payment_source.paypal.experience_context;
-    expect(ctx.return_url).toBe('https://prismfilehero.com/donate.html?donation=returned');
-    expect(ctx.cancel_url).toBe('https://prismfilehero.com/donate.html?donation=cancelled');
+    expect(ctx.return_url).toBe('https://prismfilehero.com/donate?donation=returned');
+    expect(ctx.cancel_url).toBe('https://prismfilehero.com/donate?donation=cancelled');
     expect(ctx.return_url).not.toContain('.com//');
   });
 

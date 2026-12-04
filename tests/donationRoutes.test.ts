@@ -160,6 +160,29 @@ describe('POST /api/donations/paypal/orders', () => {
     expect(providerCalls.filter((c) => c.endsWith(ORDER_ENDPOINT))).toEqual([]);
   });
 
+  it('counts a caller that sends no Origin at all, because that is the only brake it has', async () => {
+    // The shared CORS helper admits a request with no Origin — curl, a script, PayPal's own return navigation.
+    // That is correct for CSRF and wrong to "fix" into a 403, so the thing standing between a scripted caller
+    // and a queue of PayPal orders is the IP window. This test pins both halves.
+    stubPayPal();
+    const e = env();
+    const send = () =>
+      workerHandler.fetch(
+        new Request(`https://worker.example${CREATE_PATH}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ amount: '1.00' }),
+          // @ts-expect-error undici streaming body
+          duplex: 'half',
+        }),
+        e,
+      );
+    const first = await send();
+    expect(first.status, 'a caller with no Origin is refused for its body, not its origin').toBe(400);
+    const keys = [...(e.KV.values as Map<string, string>).keys()];
+    expect(keys.some((k) => k.startsWith('don:create:')), 'the no-Origin caller was not counted').toBe(true);
+  });
+
   it('throttles the eleventh create in a window with a Retry-After', async () => {
     stubPayPal();
     const e = env();

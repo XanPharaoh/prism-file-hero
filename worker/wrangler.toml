@@ -21,17 +21,18 @@ ALLOWED_ORIGINS = "https://prismfilehero.com,https://www.prismfilehero.com,https
 # Optional non-secret vars: INTERNAL_DEVICE_TOKEN_TTL_DAYS = "90", INTERNAL_MAX_ACTIVE_DEVICES = "10"
 # KV must be bound as KV; see docs-internal-desktop.md before deployment.
 
-# Donations. `live` is the only value that may appear in production: the client refuses an approval link whose
-# host is not www.paypal.com unless PAYPAL_ENV says sandbox, so a typo here cannot quietly route a payer to the
-# sandbox while the site claims real donations.
-PAYPAL_ENV = "live"
-# The bare origin PayPal return and cancel URLs are built from. Nothing request-derived: a visitor on
-# www.prismfilehero.com and one on prismfilehero.com are the same site and both must come back to the same page.
-FRONTEND_URL = "https://prismfilehero.com"
-
 [[kv_namespaces]]
 binding = "KV"
 id = "4b7542976fcb4b97ba52b08d6f92f73c"
+
+# Donations. `PAYPAL_ENV` must be exactly "live" or "sandbox": the client refuses any other value before it
+# makes a request, so a typo or a missing variable cannot quietly point a half-configured environment at
+# production PayPal (or at the sandbox while the site claims real donations).
+PAYPAL_ENV = "live"
+# The bare origin PayPal return and cancel URLs are built from. Nothing request-derived: a visitor on
+# www.prismfilehero.com and one on prismfilehero.com are the same site and both must come back to the same page.
+# Donations move in one direction only: a visitor may give. Nothing is unlocked, recorded or metered.
+FRONTEND_URL = "https://prismfilehero.com"
 
 # `--env localtest` is the configuration the HTTP route tests run against (scripts/worker-routes-check.mjs).
 # It deliberately binds NO KV: `allowCounter` returns true when the namespace is absent, which is what lets the
@@ -39,8 +40,9 @@ id = "4b7542976fcb4b97ba52b08d6f92f73c"
 # covered with an in-memory KV in tests/donationRoutes.test.ts, where counting is the thing under test.
 #
 # PAYPAL_ENV stays sandbox here for the same reason: a local Worker must never be one misconfigured variable
-# away from live money. Note that an operator's `worker/.dev.vars.localtest` (git-ignored) overrides these vars
-# locally and on some machines still carries the paid product's sandbox credentials — which is why
+# away from live money, and since Plan D an unset value is refused outright rather than defaulting to live.
+# Note that an operator's `worker/.dev.vars.localtest` (git-ignored) overrides these vars locally and on some
+# machines still carries the paid product's sandbox credentials — which is why
 # scripts/worker-routes-check.mjs asserts only answers the Worker gives before it contacts PayPal at all.
 [env.localtest.vars]
 ALLOWED_ORIGIN_SUFFIXES = ""

@@ -108,8 +108,16 @@ describe('the Worker knows nothing about accounts or billing', () => {
     });
     expect(hits).toEqual([]);
     expect(TOML).not.toMatch(/^cron\s*=/im);
-    // The desktop activation path still needs its namespace in every environment that serves it.
-    expect(TOML.match(/^binding = "KV"/gm)?.length ?? 0).toBeGreaterThanOrEqual(1);
+    // Every environment that serves money or devices must bind its namespace. This is the only thing that
+    // catches a deleted `[[kv_namespaces]]` block, and `allowCounter` fails OPEN when the binding is absent —
+    // so a lost binding silently un-counts the donation throttle and the activation throttle alike.
+    const production = /^\[\[kv_namespaces\]\]\nbinding = "KV"\nid = "4b7542976fcb4b97ba52b08d6f92f73c"/m;
+    const staging = /^\[\[env\.staging\.kv_namespaces\]\]\nbinding = "KV"\nid = "638dafd65847402c8271625f9182d582"/m;
+    expect(TOML, 'production lost its KV binding, which would un-throttle every anonymous route').toMatch(production);
+    expect(TOML, 'staging lost its separate KV namespace and could reach production device records').toMatch(staging);
+    // localtest deliberately binds nothing: `allowCounter` returns true without a namespace, which is what
+    // lets scripts/worker-routes-check.mjs hammer a route without tripping a throttle it is not testing.
+    expect(TOML, 'localtest binding KV would change what the route checks can prove').not.toMatch(/\[\[env\.localtest\.kv_namespaces\]\]/);
   });
 
   it('names the PayPal credentials only as secrets the owner sets, never as a value', () => {

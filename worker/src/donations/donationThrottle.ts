@@ -5,6 +5,11 @@
  * because a raw IP in a KV key is personal data sitting in a store the product never needs to hold. The window
  * is fixed (not sliding) so a key is `don:<kind>:<who>:<windowStart>` and a burst cannot drift its own key.
  *
+ * The origin gate in the Worker is a browser check: a request with no `Origin` header at all — curl, a script,
+ * or PayPal's own return navigation — passes it. So for anything that is not a browser tab, these windows are
+ * the *only* brake, and they are what a caller can exhaust. That is why the window is counted before the body
+ * is even parsed: a flood of malformed requests still has to cost something.
+ *
  * Cloudflare KV is eventually consistent and `put` is not atomic with `get`, so this is a coarse brake that
  * makes bulk abuse expensive, not exact accounting. Two requests in different edge data centres can both see
  * count 1. That is the accepted trade: the thing being protected is a payment call that charges the visitor,

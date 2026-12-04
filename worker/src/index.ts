@@ -31,7 +31,7 @@ interface Env {
   /** PayPal REST credentials, set with `wrangler secret put`. Never read by any other route. */
   PAYPAL_CLIENT_ID?: string;
   PAYPAL_SECRET?: string;
-  /** 'live' or 'sandbox'. Anything else is treated as live so a missing var cannot silently test against real money. */
+  /** Exactly 'live' or 'sandbox'. Anything else — unset, empty, misspelled — is refused before a request, because guessing either way decides which PayPal a donation touches. */
   PAYPAL_ENV?: string;
   /** The site's own bare origin. Return and cancel URLs are built from this and nothing else. */
   FRONTEND_URL?: string;

@@ -2952,15 +2952,15 @@ own gate line in `.superpowers/sdd/D-paypal-donations/progress.md`.
 | Layer | Check | Result |
 | :--- | :--- | :--- |
 | money rules | `tests/donationPolicy.test.ts` | 7 — three presets only, USD, the order-id shape, and the brief's own mutation (a fourth preset) failing two tests |
-| provider client | `tests/paypalOrdersClient.test.ts` | 20 — exact create body, token cached per host+credential, payer-action/approve link selection, five foreign-host refusals, capture refusals before any POST, `ORDER_ALREADY_CAPTURED` re-read, capture-status-not-order-status; mutations 5/5 |
-| anonymous routes | `tests/donationRoutes.test.ts` | 17 — create with no credential, 403 before the provider, five malformed bodies + a 1025-byte body all 400, malformed id 400, 404 for an unhandled subpath, 409/502 mapped without leaking provider text, 429 with `Retry-After`, KV keys never holding the raw IP, and a source scan finding no session/plan/usage call |
+| provider client | `tests/paypalOrdersClient.test.ts` | 22 — exact create body, token cached per host+credential, payer-action/approve link selection, five foreign-host refusals, capture refusals before any POST, `ORDER_ALREADY_CAPTURED` re-read, capture-status-not-order-status; mutations 5/5 |
+| anonymous routes | `tests/donationRoutes.test.ts` | 18 — create with no credential, 403 before the provider, five malformed bodies + a 1025-byte body all 400, malformed id 400, 404 for an unhandled subpath, 409/502 mapped without leaking provider text, 429 with `Retry-After`, KV keys never holding the raw IP, and a source scan finding no session/plan/usage call |
 | live HTTP | `scripts/worker-routes-check.mjs` | 37 passed, 0 failed against a `--env localtest` Worker — including the six donation refusals, all of which happen before PayPal is contacted |
 | page states | `tests/donatePage.test.ts` | 17 — one create per double click, no navigation for `http:`/`javascript:`/lookalike hosts, zero fetches for a missing or malformed token, 202 never reading as thank-you, a network error never reading as "no donation was captured", token stripped from the URL; mutations 5/5 |
 | sandbox guard | `tests/donationSandboxCheck.test.ts` | 11 — refuses without credentials, refuses `live` and refuses an unset `PAYPAL_ENV`, never calls fetch on a refusal, probe marker equals the Worker's, and `--capture` refuses an order whose marker, intent or unit count is not ours |
 | entry points | `tests/donationEntryPoints.test.ts` | 11 — nav + footer + one homepage `data-section="community"` + one support sentence, all `/donate`; no donation wording inside `#tool-mount` on any of the 36 pages; sitemap still exactly 40 URLs with no donate |
 | artifact | `scripts/release-artifact-check.mjs` | 81 passed, 0 failed — donate.html ships with `noindex`, is absent from the sitemap, no `paypal.com/sdk` / `paypalobjects` / PayPal script or iframe source anywhere, no `PAYPAL_` name in a static file, and no PayPal host in `script-src`, `frame-src`, `connect-src`, `img-src` or `worker-src` |
-| whole tree | `npx vitest run` | 104 files, 1134 passed, 5 skipped |
-| redesign regression | `tests/e2e/site-visibility.mjs` · `tests/e2e/community-redesign.mjs` · render probe | 44 / 98 / 18 views — all pass; the donation page measures lowest pair 4.98:1 |
+| whole tree | `npx vitest run` | 105 files, 1148 passed, 5 skipped |
+| redesign regression | `tests/e2e/site-visibility.mjs` · `tests/e2e/community-redesign.mjs` · render probe | 44 / 106 / 18 views — all pass. The acceptance gate was 98 checks until the final review found `/donate` was not in its page list; it is now, and the 8 added checks pass with a lowest pair of 4.98:1 |
 
 **What the sandbox would add, and only the owner can do it:** that a real PayPal REST app can open and capture
 an Orders v2 payment with the credentials about to be set. No mocked test can prove that, and a mocked test that
