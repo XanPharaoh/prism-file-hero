@@ -71,9 +71,15 @@ const VIEWPORTS = [
 // Everything about colour is measured in the page, from the computed styles a visitor actually gets.
 const audit = () => {
   const parse = (s) => {
-    const n = (String(s).match(/[\d.]+/g) || []).map(Number);
+    const str = String(s);
+    const n = (str.match(/[\d.]+/g) || []).map(Number);
     while (n.length < 3) n.push(0);
     if (n.length === 3) n.push(1);
+    // `color(srgb 0.98 0.95 0.94)` is 0..1, not 0..255: read as bytes it looks near-black and every ratio
+    // against it collapses, so scale it before any colour maths.
+    if (/^color\(\s*srgb/i.test(str) && n.slice(0, 3).every((v) => v <= 1)) {
+      for (let i = 0; i < 3; i++) n[i] *= 255;
+    }
     return n;
   };
   const lin = (v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
