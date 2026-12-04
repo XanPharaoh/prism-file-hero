@@ -154,7 +154,7 @@ describe('the marketing pages match the catalogue', () => {
 
   it('scans every shipping page', () => {
     expect(pages).toEqual([
-      '404.html', 'financial.html', 'index.html', 'legal.html', 'support.html',
+      '404.html', 'donate.html', 'financial.html', 'index.html', 'legal.html', 'support.html',
     ]);
   });
 

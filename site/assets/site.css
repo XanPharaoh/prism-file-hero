@@ -127,6 +127,23 @@ details[open] .faq-plus{transform:rotate(45deg);}
 /* a heading or caption a screen reader needs and a sighted visitor does not */
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
 
+/* donation page: one form, five honest states */
+.donate-group{border:0;margin:0;padding:0;}
+.donate-group legend{font-family:'Outfit',ui-sans-serif,sans-serif;font-weight:600;font-size:15px;color:var(--ink);padding:0;margin-bottom:.6rem;}
+.donate-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;}
+.donate-option{display:flex;align-items:center;justify-content:center;gap:.45rem;border:1px solid var(--line-strong);border-radius:.8rem;padding:.75rem .5rem;cursor:pointer;font-family:'Outfit',ui-sans-serif,sans-serif;font-weight:600;font-size:16px;color:var(--ink);background:var(--surface);transition:border-color .2s ease,background .2s ease;}
+.donate-option:hover{border-color:var(--accent);}
+.donate-option:has(input:checked){border-color:var(--accent);background:color-mix(in srgb, var(--accent) 7%, var(--surface));}
+.donate-option input{width:auto;margin:0;accent-color:var(--accent);}
+.donate-status{margin:1.1rem 0 0;font-size:15px;line-height:1.5;color:var(--ink);}
+.donate-status:not(:empty){border-left:2px solid var(--accent);padding-left:.85rem;}
+.donate-note{margin:1rem 0 0;font-size:13px;line-height:1.55;color:var(--muted);}
+.donate-link{color:var(--accent);text-decoration:underline;text-underline-offset:3px;}
+.donate-link:hover{color:var(--accent-hover);}
+@media (max-width:420px){
+  .donate-options{grid-template-columns:1fr;}
+}
+
 /* accessibility: skip link */
 .skip-link{position:fixed;left:12px;top:-56px;z-index:100;background:var(--surface);color:var(--ink);padding:.6rem 1rem;border-radius:.6rem;font-family:'Outfit',ui-sans-serif,sans-serif;font-weight:600;font-size:.9rem;text-decoration:none;box-shadow:0 8px 24px -8px rgba(23,32,42,.4);transition:top .2s ease;}
 .skip-link:focus{top:12px;}

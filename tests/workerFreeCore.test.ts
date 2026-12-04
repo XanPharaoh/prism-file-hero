@@ -94,11 +94,12 @@ describe('the Worker knows nothing about accounts or billing', () => {
   });
 
   it('declares no billing, auth or database binding in any environment', () => {
-    // A `[vars]` line or a secrets entry is how a value stays attached to the deployed Worker. PayPal's
-    // own credentials are left in Cloudflare untouched — Plan D re-declares them when the donate button
-    // needs them — but nothing in this file may still name them, and no environment may keep a cron
-    // trigger for a ledger that no longer exists.
-    const banned = ['SUPABASE_', 'CLERK_', 'PAYPAL_', 'reserve_usage', 'settle_usage'];
+    // A `[vars]` line or a secrets entry is how a value stays attached to the deployed Worker. Plan D added
+    // the PayPal *names* back on purpose — a donation needs them — so the rule moved from "never name them"
+    // to "never give them a value here": `PAYPAL_ENV` and `FRONTEND_URL` are configuration, and the two
+    // credentials may only ever appear in a comment telling the owner to run `wrangler secret put`.
+    // No environment may keep a cron trigger for a ledger that no longer exists either.
+    const banned = ['SUPABASE_', 'CLERK_', 'reserve_usage', 'settle_usage'];
     const hits: string[] = [];
     TOML.split('\n').forEach((line, i) => {
       for (const token of banned) {
@@ -109,6 +110,20 @@ describe('the Worker knows nothing about accounts or billing', () => {
     expect(TOML).not.toMatch(/^cron\s*=/im);
     // The desktop activation path still needs its namespace in every environment that serves it.
     expect(TOML.match(/^binding = "KV"/gm)?.length ?? 0).toBeGreaterThanOrEqual(1);
+  });
+
+  it('names the PayPal credentials only as secrets the owner sets, never as a value', () => {
+    for (const name of ['PAYPAL_CLIENT_ID', 'PAYPAL_SECRET']) {
+      expect(TOML, `${name} must never be assigned in the config`).not.toMatch(new RegExp(`^\\s*${name}\\s*=`, 'm'));
+      expect(TOML, `${name} should be documented as a secret the owner sets`).toContain(name);
+    }
+    // wrangler does not inherit [vars] into [env.*], so each environment has to restate what it serves
+    for (const name of ['PAYPAL_ENV', 'FRONTEND_URL', 'ALLOWED_ORIGINS']) {
+      expect(TOML.match(new RegExp(`^${name} =`, 'gm'))?.length ?? 0, `${name} is not restated per environment`).toBeGreaterThanOrEqual(3);
+    }
+    expect(TOML).toMatch(/^PAYPAL_ENV = "live"/m);
+    expect(TOML.match(/^PAYPAL_ENV = "sandbox"/gm)?.length).toBe(2);
+    expect(TOML).toMatch(/^FRONTEND_URL = "https:\/\/prismfilehero\.com"/m);
   });
 });
 
