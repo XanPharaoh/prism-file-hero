@@ -12,8 +12,8 @@
  * labelled TRANSITIONAL section, and the assertions below are scoped so that they only cover what C2
  * actually owns: the shared design-system files. Widening them to every page is part of those tasks.
  */
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
@@ -45,6 +45,10 @@ const TOKENS = {
   '--tint-lavender': '#E9E6F8',
   '--tint-teal': '#DAEFEF',
 } as const;
+
+/** The six icon marks approved with their tints in C-discovery; coral and mint are --accent and --credit. */
+const MARKS = ['#C43C2C', '#A8630B', '#1F5FA8', '#17713E', '#5B44B8', '#0F6E74'] as const;
+const APPROVED_COLOURS = [...Object.values(TOKENS), ...MARKS].map((h) => h.toUpperCase());
 
 /** The body of the `:root` rule — the one place a colour value may be written down. */
 function rootRule(): string {
@@ -266,5 +270,69 @@ describe('the shared shell', () => {
     }
     expect(c.footer.some((l) => l.href === '/legal'), 'the footer lost the legal page').toBe(true);
     c.close();
+  });
+});
+
+describe('the brand assets', () => {
+  const BRAND = join(ASSETS, 'img', 'brand');
+  const svg = readFileSync(join(BRAND, 'favicon.svg'), 'utf8');
+  const manifest = JSON.parse(readFileSync(join(ASSETS, 'site.webmanifest'), 'utf8')) as {
+    theme_color: string;
+    background_color: string;
+    icons: { src: string }[];
+  };
+
+  it('names the mark PDF where a tab is 16 pixels wide', () => {
+    const labels = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1].trim());
+    expect(labels, 'the favicon carries no PDF label as text').toContain('PDF');
+    expect(svg).toMatch(/<title[^>]*>[^<]*favicon[^<]*<\/title>/i);
+  });
+
+  it('paints the mark only with the approved palette', () => {
+    const used = [...svg.matchAll(/(?:fill|stroke|stop-color)\s*=\s*"([^"]*)"/g)]
+      .map((m) => m[1].trim().toUpperCase())
+      .filter((v) => v.startsWith('#'));
+    expect(used.length, 'the favicon declares no colours').toBeGreaterThan(2);
+    for (const colour of new Set(used)) {
+      expect(APPROVED_COLOURS, `the favicon invents ${colour}`).toContain(colour);
+    }
+  });
+
+  it('declares the community colours to the platform', () => {
+    expect(manifest.theme_color.toUpperCase(), 'the manifest still declares the dark ground').toBe(
+      TOKENS['--accent'],
+    );
+    expect(manifest.background_color.toUpperCase()).toBe(TOKENS['--bg']);
+  });
+
+  it('ships every icon and card the pages and the manifest point at', () => {
+    // feature pages live a directory deeper and point at the absolute origin, so a reference resolves
+    // three ways: relative to the page, root-absolute, or a full https://prismfilehero.com URL
+    const onDisk = (from: string, ref: string) => {
+      if (/^https?:\/\//.test(ref)) {
+        const url = new URL(ref);
+        expect(url.hostname, `${ref} points a brand asset at another host`).toBe('prismfilehero.com');
+        return join(SITE, url.pathname.replace(/^\/+/, ''));
+      }
+      return ref.startsWith('/') ? join(SITE, ref.replace(/^\/+/, '')) : resolve(dirname(from), ref);
+    };
+    const referenced = new Set<string>(manifest.icons.map((i) => join(SITE, i.src)));
+    for (const file of siteHtml()) {
+      const text = readFileSync(file, 'utf8');
+      for (const m of text.matchAll(/<link\b[^>]*>/g)) {
+        if (!/rel="(?:icon|apple-touch-icon)"/.test(m[0])) continue;
+        const href = /href="([^"]+)"/.exec(m[0])?.[1];
+        if (href) referenced.add(onDisk(file, href));
+      }
+      for (const m of text.matchAll(/<meta\b[^>]*>/g)) {
+        if (!/property="og:image"/.test(m[0])) continue;
+        const content = /content="([^"]+)"/.exec(m[0])?.[1];
+        if (content) referenced.add(onDisk(file, content));
+      }
+    }
+    expect(referenced.size, 'nothing is referenced, so this test would prove nothing').toBeGreaterThanOrEqual(6);
+    for (const path of [...referenced].sort()) {
+      expect(existsSync(path), `${relative(SITE, path)} is referenced but not on disk`).toBe(true);
+    }
   });
 });

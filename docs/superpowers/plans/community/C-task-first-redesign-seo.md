@@ -67,11 +67,11 @@
 
 **Files:** Modify `site/assets/img/brand/favicon.svg` and `site/assets/site.webmanifest`. Regenerate `favicon.ico`, the 16/32 PNGs, apple-touch, the 192/512 icons, and `og-image.png`. Create `scripts/build-brand-assets.mjs`. Extend `tests/communityVisualSystem.test.ts`.
 
-- [ ] **Step 1: Add tests:** the favicon SVG contains a `<text>` (or path group with `aria-label`) reading `PDF`; manifest `theme_color` = `#C43C2C` and `background_color` = `#FFF9F2`; every icon path referenced in the manifest and HTML `<link rel=icon>` exists on disk.
-- [ ] **Step 2:** Run. Expect: FAIL.
-- [ ] **Step 3:** Make the SVG a simple prism/document mark with a legible `PDF` label in coral/amber/sky, taken from the approved mockup.
-- [ ] **Step 4:** `build-brand-assets.mjs` renders the SVG to every PNG size and a 1200×630 social card (an HTML page screenshotted with the installed Playwright Chromium), and writes the ICO. Update the manifest colours.
-- [ ] **Step 5:** Run `node scripts/build-brand-assets.mjs` (expect exit 0), then run the tests. Expect: PASS.
+- [x] **Step 1: Add tests:** the favicon SVG contains a `<text>` (or path group with `aria-label`) reading `PDF`; manifest `theme_color` = `#C43C2C` and `background_color` = `#FFF9F2`; every icon path referenced in the manifest and HTML `<link rel=icon>` exists on disk.
+- [x] **Step 2:** Run. Expect: FAIL.
+- [x] **Step 3:** Make the SVG a simple prism/document mark with a legible `PDF` label in coral/amber/sky, taken from the approved mockup.
+- [x] **Step 4:** `build-brand-assets.mjs` renders the SVG to every PNG size and a 1200×630 social card (an HTML page screenshotted with the installed Playwright Chromium), and writes the ICO. Update the manifest colours.
+- [x] **Step 5:** Run `node scripts/build-brand-assets.mjs` (expect exit 0), then run the tests. Expect: PASS.
 - [ ] **Step 6:** Open `og-image.png` and check that the wordmark and `PDF` are readable. Commit `feat(site): add the PDF-legible brand assets`.
 
 ---

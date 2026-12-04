@@ -140,3 +140,23 @@ The bridge also converts the last inline dark grounds (`#0b0f16`, `#151b25`, `#1
 warm canvas instead of leaving dark islands on a light page, and re-inks the white type written for them.
 One cosmetic consequence: hiding the old dark-theme hero photographs leaves a vertical gap above the
 filters on `tools.html` — `site/tools.html` is deleted by C7, so it is not patched twice.
+
+## C3: the brand, generated from one file (measured 2026-12-04)
+
+`site/assets/img/brand/favicon.svg` is now the only hand-written brand source: a coral (`#C43C2C`) tile, three
+pale document bars in the tint set, and `PDF` as a real `<text>` node. `node scripts/build-brand-assets.mjs`
+rasterises it in Chromium to favicon-16x16 / favicon-32x32 (rounded, RGBA), apple-touch-icon 180 / icon-192 /
+icon-512 (square, because iOS and maskable slots clip a rounded tile to black), a 16+32+48 PNG-compressed ICO,
+and a 1200×630 social card built from an HTML page that loads the real `fonts.css`. Rebuilding produces
+byte-identical files (md5 of all eight brand files matched across runs), so the committed binaries cannot
+drift from the SVG.
+
+Legibility was checked where the mark is actually seen, not assumed: `favicon-proof.mjs` composites the real
+16 px raster into a mock tab strip on light (`#dee1e6`) and dark (`#202124`) chrome next to an 8× nearest-
+neighbour enlargement — 5/5 images decoded at true natural size, 0 request failures, `PDF` readable in both
+strips. The first version of that proof used `file://` and reported `0x0` for every image; a probe that
+silently renders nothing is the failure mode to watch for in C8's browser gates too.
+
+Two debts the render made visible, both already owned elsewhere in the plan: 42 `theme-color` metas still say
+`#0b0f16` (C4/C6/C7 rewrite the files holding them), and `og:image` is relative on the 6 core pages but
+absolute on the 36 feature pages (C7 settles the canonical form).
