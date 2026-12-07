@@ -15,7 +15,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'url';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..', '..');
@@ -65,7 +65,9 @@ async function textLayerPdf() {
   return Buffer.from(await doc.save());
 }
 
-const browser = await chromium.launch();
+// PW_BROWSER selects the engine (chromium|webkit|firefox); chromium stays the default.
+const engines = { chromium, webkit, firefox };
+const browser = await (engines[process.env.PW_BROWSER || 'chromium'] ?? chromium).launch();
 const context = await browser.newContext({ acceptDownloads: true });
 const blocked = [];
 await context.route('**/*', (route) => {

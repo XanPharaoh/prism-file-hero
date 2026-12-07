@@ -14,7 +14,7 @@ import { createServer } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { PDFDocument, rgb } from 'pdf-lib';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 
 const ROOT = resolve(process.cwd());
 const SITE = join(ROOT, 'site');
@@ -162,7 +162,11 @@ const audit = () => {
   };
 };
 
-const browser = await chromium.launch({ args: ['--no-sandbox'] });
+const engines = { chromium, webkit, firefox };
+// PW_BROWSER selects the engine (chromium|webkit|firefox) so the same acceptance run can be asked of
+// another engine; chromium stays the default, and --no-sandbox is its flag alone.
+const engineName = process.env.PW_BROWSER || 'chromium';
+const browser = await (engines[engineName] ?? chromium).launch(engineName === 'chromium' ? { args: ['--no-sandbox'] } : {});
 
 for (const [tag, viewport] of VIEWPORTS) {
   for (const [name, path] of PAGES) {
