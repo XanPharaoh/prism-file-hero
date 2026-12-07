@@ -358,3 +358,22 @@ describe('the brand assets', () => {
     }
   });
 });
+
+describe('a disabled call to action looks disabled', () => {
+  // The Donate button is a `.home-cta` that spends most of the flow disabled (while an order is open and
+  // while the page is leaving for PayPal). Without a disabled style it is painted as live the whole time,
+  // which is a claim the page cannot honour. The affordance is opacity + cursor only: the contrast the
+  // enabled button passes must not be touched, so the rule declares no colour of any kind.
+  const rule = rules(css).find((r) => r.selector.split(',').some((s) => s.trim() === '.home-cta:disabled'));
+
+  it('fades it and turns the cursor away, without painting anything', () => {
+    expect(rule, 'site.css has no .home-cta:disabled rule, so the Donate button looks live while it is dead').toBeTruthy();
+    const opacity = /opacity:\s*([\d.]+)/.exec(rule!.body);
+    expect(opacity, 'the disabled state must fade the control').toBeTruthy();
+    expect(parseFloat(opacity![1]), 'opacity must be visibly less than 1').toBeLessThan(1);
+    expect(rule!.body, 'the cursor must say the control is not clickable').toMatch(/cursor:\s*not-allowed/);
+    expect(rule!.body, 'the disabled state may not declare colour, background or border paint').not.toMatch(
+      /(^|;)\s*(color|background|border)\s*:/,
+    );
+  });
+});
