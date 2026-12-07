@@ -300,7 +300,10 @@ export default {
 
       return Response.json({ error: 'Not found' }, { status: 404, headers: cors });
     } catch (error) {
-      console.error('[Worker] Uncaught error:', error);
+      // Never the error object: it can carry a provider response, a request body or an id, and the
+      // Workers tail is not where this product wants any of those. The class of failure is what an
+      // operator needs, and the mapped donation errors never reach this line anyway.
+      console.error('[Worker] Uncaught error:', error instanceof Error ? error.name : 'non-Error', '— answered 500');
       return Response.json(
         { error: 'Internal server error' },
         { status: 500, headers: cors },

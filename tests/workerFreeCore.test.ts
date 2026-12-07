@@ -20,7 +20,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import worker from '../worker/src/index';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -160,8 +160,8 @@ describe('the anonymous core still answers', () => {
  * bearer exactly as it answers to no token at all: there is no token that unlocks it any more.
  */
 describe('the Worker itself answers', () => {
-  const dispatch = (path: string, method: string, headers: Record<string, string> = {}) =>
-    worker.fetch(new Request(`https://prismfilehero.com${path}`, { method, headers, body: method === 'GET' ? undefined : '{}' }), {} as any);
+  const dispatch = (path: string, method: string, headers: Record<string, string> = {}, env: unknown = {}) =>
+    worker.fetch(new Request(`https://prismfilehero.com${path}`, { method, headers, body: method === 'GET' ? undefined : '{}' }), env as any);
 
   it.each(removedRoutes())('404s $method $path with and without a token', async ({ method, path }) => {
     expect((await dispatch(path, method)).status).toBe(404);
@@ -176,6 +176,37 @@ describe('the Worker itself answers', () => {
 
   it('404s a path that never existed', async () => {
     expect((await dispatch('/api/definitely-not-a-route', 'GET')).status).toBe(404);
+  });
+
+  it('logs only the error name when something unexpected throws, never the error object', async () => {
+    // The one line of this Worker that can see a failure it did not map, and it used to print the whole
+    // error — one `throw error` away from writing a provider response (headers, body, ids) into the
+    // Workers tail. The log may name the failure class and nothing else.
+    const logged: unknown[][] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      logged.push(args);
+    });
+    const boom = new Error('provider replied with bearer SECRET-VALUE in the body');
+    boom.name = 'ProviderBlewUp';
+    const env = {
+      KV: {
+        get: () => {
+          throw boom;
+        },
+        put: async () => {},
+      },
+    } as any;
+    const res = await dispatch('/api/donations/nope', 'GET', {}, env);
+    spy.mockRestore();
+    expect(res.status, 'the answer is still a plain 500').toBe(500);
+    expect(logged.length, 'the failure must be logged exactly once').toBe(1);
+    for (const arg of logged[0]) {
+      expect(typeof arg, `logged a ${typeof arg} instead of text`).toBe('string');
+    }
+    const flat = logged[0].join(' ');
+    expect(flat, 'the error class is what the operator needs').toContain('ProviderBlewUp');
+    expect(flat, 'the error object leaked its message into the log').not.toContain('SECRET-VALUE');
+    expect(flat, 'the error object itself was logged').not.toContain('provider replied');
   });
 
   it('preflights a listed origin and refuses one that is not listed', async () => {
