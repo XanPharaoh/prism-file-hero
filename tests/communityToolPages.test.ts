@@ -61,6 +61,20 @@ describe('the generated tool pages', () => {
     }
   });
 
+  it('carries no retired vocabulary in the template or the pages it writes', () => {
+    // The AI tools are gone and every entry runs in the browser, so the "AI Labs" family blurb and the
+    // Desktop/Android run labels describe products this one does not have. Nothing renders them — which
+    // is exactly why nothing noticed they were still in the generator.
+    const src = readFileSync(GENERATOR, 'utf8');
+    expect(src, 'the generator still knows the AI family').not.toMatch(/AI Labs/);
+    expect(src, 'the generator still knows desktop/android run labels').not.toMatch(/desktop\s*:|android\s*:/i);
+    for (const t of PRISM.ALL) expect(t.runs, `${t.slug} is not a browser tool`).toEqual(['browser']);
+    for (const [slug, html] of Object.entries(pages)) {
+      expect(html, `${slug} still names the AI family`).not.toMatch(/AI Labs/);
+      expect(html, `${slug} still offers a Desktop/Android run chip`).not.toMatch(/>(Desktop|Android)</);
+    }
+  });
+
   it('puts the uploader before every explanation', () => {
     for (const t of PRISM.ALL) {
       const html = pages[t.slug];

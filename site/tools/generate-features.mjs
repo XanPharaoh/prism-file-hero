@@ -47,11 +47,12 @@ const FAMILY_BLURB = {
   Convert: "Get the content out in a format you can use",
   Optimize: "Make a file smaller, cleaner or more legible",
   Security: "Control who can see, change or run what",
-  "AI Labs": "Reading, comparing and answering with a model",
   Financial: "The statement-to-ledger engine",
 };
+// Every catalogue entry is runs: ["browser"]; the desktop/android/offline labels that used to live here
+// named products this one does not ship and could never be reached by the template below.
 const RUN_LABEL = {
-  browser: "Browser", desktop: "Desktop", android: "Android", offline: "Offline",
+  browser: "Browser",
 };
 
 function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
