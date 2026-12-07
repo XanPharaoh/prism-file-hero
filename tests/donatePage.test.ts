@@ -30,6 +30,7 @@ const TEXT = {
   unconfirmed: 'PayPal did not confirm this donation. No donation was captured.',
   unknown: 'We couldn’t confirm this donation right now. Check your PayPal activity before trying again.',
   failedStart: 'Couldn’t start PayPal. Please try again.',
+  didntOpen: 'PayPal didn’t open. If you’re in an in-app browser, open this page in your phone’s browser.',
 };
 
 function boot(query = '', handler: (url: string, init: any) => Response | Promise<Response> = () => Response.json({})) {
@@ -82,6 +83,9 @@ function boot(query = '', handler: (url: string, init: any) => Response | Promis
 }
 
 afterEach(() => {
+  // Real timers back first: a test that fails while fake timers are installed must not leave the rest
+  // of the file waiting on a clock nothing advances.
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -177,6 +181,27 @@ describe('the donation form', () => {
       expect(p.navigations()).toBe(0);
       p.w.close();
     }
+  });
+
+  it('re-enables the button and points at the phone browser when the navigation never happens', async () => {
+    // Some in-app browsers refuse the navigation and leave the payer on this page with a dead button and
+    // no explanation. The page must notice it is still here and offer the way out. Fake timers stand in
+    // for the 8-second wait; the page's own window timers are wired to them because jsdom's are separate.
+    vi.useFakeTimers();
+    const p = boot('', () => Response.json({ orderId: '5O190127TN364715T', approvalUrl: 'https://www.paypal.com/checkoutnow?token=5O190127TN364715T' }));
+    p.w.setTimeout = setTimeout;
+    p.w.clearTimeout = clearTimeout;
+    p.button().click();
+    await vi.advanceTimersByTimeAsync(30);
+    expect(p.navigations(), 'the approval link was followed').toBe(1);
+    expect(p.button().disabled, 'while the page believes it is leaving').toBe(true);
+    expect(p.status(), 'no failure may be claimed while the navigation is still in flight').toBe('');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(p.status(), 'still here after 8s: say why and offer the way out').toBe(TEXT.didntOpen);
+    expect(p.button().disabled, 'the visitor must be able to retry').toBe(false);
+    expect(p.urls.length, 'the retry advice must not create another order on its own').toBe(1);
+    vi.useRealTimers();
+    p.w.close();
   });
 });
 

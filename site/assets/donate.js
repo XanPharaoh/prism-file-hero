@@ -24,6 +24,7 @@
     unconfirmed: "PayPal did not confirm this donation. No donation was captured.",
     unknown: "We couldn’t confirm this donation right now. Check your PayPal activity before trying again.",
     failedStart: "Couldn’t start PayPal. Please try again.",
+    didntOpen: "PayPal didn’t open. If you’re in an in-app browser, open this page in your phone’s browser.",
   };
 
   var form = document.getElementById("donate-form");
@@ -91,6 +92,14 @@
         }
         // The button stays disabled: this page is leaving, and a second order behind it would be a second charge.
         window.location.assign(target);
+        // Some in-app browsers refuse to leave and keep the payer on this page. The button is only dead
+        // because this page believes it is leaving; if it is still here after 8 seconds, say why and let
+        // the payer retry somewhere that will open PayPal. The uncaptured order expires on its own.
+        window.setTimeout(function () {
+          createStarted = false;
+          button.disabled = false;
+          say(COPY.didntOpen);
+        }, 8000);
       })
       .catch(function () {
         createStarted = false;
