@@ -21,8 +21,13 @@ const GENERATOR = join(ROOT, 'site', 'tools', 'generate-features.mjs');
 const COMMITTED = join(ROOT, 'site', 'features');
 
 const OUT = mkdtempSync(join(tmpdir(), 'prism-feature-pages-'));
+// The generator reads PRF_SITE_URL to point a staging preview at another origin. A byte-compare against
+// the committed pages only means anything when the child writes the origin the committed pages were
+// written with, so whatever this shell happens to export is dropped rather than inherited.
+const childEnv = { ...process.env, PRISM_FEATURE_OUT: OUT };
+delete childEnv.PRF_SITE_URL;
 execFileSync('node', [GENERATOR], {
-  env: { ...process.env, PRISM_FEATURE_OUT: OUT },
+  env: childEnv,
   stdio: 'pipe',
   timeout: 60_000,
 });
