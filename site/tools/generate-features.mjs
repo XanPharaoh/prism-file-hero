@@ -42,15 +42,6 @@ function v(rel) {
   return versionCache.get(rel);
 }
 
-const FAMILY_BLURB = {
-  Organize: "Everyday work on the pages themselves",
-  Convert: "Get the content out in a format you can use",
-  Optimize: "Make a file smaller, cleaner or more legible",
-  Security: "Control who can see, change or run what",
-  Financial: "The statement-to-ledger engine",
-};
-// Every catalogue entry is runs: ["browser"]; the desktop/android/offline labels that used to live here
-// named products this one does not ship and could never be reached by the template below.
 const RUN_LABEL = {
   browser: "Browser",
 };
@@ -105,7 +96,9 @@ function breadcrumb(f) {
 
 function page(f) {
   const isFin = f.group === "financial";
-  const groupLabel = isFin ? "Bank statements" : f.family;
+  // The visible crumb has to say what the JSON-LD says, or a search engine and a visitor read two different
+  // trails for the same page. breadcrumb() below names the second item "Bank statements" or "All tools".
+  const groupLabel = isFin ? "Bank statements" : "All tools";
   const backHref = isFin ? "/financial" : "/#tools";
   const related = relatedFor(f);
 
@@ -118,7 +111,7 @@ function page(f) {
 <meta name="description" content="${meta(f.seoDescription)}">
 <link rel="canonical" href="${SITE_URL}/features/${f.slug}">
 <meta name="theme-color" content="#C43C2C">
-<meta property="og:type" content="article">
+<meta property="og:type" content="website">
 <meta property="og:site_name" content="Prism File Hero">
 <meta property="og:url" content="${SITE_URL}/features/${f.slug}">
 <meta property="og:title" content="${meta(f.seoTitle)}">
@@ -156,7 +149,7 @@ function page(f) {
   </section>
 
   <section id="tool" class="mx-auto max-w-4xl px-6 pt-5 pb-14 scroll-mt-24">
-    <div id="tool-mount" class="tool" data-tool="${f.slug}" data-name="${esc(f.name)}"></div>
+    <div id="tool-mount" class="tool" data-tool="${f.slug}" data-name="${meta(f.name)}"></div>
   </section>
 
   <section class="mx-auto max-w-4xl px-6 pb-16">

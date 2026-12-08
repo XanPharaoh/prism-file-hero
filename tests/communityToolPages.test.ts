@@ -9,7 +9,7 @@
  * a 308 to `/x` — recorded in C-discovery and in the plan's ledger before this task started.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -127,6 +127,32 @@ describe('the generated tool pages', () => {
     }
   });
 
+  it('declares itself a website, not an article', () => {
+    for (const [slug, html] of Object.entries(pages)) {
+      expect(html, `${slug} still declares og:type article`).toContain('<meta property="og:type" content="website">');
+      expect(html, `${slug} still says article anywhere in its head`).not.toMatch(/content="article"/);
+    }
+  });
+
+  it('labels the visible breadcrumb with the crumb the JSON-LD names', () => {
+    for (const t of PRISM.ALL) {
+      const html = pages[t.slug];
+      const raw = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)!;
+      const data = JSON.parse(raw[1].replace(/\\u003c/g, '<'));
+      const second = data.itemListElement[1].name as string;
+      const nav = /<nav aria-label="Breadcrumb"[\s\S]*?<\/nav>/.exec(html);
+      expect(nav, `${t.slug} has no visible breadcrumb`).toBeTruthy();
+      const labels = [...nav![0].matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)].map((m) => m[1].trim());
+      expect(labels.length, `${t.slug} breadcrumb does not show two crumbs`).toBe(2);
+      expect(labels[1], `${t.slug} shows "${labels[1]}" where its JSON-LD says "${second}"`).toBe(second);
+    }
+  });
+
+  it('carries no dead FAMILY_BLURB map in the generator', () => {
+    const src = readFileSync(GENERATOR, 'utf8');
+    expect(src, 'the generator still declares a blurb map nothing reads').not.toContain('FAMILY_BLURB');
+  });
+
   it('links related tools that exist and share the group', () => {
     for (const t of PRISM.ALL) {
       const html = pages[t.slug];
@@ -188,5 +214,28 @@ describe('the generated tool pages', () => {
       expect(html, `${t.slug} hides the local-processing note`).toMatch(/on your (own )?(device|machine)/i);
       expect(html, `${t.slug} lost the free badge`).toContain('Runs in your browser');
     }
+  });
+});
+
+describe('the generator escapes what it writes into an attribute', () => {
+  it('writes data-name with the attribute escaper, so a quote in a name cannot break the mount', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'prism-c6-attr-'));
+    const data = join(dir, 'features.data.js');
+    writeFileSync(
+      data,
+      `globalThis.PRISM = {
+        ALL: [{ slug: 'quote-test', name: 'Quote "Test" Tool', tag: 't', lede: 'l', how: ['one'], runs: ['browser'],
+                group: 'organize', family: 'Organize', seoTitle: 'Quote "Test" Tool', seoDescription: 'd', related: [] }],
+        bySlug: function (s) { return this.ALL.find(function (f) { return f.slug === s; }) || null; },
+      };`,
+    );
+    const out = join(dir, 'out');
+    execFileSync(process.execPath, [GENERATOR], {
+      cwd: ROOT,
+      env: { ...process.env, PRISM_FEATURE_DATA: data, PRISM_FEATURE_OUT: out },
+    });
+    const html = readFileSync(join(out, 'quote-test.html'), 'utf8');
+    expect(html, 'a quote in the tool name broke the data-name attribute').toContain('data-name="Quote &quot;Test&quot; Tool"');
+    rmSync(dir, { recursive: true, force: true });
   });
 });
