@@ -133,6 +133,7 @@ function chrome(page = 'home') {
     navAll: anchors('#nav-root a'),
     drawer: anchors('#nav-root a.nav-drawer-link'),
     footer: anchors('#footer-root a'),
+    pill: w.document.querySelector('#nav-root nav') as HTMLElement,
     text: [...anchors('#nav-root a'), ...anchors('#footer-root a')].map((l) => l.label).join(' | '),
     close: () => w.close(),
   };
@@ -352,6 +353,37 @@ describe('the brand assets', () => {
     for (const path of [...referenced].sort()) {
       expect(existsSync(path), `${relative(SITE, path)} is referenced but not on disk`).toBe(true);
     }
+  });
+});
+
+describe('the nav pill keeps a background an older engine can still paint', () => {
+  // `color-mix()` is the token-faithful way to say "the page ground at 92%", but an engine that does not
+  // implement it discards the whole declaration and the pill would paint with no background at all. The
+  // fallback has to sit in the same rule, immediately before the declaration it backs up, and it has to be
+  // in a class: an inline style would outrank it and the fallback would never be reached.
+  const rule = rules(css).find((r) => r.selector.split(',').some((s) => s.trim() === '.nav-pill'));
+
+  it('declares the rgba() fallback immediately before the color-mix() background', () => {
+    expect(rule, 'site.css has no .nav-pill rule, so the pill has nowhere to declare a fallback').toBeTruthy();
+    const body = rule!.body;
+    const fallback = /background:\s*rgba\(\s*255\s*,\s*249\s*,\s*242\s*,\s*\.92\s*\)\s*;/.exec(body);
+    const mix = /background:\s*color-mix\(/.exec(body);
+    expect(fallback, 'the .nav-pill rule declares no rgba(255,249,242,.92) fallback').toBeTruthy();
+    expect(mix, 'the .nav-pill rule declares no color-mix() background').toBeTruthy();
+    const between = body.slice(fallback!.index + fallback![0].length, mix!.index);
+    expect(
+      between,
+      `something stands between the fallback and the color-mix() it backs up: "${between.trim()}"`,
+    ).toMatch(/^\s*$/);
+    expect(fallback!.index, 'the fallback must come first, or it never applies').toBeLessThan(mix!.index);
+  });
+
+  it('is painted by that class, not by an inline style the fallback could never outrank', () => {
+    const c = chrome('home');
+    expect(c.pill, 'the shell mounted no nav').toBeTruthy();
+    expect(c.pill.classList.contains('nav-pill'), 'the nav does not carry .nav-pill').toBe(true);
+    expect(c.pill.getAttribute('style'), 'the pill is still painted inline, which would beat the fallback').toBeNull();
+    c.close();
   });
 });
 

@@ -47,8 +47,7 @@
     root.innerHTML =
       '<a href="#main" class="skip-link">Skip to content</a>' +
       '<header class="fixed top-4 inset-x-0 z-50 px-4 pointer-events-none">' +
-        '<nav class="relative pointer-events-auto mx-auto max-w-5xl flex items-center justify-between gap-4 rounded-full border px-5 py-2.5 backdrop-blur-md" ' +
-          'style="border-color:var(--line);background:color-mix(in srgb, var(--bg) 92%, transparent);color:var(--ink);box-shadow:0 12px 30px -18px rgba(23,32,42,.45);">' +
+        '<nav class="nav-pill relative pointer-events-auto mx-auto max-w-5xl flex items-center justify-between gap-4 rounded-full border px-5 py-2.5 backdrop-blur-md">' +
           '<a href="/" class="font-display font-semibold tracking-tight text-sm">Prism File Hero</a>' +
           '<div class="hidden lg:flex items-center gap-7 text-xs tracking-wide" style="color:var(--muted);">' + linkHtml + "</div>" +
           '<div class="flex items-center gap-2">' +
