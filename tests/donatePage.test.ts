@@ -203,6 +203,58 @@ describe('the donation form', () => {
     vi.useRealTimers();
     p.w.close();
   });
+
+  it('never claims PayPal did not open once the page has been hidden', async () => {
+    // The 8-second sentence is only true while the page is still the one that tried to leave. A page that
+    // has been hidden — the navigation really happened, or the tab is being frozen into the back/forward
+    // cache — must not wake up asserting PayPal never opened.
+    vi.useFakeTimers();
+    const p = boot('', () => Response.json({ orderId: '5O190127TN364715T', approvalUrl: 'https://www.paypal.com/checkoutnow?token=5O190127TN364715T' }));
+    p.w.setTimeout = setTimeout;
+    p.w.clearTimeout = clearTimeout;
+    p.button().click();
+    await vi.advanceTimersByTimeAsync(30);
+    expect(p.navigations(), 'the approval link was followed').toBe(1);
+    p.w.dispatchEvent(new p.w.Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(p.status(), 'a hidden page must not claim PayPal never opened').toBe('');
+    expect(p.button().disabled, 'and must not quietly revive the button mid-leave').toBe(true);
+    p.w.close();
+  });
+
+  it('starts over as the idle form when it comes back from the back/forward cache', async () => {
+    vi.useFakeTimers();
+    const p = boot('', () => Response.json({ orderId: '5O190127TN364715T', approvalUrl: 'https://www.paypal.com/checkoutnow?token=5O190127TN364715T' }));
+    p.w.setTimeout = setTimeout;
+    p.w.clearTimeout = clearTimeout;
+    p.button().click();
+    await vi.advanceTimersByTimeAsync(30);
+    expect(p.button().disabled, 'the page believes it is leaving').toBe(true);
+    p.w.dispatchEvent(new p.w.Event('pagehide'));
+    const restored = new p.w.Event('pageshow');
+    (restored as any).persisted = true;
+    p.w.dispatchEvent(restored);
+    expect(p.status(), 'a restored page must not keep a sentence about the order it left with').toBe('');
+    expect(p.button().disabled, 'the visitor must be able to donate again').toBe(false);
+    p.button().click();
+    await vi.advanceTimersByTimeAsync(30);
+    expect(p.urls.length, 'the restored page must be able to create a new order').toBe(2);
+    p.w.close();
+  });
+
+  it('leaves an ordinary pageshow alone', async () => {
+    vi.useFakeTimers();
+    const p = boot('', () => Response.json({ orderId: '5O190127TN364715T', approvalUrl: 'https://www.paypal.com/checkoutnow?token=5O190127TN364715T' }));
+    p.w.setTimeout = setTimeout;
+    p.w.clearTimeout = clearTimeout;
+    p.button().click();
+    await vi.advanceTimersByTimeAsync(30);
+    const fresh = new p.w.Event('pageshow');
+    (fresh as any).persisted = false;
+    p.w.dispatchEvent(fresh);
+    expect(p.button().disabled, 'a first load is not a restore, and the page is still leaving').toBe(true);
+    p.w.close();
+  });
 });
 
 describe('the return states', () => {

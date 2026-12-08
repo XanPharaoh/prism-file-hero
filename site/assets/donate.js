@@ -37,6 +37,7 @@
   var token = params.get("token");
   var createStarted = false;
   var captureStarted = false;
+  var leaveTimer = null;
 
   function say(text) {
     status.textContent = text || "";
@@ -95,7 +96,8 @@
         // Some in-app browsers refuse to leave and keep the payer on this page. The button is only dead
         // because this page believes it is leaving; if it is still here after 8 seconds, say why and let
         // the payer retry somewhere that will open PayPal. The uncaptured order expires on its own.
-        window.setTimeout(function () {
+        leaveTimer = window.setTimeout(function () {
+          leaveTimer = null;
           createStarted = false;
           button.disabled = false;
           say(COPY.didntOpen);
@@ -139,6 +141,23 @@
   });
 
   form.addEventListener("change", relabel);
+
+  // A hidden page is not "still here": the navigation happened, or the tab is being frozen into the
+  // back/forward cache. Either way the 8-second sentence is a claim this page can no longer make.
+  window.addEventListener("pagehide", function () {
+    if (leaveTimer === null) return;
+    window.clearTimeout(leaveTimer);
+    leaveTimer = null;
+  });
+
+  // Restored from the back/forward cache, the order this button was waiting on is behind us and the page
+  // that comes back is a fresh visit — so it starts over as the idle form instead of a dead button.
+  window.addEventListener("pageshow", function (event) {
+    if (!event || !event.persisted) return;
+    createStarted = false;
+    button.disabled = false;
+    say("");
+  });
 
   Array.prototype.forEach.call(form.querySelectorAll('input[name="amount"]'), function (input) {
     input.addEventListener("change", relabel);
