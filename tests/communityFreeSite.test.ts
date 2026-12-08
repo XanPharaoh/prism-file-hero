@@ -78,6 +78,21 @@ describe('the paid pages are gone from the shipped site', () => {
     expect(referenced.map(rel)).toEqual([]);
   });
 
+  it('keeps the committed build environment free of the services the product no longer has', () => {
+    // The deploy workflow rewrites .env.production from secrets, so a line left in the committed copy is a
+    // value no build reads — and a Supabase URL or a Clerk publishable key sitting in the repo still says
+    // the product has an account system behind it. The two keys the staging guard measures against stay.
+    const envFile = readFileSync(resolve(ROOT, '.env.production'), 'utf8');
+    const names = [...envFile.matchAll(/^([A-Z0-9_]+)=/gm)].map((m) => m[1]);
+    for (const banned of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_CLERK_PUBLISHABLE_KEY']) {
+      expect(names, `.env.production still declares ${banned}`).not.toContain(banned);
+    }
+    expect(envFile, '.env.production still names a paid-service host').not.toMatch(/supabase\.co|clerk\.accounts/i);
+    for (const needed of ['VITE_WORKER_URL', 'VITE_POSTHOG_KEY']) {
+      expect(names, `.env.production no longer declares ${needed}, which scripts/release-artifact-check.mjs compares against`).toContain(needed);
+    }
+  });
+
   it('links to no paid page and no paid API from any shipped file', () => {
     const paidTarget =
       /(pricing|upgrade|account|usage|receipts|checkout|billing)\.html|\/api\/(billing|usage|execute)/;
