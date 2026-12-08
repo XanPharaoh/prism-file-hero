@@ -72,6 +72,10 @@ const context = await browser.newContext({ acceptDownloads: true });
 const blocked = [];
 await context.route('**/*', (route) => {
   const url = new URL(route.request().url());
+  // blob: and data: are objects the page built for itself — an OCR image, a Worker, the workbook it is
+  // about to hand back — and no engine puts them on a socket. WebKit still hands them to this handler
+  // while Chromium does not, so counting them made the same page look like it leaked on one engine only.
+  if (url.protocol === 'blob:' || url.protocol === 'data:') return route.continue();
   if (`${url.protocol}//${url.host}` === origin) return route.continue();
   blocked.push(url.href);
   return route.abort();
