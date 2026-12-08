@@ -7,10 +7,9 @@
  * approval: the token values, the floors they clear, the borders every control draws, and the
  * destinations the nav and footer hand out.
  *
- * Pages Plan C has not rewritten yet (the homepage in C4, the generated tool pages in C6, the core pages
- * in C7) still carry hard-coded paint from the dark design. site.css neutralises that in a clearly
- * labelled TRANSITIONAL section, and the assertions below are scoped so that they only cover what C2
- * actually owns: the shared design-system files. Widening them to every page is part of those tasks.
+ * The transitional bridge that used to neutralise the dark design's leftover paint has been deleted: every
+ * shipped page now paints with tokens, so the assertions below cover the whole stylesheet instead of the
+ * part of it above a marker.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -62,14 +61,12 @@ function rootRule(): string {
 }
 
 /**
- * The design-system half of site.css: everything above the labelled transitional bridge that neutralises
- * the dark paint on pages C4/C6/C7 have not rewritten yet. The bridge names the colours it neutralises, so
- * the palette bans stop at its marker instead of pretending the bridge does not exist.
+ * The whole stylesheet. The transitional bridge is gone, so there is no marker left to scope the palette
+ * bans away from — anything that would have been hidden behind it is now a failure.
  */
 function designSystemCss(): string {
-  const cut = css.indexOf('TRANSITIONAL PAGE PAINT');
-  expect(cut, 'site.css lost the marker that bounds the transitional bridge').toBeGreaterThan(-1);
-  return css.slice(0, cut);
+  expect(css, 'site.css still carries the transitional bridge').not.toContain('TRANSITIONAL PAGE PAINT');
+  return css;
 }
 
 /** Every top-level `selector { body }` pair in a stylesheet, with comments and line breaks normalised away. */
@@ -177,13 +174,12 @@ describe('the community palette', () => {
     }
   });
 
-  it('keeps the leftover dark paint inside a bridge that names the task deleting it', () => {
-    const bridge = css.slice(css.indexOf('TRANSITIONAL PAGE PAINT'));
-    // C4 rewrote index.html and dropped its share of the bridge; these two tasks still owe the rest
-    for (const owner of ['C6', 'C7']) {
-      expect(bridge, `the transitional bridge no longer says ${owner} deletes it`).toContain(owner);
-    }
-    expect(bridge, 'the bridge paints a gradient of its own').not.toMatch(/gradient\s*\(/);
+  it('has no transitional bridge left, and no alias group left for it to need', () => {
+    expect(css, 'the transitional bridge is still in site.css').not.toContain('TRANSITIONAL PAGE PAINT');
+    expect(css, 'a dark ground the bridge used to neutralise is still in the stylesheet').not.toMatch(/#0b0f16/i);
+    expect(css, 'a gradient the bridge used to neutralise is still in the stylesheet').not.toMatch(/gradient\s*\(/);
+    expect(css, 'the slab/nav alias group the bridge painted with is still declared').not.toMatch(/--slab|--nav-/);
+    expect(shell, 'site.js still paints the shell with a retired alias').not.toMatch(/--slab|--nav-/);
   });
 
   it('clears the contrast floors the mockups were approved on', () => {
