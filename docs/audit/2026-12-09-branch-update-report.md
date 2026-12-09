@@ -1,8 +1,9 @@
 # Prism File Hero — branch update tracker
 
 **Product:** Prism File Hero (prismfilehero.com) · **Branch:** `community/d-donations` · **Base:** `main` (`32217b7b47392ec37ec168f2db802fe969335e5f`)
-**HEAD at the time of writing:** `3d5a174`, **re-measured at HEAD `ca6698b`**, §1 re-measured again at `2bd165c` and
-at this file's own commit · **Written:** 2026-12-09 08:30 local · **Full re-verification pass:** 2026-12-09 09:36–09:43 local · **Repo:** `/mnt/hdd/Prism/prism-file-hero`
+**HEAD at the time of writing:** `3d5a174`, **re-measured at HEAD `ca6698b`**, §1 re-measured again at `2bd165c`, at
+`f237b24`, at `1f88963` and at this file's own commit · **Written:** 2026-12-09 08:30 local · **Full re-verification
+pass:** 2026-12-09 09:36–09:43 local, and a full gate on `1f88963` that ended 12:00:47 local · **Repo:** `/mnt/hdd/Prism/prism-file-hero`
 **Product posture (AGENTS.md §1):** free community edition — no plan table, no entitlement RPC, no meter, no payment record. Money moves one way only, through a PayPal donation with no user state behind it and nothing gated by it.
 
 This file is the single place that tracks: every code update in the last three turns with the actual lines, every review that has run and what it concluded, what is verified versus merely recorded, and everything that exists but no commit contains. §1.2 covers the batch that landed on 2026-12-09 morning (eight commits, `c71f834`..`ca6698b`) and §5 now reports a full gate re-run against that HEAD.
@@ -15,7 +16,7 @@ Every claim carries one of two evidence classes. Nothing is asserted without one
 
 | Class | Meaning |
 |---|---|
-| **Verified now** | Re-run or re-read on this tree on 2026-12-09, in two passes: 08:22–08:30 against `3d5a174` and 09:36–09:43 against `ca6698b`. The output is quoted. |
+| **Verified now** | Re-run or re-read on this tree on 2026-12-09, in three passes: 08:22–08:30 against `3d5a174`, 09:36–09:43 against `ca6698b`, and the push batch against `1f88963` — full gate log closing 12:00:47, history scan closing 12:03:01 local. The output is quoted. |
 | **Recorded in session** | Measured on 2026-12-07/08 while the work was done, and read at the time. **Not** re-run here. The command is named so it can be reproduced. |
 
 No credential value appears anywhere in this file. Environment keys are described by name, value length and location only.
@@ -27,12 +28,11 @@ No credential value appears anywhere in this file. Environment keys are describe
 | Property | Value |
 |---|---|
 | Branch | `community/d-donations` |
-| HEAD | the commit carrying this recount is the pushed HEAD; `f237b24` was HEAD when the last full gate ran on a tree with code in it; `2bd165c` when this table was first written; `3d5a174` when the file was created |
-| Commits in `origin/main..HEAD` | **78** at `2bd165c` · **79** at `2bc5098` (this file tracked) · **80** at `f237b24` · **81** = the pushed HEAD |
-| Range diff | at `f237b24`: **331 files changed, 16,795 insertions(+), 24,598 deletions(-)** · for the pushed HEAD, measured with its whole content staged: **331 files changed, 16,851 insertions(+), 24,598 deletions(-)** — this
-sentence is inside that diff, and re-measured after the digits landed, the line count it names did not move. |
-| Tracked working-tree changes | **none** apart from this file's own edit |
-| Untracked entries | **1** — this file, up to the commit that tracks it |
+| HEAD | `1f88963` was HEAD for the last full gate and for both security passes; the commit carrying this line is the pushed HEAD. Earlier: `f237b24` (last gate on a tree with code in it), `2bd165c` (this table first written), `3d5a174` (file created) |
+| Commits in `origin/main..HEAD` | **78** at `2bd165c` · **79** at `2bc5098` · **80** at `f237b24` · **81** at `1f88963` · **82** = the pushed HEAD |
+| Range diff | at `f237b24`: **331 files, 16,795+, 24,598−** · at `1f88963`: **331 files, 16,851+, 24,598−** · for the pushed HEAD, measured with its whole content staged: **331 files, 16,881+, 24,598−**, and this file is inside that diff |
+| Tracked working-tree changes | **none** once this commit lands; the commit itself touches this file alone |
+| Untracked entries | **0** (this file became tracked at `2bc5098`) |
 | Remote branches | `git ls-remote --heads origin` 2026-12-09 11:5x local, authenticated as the repository owner (`gh auth status`: logged in, scopes `gist read:org repo workflow`) → `32217b7  refs/heads/main` only. **The branch was still unpushed and no PR existed at that measurement;** the push and the PR are the next two actions in the batch, and §8.2 records the earlier blocked attempts. |
 | Local servers left running | none — ports 8787, 8788, 8794 all free at the end of the 09:36–09:43 pass; the probe's `postgres:17-alpine` container is removed |
 | Committed feature pages | 36 (`site/features/*.html`), all generated, never hand-edited |
@@ -633,10 +633,11 @@ into the 2026-12-09 morning batch and are now closed; the same tracker keeps the
 | 6 | current staging procedure sat under the `Historical record` banner | `2e64c70` | `docs/staging-runbook.md`: procedure leads, banner now at line 36 |
 | 7 | no wording for "payer approved and never came back" | `54632e4` | new paragraph in `docs/community-cutover-owner-actions.md`; capture route, deleted webhook route, presets and `intent: 'CAPTURE'` all cited and re-verified |
 
-**Still open (2) — accepted, and now written into `docs/audit/2026-12-04-whole-branch-review-findings.md` §3 as open by choice:**
+**Still open (1) — accepted, and now written into `docs/audit/2026-12-04-whole-branch-review-findings.md` §3 as open by choice:**
 
 1. [site/assets/donate.js:18](file:///mnt/hdd/Prism/prism-file-hero/site/assets/donate.js#L18) — `var APPROVAL_HOSTS = { "www.paypal.com": 1, "www.sandbox.paypal.com": 1 };` allowlists **both** hosts regardless of deployed mode, so the client-side second check cannot catch a staging Worker on live credentials. The Worker is the authority and does catch it; this is defence in depth, left deliberately.
-2. [tests/donationEntryPoints.test.ts:135-137](file:///mnt/hdd/Prism/prism-file-hero/tests/donationEntryPoints.test.ts#L135) — `beforeAll` runs `build-release.mjs`, so `npm test` rebuilds `./deploy/` as a side effect. `deploy/` is git-ignored; chosen over a skippable gate.
+
+**Closed after this file was written:** [tests/donationEntryPoints.test.ts:137-143](file:///mnt/hdd/Prism/prism-file-hero/tests/donationEntryPoints.test.ts#L137) — the `beforeAll` still runs `build-release.mjs`, because that is what stops the artifact checks reading an assumed `deploy/`, but the hook now names its own 60 s budget (`f237b24`). It stopped being a style question when it made the first full gate on this branch fail with `Hook timed out in 10000ms`; the RED/GREEN evidence is in §5.
 
 ### 4.4 Security reviews
 
@@ -644,10 +645,12 @@ into the 2026-12-09 morning batch and are now closed; the same tracker keeps the
 |---|---|---|
 | **L3 deep review**, first run of the staged turn | **0 findings** — "No security issues found." | Recorded |
 | **L3 deep review**, over the two newest commits `93f4876..3d5a174` | **0 findings** | Recorded |
-| **L3 deep review over `3d5a174..ca6698b`** | **not run.** The 2026-12-09 morning batch (8 commits, docs/tests/guard scripts only) has had no security review of its own. It must be run before the push handoff, or explicitly waived | **gap, stated as a gap** |
+| **L3 deep review over `3d5a174..ca6698b`** | run 2026-12-09: **0 findings** — "No security issues found." The morning batch is docs, tests and guard scripts only | **Verified now** |
+| **L3 deep review over every commit after `ca6698b`, through `1f88963`** | run 2026-12-09, before the push: **0 findings** — "No security issues found." The commits it added to the reviewed range are docs, one test-hook budget, and this file | **Verified now** |
+| **L3 deep review of the commit that carries this row** | cannot be recorded here before it exists: a pass runs after this commit and before the push, and its result is reported with the PR. Nothing in this commit is code — `git diff --name-only` for it lists `docs/` files only | stated as not-yet-run |
 | **History secret scan** over `main..community/d-donations` (history, not HEAD) | 67 commits, **963 blob objects (10,956,813 bytes)**, 16 patterns → **14 hits, all triaged to non-credentials**. **None of the repository's own 8 patterns matched anything in the range.** | Recorded + reproduced in session |
-| **History secret scan re-run over `main..HEAD`** | **77 commits, 1,023 blobs (11,674,559 bytes), 16 patterns → the same 14 hits**, and they are only the two loose shapes (`Bearer header value`, `assigned secret value`); every strict credential shape (GitHub, PostHog, Groq, Stripe, AWS, Slack, Google, Cloudflare, JWT, private key) matched **zero** blobs. Positive control run alongside it: synthetic PostHog/GitHub/JWT/`password:` inputs — all four patterns **FIRES** | **Verified now** |
-| **`npm run check:secrets`** | `secret scan: 634 tracked files checked; no credential-shaped values found.` | **Verified now**, exit 0 |
+| **History secret scan re-run over `origin/main..HEAD`** | newest pass 2026-12-09 at the push batch: **81 commits, 1,029 blobs (12,094,083 bytes), 16 patterns → the same 14 hits** (earlier passes: 67/963 at the staged turn, 70/1,011 at `1029a0b`, 77/1,023 in the morning). They are only the two loose shapes — 4 `Bearer header value`, 10 `assigned secret value`; every strict credential shape (GitHub, PostHog, Groq, Stripe, AWS, Slack, Google, Cloudflare, JWT, private key) matched **zero** blobs. Positive control run alongside it: synthetic PostHog/GitHub/JWT/`password:` inputs — all four patterns **FIRES** | **Verified now** |
+| **`npm run check:secrets`** | `secret scan: 635 tracked files checked; no credential-shaped values found.` | **Verified now**, exit 0 |
 
 The 14 hits, all read at their source line:
 
@@ -677,7 +680,8 @@ When this file was first written, [docs/audit/2026-12-08-branch-review-and-scan.
 **Resolved by `1029a0b`** (09:04:44, 1 file, +614): the corrections were made in place, tagged as corrections, and
 the file is now committed, with a §11 recording what was wrong, what was measured, and how. Its `file:line` claims
 had all been re-read before that. The history scan was **re-run rather than assumed**: 70 commits / 1,011 blobs at
-`1029a0b`, the same 14 non-credential hits — and re-run again by me at 77 commits / 1,023 blobs, still 14 (§4.4).
+`1029a0b`, the same 14 non-credential hits — re-run again by me at 77 commits / 1,023 blobs, still 14, and once more
+at the push batch: 81 commits / 1,029 blobs, still the same 14 (§4.4).
 
 ---
 
@@ -701,6 +705,30 @@ log complete 09:39:09 at `/tmp/gate-full-093656.log`, **exit 0**, ending `worker
 
 The earlier 08:22–08:30 pass on `3d5a174` (106 files, 1,164/5, `check:worker` 37/0, `check:release` 81/0) is superseded
 by this one; the +1 test is `f063749`'s sitemap byte-compare.
+
+### 5.1b The gate that failed, and the one that replaced it — Verified now
+
+The first full gate of the push batch ran on `2bc5098` and **failed**: `GATE FAIL: vitest exit 1`,
+`Hook timed out in 10000ms` at `tests/donationEntryPoints.test.ts:135`, `Test Files 1 failed | 105 passed (106)`,
+`Tests 1,161 passed | 9 skipped`. The background task for that run reported *exit 0*, because the shell line that
+launched it ended in a `tail` — the verdict lives in the log, never in the notification. Nothing was pushed on the
+strength of the notification.
+
+Root cause, measured rather than assumed: that `beforeAll` shells out to `scripts/build-release.mjs` so the artifact
+checks read a built `deploy/` instead of an assumed one, and the assembly measures **~1 s warm** here. Vitest's
+default 10 s hook budget was therefore never a product defect — it was NTFS and machine load, the same class `AGENTS.md`
+§2 warns about. This is the deferred minor §4.3 used to list as accepted, and it is the reason that listing changed.
+
+The fix is test-only (`f237b24`, 1 file, +3/−1) and was proven against the failure class, not against one afternoon:
+`npx vitest run tests/donationEntryPoints.test.ts --hookTimeout=100` reproduces the identical timeout on the pre-fix
+file (**7 passed / 4 skipped** — the four artifact checks never ran), and on the fixed file the same hostile global
+budget yields **11 passed**, because an explicit per-hook value overrides it.
+
+Full gate on `1f88963`, log closing 12:00:47 local, ending `workers stopped, ports free` / `=== GATE PASS ===`:
+typecheck ×2 · vitest **1,165 passed / 5 skipped (1,170)**, started 11:54:50, **211.60 s** · `check:worker` **37/0** ·
+`check:site-guard` **4/0** · asset integrity 42 pages / 205 fingerprinted refs / 84 SRI pins · `check:secrets`
+**635** tracked files clean (the +1 file is this report) · `release:build` + `check:release` **89/0**. Ports 8787,
+8788, 8790 and 8793 were re-checked free with `lsof` after the run.
 
 ### 5.2 AGENTS.md §2 step 3, and the browser gates — re-run today; step 7 (staging) was not
 
@@ -867,7 +895,7 @@ pushed as of the measurement above.
 | **iPhone Safari** | the WebKit used here is Playwright's **desktop** WebKit on Linux, not iOS Safari; the pill fallback that fix 1 addresses was validated in Chromium, and today's WebKit runs (19/0, 106/0) are still desktop WebKit | `baseline.md:2110`; §5.2 of this file |
 | **Production schema migration** | `supabase/migrations/20261203000010_retire_billing_and_usage.sql` exists, and the local retirement probe passed **5/0 in throwaway containers at 09:40 today**, but nothing in CI or any agent run applies a migration anywhere — it is the owner's action after a verified backup | `baseline.md:2490`; owner doc lines 29-41 |
 | **The staging artifact path** | `release:build:staging` + `PRISM_ARTIFACT_ENV=staging npm run check:release` and `scripts/staging-probe.mjs` were not run today; the fresh gate exercised the production artifact only | §5.2 |
-| **L3 security review of `3d5a174..ca6698b`** | superseded as of this edit: the deep review ran on 2026-12-09 over the commits after `3d5a174` and reported **0 findings**. What it still does not cover is the range before `3d5a174`, which is the whole-branch review's job (§4.4). The pass covering the pushed HEAD runs immediately before the push and its result is reported with the PR | §4.4 |
+| **L3 security review of `3d5a174..ca6698b`** | closed: the deep review ran twice on 2026-12-09 — once over the commits after `3d5a174`, once again at `1f88963` over every commit after `ca6698b` — both reporting **0 findings**. What it does not cover is the range before `3d5a174`, which is the whole-branch review's job (§4.4) | §4.4 |
 
 Everything else this file asserts was re-run today: §5.1 is the whole of AGENTS.md §2 steps 1, 2, 4, 5, 6, step 3 is
 §5.2's probe, and the browser gates are §5.2 too.
@@ -940,13 +968,15 @@ node /tmp/prism-history-secret-scan.mjs main..community/d-donations   # 77 commi
 
 ## 10. One line
 
-Sixteen commits, not one claim older than today's runs: the six staged items and two fixes (`9fb56a7`…`3d5a174`) plus
-the 2026-12-09 morning batch (`c71f834`…`ca6698b`) that closed the record gaps — `baseline.md` dated for 2026-12-07
-and 2026-12-08, the review docs committed, the 6.1 GB of foreign directories ignored rather than deleted, and eleven
-of the thirteen deferred minors now landed with the other two accepted in writing. The full AGENTS.md §2 gate was
-re-run against `ca6698b` at 09:36 and printed `=== GATE PASS ===` (106 files, 1,165/5 · `check:worker` 37/0 ·
-`check:release` **89**/0), the retirement probe passed 5/0 in throwaway containers, both engines cleared the browser
-gates, and the 77-commit history scan returned the same 14 non-credential hits with a positive control to prove the
-patterns fire. What is left is exactly two things: **the branch is still local only** — `origin` carries `main` at
-`32217b7` and nothing else, because the GitHub credential helper binary no longer exists — **and four things remain
-unproven**: live PayPal, iPhone Safari, the production migration, and any L3 review covering `3d5a174..ca6698b`.
+Eighty-two commits, none of them described by a claim older than today's runs: the six staged items and two fixes
+(`9fb56a7`…`3d5a174`), the morning batch (`c71f834`…`ca6698b`) that closed the record gaps — `baseline.md` dated for
+2026-12-07 and 2026-12-08, the review docs committed, the 6.1 GB of foreign directories ignored rather than deleted —
+and the push batch (`2bd165c`…this commit) that added the credential-and-provider cleanup section, tracked this file,
+gave the artifact-assembly hook the budget it needed, and recounted the branch state. Twelve of the thirteen deferred
+minors landed; the thirteenth is accepted in writing. The full AGENTS.md §2 gate ran green on this tree and printed
+`=== GATE PASS ===` (106 files, 1,165/5 · `check:worker` 37/0 · `check:site-guard` 4/0 · `check:release` **89**/0),
+the retirement probe passed 5/0 in throwaway containers, both engines cleared the browser gates, the history scan
+over 81 commits returned the same 14 non-credential hits with a positive control to prove the patterns fire, and the
+L3 deep review of every commit after `3d5a174` reported **0 findings**. What is left: **the push and the pull
+request**, which happen after this file is committed and so cannot be reported inside it, and **four things not
+proven** — live PayPal money movement, iPhone Safari, the production schema migration, the staging artifact path.
