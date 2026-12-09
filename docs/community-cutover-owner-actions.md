@@ -93,6 +93,18 @@ in a commit, or in a log.
 - [ ] **7. Optionally refund the test donation** in the PayPal dashboard. A refund proves the money was real and
       that nothing in this repository depends on keeping it.
 
+**Donations approved but never returned.** A payer who approves on PayPal and then closes the tab, loses the
+connection, or simply does not come back is invisible to this site, and that is the design rather than a gap in
+it: the capture is a `POST /api/donations/paypal/orders/:id/capture` that only the returning browser makes
+(`worker/src/index.ts:279`), there is no webhook to notify the Worker (`POST /api/paypal/webhook` is on the
+deleted-route list that `scripts/worker-routes-check.mjs` asserts), and no donation state is stored anywhere, so
+nothing retries, nothing warns, and no record of the approval ever appears here. What that means for the money:
+this product settles nothing without that capture call, so an abandoned approval is not income the project
+quietly lost and cannot recover. **PayPal's own account activity and transaction export are the only record such
+an event exists in, and the only reconciliation available** — check there (search the Business account for the
+preset amounts, $3.00 / $5.00 / $10.00 USD, `DONATION_PRESETS` in `worker/src/donations/donationPolicy.ts`) if a
+donor says they approved but saw no thank-you page; the site can neither confirm nor refute them.
+
 **What is already proven without any of this** (so a skipped step is a visible choice, not a silent gap): the
 source contracts and the mocked PayPal requests (`tests/paypalOrdersClient.test.ts`, 22), the five page states in
 jsdom (`tests/donatePage.test.ts`, 17), the anonymous routes and their refusals (`tests/donationRoutes.test.ts`,
