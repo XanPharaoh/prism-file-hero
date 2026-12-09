@@ -1,18 +1,10 @@
 # Staging release runbook
 
-<!-- Historical record — 2026-12-03 -->
-> **Historical record.** This documents measurements of the paid product. The staging evidence below was gathered while the product still billed users. The commands named below —
-> `supabase start`, `scripts/local-jwks.mjs`, `npm run tokens:local`, and the
-> `check:backend`/`check:privilege`/`check:quota`/`check:auth-isolation`/`check:checkout`/`check:paid-output`/
-> `check:schema-release` gates — were deleted with that product (Plan B, Task B5). For what the tree verifies
-> today, read `AGENTS.md` §2 and `docs/community-cutover-owner-actions.md`. The numbers below are not re-runnable
-> and must not be quoted as current.
-
 ## Current staging procedure — the free product (2026-12-04)
 
-Everything below this heading, and everything after it in this file, is the historical paid-product record.
-**This section replaces it.** The product no longer has a database, an auth provider, a plan table, a usage
-ledger or a webhook, so staging is three steps, not eight:
+The product no longer has a database, an auth provider, a plan table, a usage ledger or a webhook, so
+staging is three steps, not eight. **Everything after this section is the historical paid-product record**,
+kept for provenance; read `AGENTS.md` §2 for the gates this tree actually runs.
 
 1. **Staging KV** (unchanged, still needed): `npx wrangler kv namespace create STAGING_KV --text`, then put the
    id in `[[env.staging.kv_namespaces]]` in `worker/wrangler.toml`. It is bound as `KV` so the code is
@@ -41,11 +33,20 @@ ledger or a webhook, so staging is three steps, not eight:
 `node scripts/donation-sandbox-check.mjs --capture <orderId>`. The script refuses to run against live, refuses
 to run without both credentials, never approves anything itself, and writes nothing to disk.
 
+<!-- Historical record — 2026-12-03 -->
+> **Historical record.** Everything below documents the paid product, and the staging evidence in it was
+> gathered while the product still billed users. The commands it names — `supabase start`,
+> `scripts/local-jwks.mjs`, `npm run tokens:local`, and the
+> `check:backend`/`check:privilege`/`check:quota`/`check:auth-isolation`/`check:checkout`/`check:paid-output`/
+> `check:schema-release` gates — were deleted with that product (Plan B, Task B5). For what the tree verifies
+> today, use the section above, `AGENTS.md` §2 and `docs/community-cutover-owner-actions.md`. The numbers below
+> are not re-runnable and must not be quoted as current.
+
 Isolated pre-production target: **staging Worker + staging Supabase project + staging Pages
 project**, PayPal **sandbox**, Clerk **development instance**, no paid AI provider keys.
 
-Production deployment, live PayPal processing and paid AI remain unauthorised. Nothing in steps
-4–7 should be run without that decision being made explicitly.
+Production deployment, live PayPal processing and paid AI remain unauthorised. Nothing in sections
+4–7 below should be run without that decision being made explicitly.
 
 ## What is already proven, locally, against the committed tree
 
