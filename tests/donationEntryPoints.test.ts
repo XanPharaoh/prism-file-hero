@@ -132,13 +132,15 @@ describe('the artifact carries no PayPal surface of its own', () => {
   // that passes on a tree nobody published. `build-release.mjs` only assembles files it can already see, so
   // this needs no Worker, no database and no network.
   let buildError = '';
+  // 60 s, not vitest's 10 s default: the assembly measures ~1 s warm on this machine, and a saturated
+  // NTFS mount is what made a green suite go red here while nothing about the artifact changed.
   beforeAll(() => {
     try {
       execFileSync(process.execPath, [join(ROOT, 'scripts', 'build-release.mjs')], { cwd: ROOT, stdio: 'pipe' });
     } catch (error: any) {
       buildError = `${error?.message ?? error}\n${error?.stderr?.toString().slice(0, 400) ?? ''}`;
     }
-  });
+  }, 60_000);
 
   it('assembles an artifact at all', () => {
     expect(buildError, 'release assembly failed').toBe('');
