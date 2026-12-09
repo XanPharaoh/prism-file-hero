@@ -4,9 +4,11 @@
  * page and core page. Live crawl / Search Console indexing is a separate deploy-time check.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, mkdtempSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const featuresSrc = readFileSync(resolve(ROOT, 'site/assets/features.data.js'), 'utf8');
@@ -47,6 +49,19 @@ describe('sitemap + robots', () => {
     expect(locs.some((u) => u.includes('/tools')), 'the sitemap still lists the retired tools page').toBe(false);
     // balanced <url> tags
     expect((xml.match(/<url>/g) || []).length).toBe((xml.match(/<\/url>/g) || []).length);
+  });
+
+  it('regenerating the sitemap changes nothing', () => {
+    // <lastmod> used to be stamped with the day the generator ran, so a regeneration on a new day
+    // produced a spurious diff to a committed file — a date nobody chose. The generator must be a
+    // function of the feature data and PRF_SITE_URL alone.
+    const dir = mkdtempSync(join(tmpdir(), 'prism-sitemap-stable-'));
+    const res = spawnSync(process.execPath, [resolve(ROOT, 'site/tools/generate-sitemap.mjs')], {
+      env: { ...process.env, PRISM_SITE_OUT: dir, PRF_SITE_URL: 'https://prismfilehero.com' },
+      encoding: 'utf8',
+    });
+    expect(res.status, res.stderr).toBe(0);
+    expect(readFileSync(join(dir, 'sitemap.xml'), 'utf8')).toBe(readFileSync(sitemapPath, 'utf8'));
   });
 
   it('robots.txt allows all and points at the sitemap', () => {

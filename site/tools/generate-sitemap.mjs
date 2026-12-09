@@ -12,7 +12,10 @@ const PRISM = globalThis.PRISM;
 const SITE = (process.env.PRF_SITE_URL || "https://prismfilehero.com").replace(/\/+$/, "");
 const here = dirname(fileURLToPath(import.meta.url));
 const SITE_DIR = process.env.PRISM_SITE_OUT || join(here, "..");
-const today = new Date().toISOString().slice(0, 10);
+
+// No <lastmod>: stamping it with the day the generator ran made every regeneration a spurious diff to a
+// committed file, and advertised a date nobody chose. The output is a function of the feature data and
+// PRF_SITE_URL alone, so the same tree always produces the same bytes.
 
 // The homepage is the catalogue, so tools.html is retired (it 301s to /#tools) and the
 // three real marketing pages are listed. URLs are extensionless: Pages 308s X.html down to X, and a
@@ -33,7 +36,7 @@ const uniq = urls.filter(u => (seen.has(u) ? false : (seen.add(u), true)));
 const xml =
 `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${uniq.map(u => `  <url><loc>${u}</loc><lastmod>${today}</lastmod></url>`).join("\n")}
+${uniq.map(u => `  <url><loc>${u}</loc></url>`).join("\n")}
 </urlset>
 `;
 
