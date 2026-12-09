@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 import { TOOL_CATALOG } from '../shared/catalog/toolCatalog';
+import { RETIRED_FEATURE_SLUGS as REMOVED } from '../scripts/retired-feature-slugs.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dataSrc = readFileSync(resolve(ROOT, 'site/assets/features.data.js'), 'utf8');
@@ -39,15 +40,8 @@ function catalogue(): Entry[] {
   return sandbox.PRISM.ALL as Entry[];
 }
 
-const REMOVED = [
-  'compare-pdf',
-  'grammar-and-spell-check',
-  'pdf-qa-assistant',
-  'pdf-summary',
-  'vat-ready-workbooks',
-  'per-client-rules-engine',
-  'industry-templates',
-];
+// The seven pruned slugs come from `scripts/retired-feature-slugs.mjs`, the one list both this gate and
+// the artifact's 404 probes read.
 
 const GROUPS = ['organize', 'convert', 'optimize', 'security', 'ocr', 'financial'];
 const COUNTS: Record<string, number> = { organize: 11, convert: 7, optimize: 6, security: 7, ocr: 2, financial: 3 };

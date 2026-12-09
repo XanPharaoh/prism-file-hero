@@ -18,6 +18,7 @@ import { chromium } from 'playwright';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
+import { RETIRED_FEATURE_SLUGS } from './retired-feature-slugs.mjs';
 
 const PORT = Number(process.env.PAGES_PORT || 8790);
 const PAGES = process.env.PAGES_URL || `http://127.0.0.1:${PORT}`;
@@ -187,8 +188,17 @@ for (const route of RETIRED_ROUTES) {
 const apiOnPages = await fetch(`${PAGES}/api/health`).then((r) => r.status).catch(() => 0);
 ok('Pages does not serve /api/* (Worker origin stays separate)', apiOnPages === 404, `status=${apiOnPages}`);
 
-// 5. A missing file is an error, not some other page (the failure mode a naive SPA fallback creates)
-for (const missing of ['/assets/does-not-exist.js', '/assets/does-not-exist.css', '/definitely-not-here.html', '/features/compare-pdf.html']) {
+// 5. A missing file is an error, not some other page (the failure mode a naive SPA fallback creates).
+//    Every pruned feature page is probed, not one of them: a router that special-cased the slug it happened
+//    to test would leave the other six answering someone else's HTML.
+const MISSING_PATHS = [
+  '/assets/does-not-exist.js',
+  '/assets/does-not-exist.css',
+  '/definitely-not-here.html',
+  ...RETIRED_FEATURE_SLUGS.map((slug) => `/features/${slug}.html`),
+];
+ok('the retired-feature list is still the seven pruned slugs', RETIRED_FEATURE_SLUGS.length === 7, `count=${RETIRED_FEATURE_SLUGS.length}`);
+for (const missing of MISSING_PATHS) {
   const r = await fetch(`${PAGES}${missing}`);
   const body = await r.text();
   const isAppDoc = /id="root"/.test(body) && /\/app\/assets\/index-/.test(body);
@@ -324,8 +334,13 @@ if (process.env.PRISM_ARTIFACT_ENV === 'staging') {
   }
   ok('the CSP grants PayPal no host', cspPaypal.length === 0, cspPaypal.join(' | '));
 
-  const donationRoutes = readFileSync('worker/src/index.ts', 'utf8');
-  ok('the donation routes are registered before the final 404', donationRoutes.indexOf('/api/donations/') < donationRoutes.lastIndexOf("error: 'Not found'"), '');
+  const workerSrc = readFileSync('worker/src/index.ts', 'utf8');
+  const firstDonationRoute = workerSrc.indexOf('/api/donations/');
+  const finalNotFound = workerSrc.lastIndexOf("error: 'Not found'");
+  // The presence test comes first: `indexOf` returns -1 for a route nobody registered, and -1 sorts before
+  // every real offset, so the ordering assertion alone passed happily on a Worker with no donation routes at all.
+  ok('the Worker registers the donation routes at all', firstDonationRoute !== -1, 'worker/src/index.ts names no /api/donations/ route');
+  ok('the donation routes are registered before the final 404', firstDonationRoute !== -1 && firstDonationRoute < finalNotFound, `donations=${firstDonationRoute} notFound=${finalNotFound}`);
 }
 
 // 8. no broken static resources anywhere in the run
