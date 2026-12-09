@@ -2979,3 +2979,62 @@ credentials, so the request reached PayPal and returned a real sandbox order (`C
 moved, expires on its own). The check now asserts only answers the Worker can give before it speaks to PayPal at
 all, and the file says why in a comment. The order was deliberately left to expire rather than voided, because
 voiding would have been a second live API call made on the owner's credentials without instruction.
+
+## 2026-12-07 — pre-launch hardening: six deferred minors closed, each with a test
+
+Six commits closed minors from the 2026-12-04 whole-branch review (the full list, with what each closed, is now
+tracked in `docs/audit/2026-12-04-whole-branch-review-findings.md` — until today that record lived only in the
+git-ignored `.superpowers/sdd/D-paypal-donations/progress.md`).
+
+| Commit | Closed | Where it is proved | Suite at that commit |
+| :--- | :--- | :--- | :--- |
+| `5c36457` | `.home-cta` had no `:disabled` affordance, so Donate looked live while it was dead | `tests/communityVisualSystem.test.ts:390-407` — opacity `< 1`, `cursor: not-allowed`, and the rule declares no colour/background/border paint | 1149 passed / 5 skipped (1154) |
+| `0c8da81` | a blocked `location.assign` left the button disabled forever | `site/assets/donate.js:96-104` (the 8-second recovery) + `tests/donatePage.test.ts` | 1150 / 5 (1155) |
+| `ee29805` | nothing byte-compared the committed `site/features/*.html` against fresh generator output | `tests/generatedFeaturePages.test.ts` (53 new lines over all 36 pages) | 1152 / 5 (1157) |
+| `6e79a1c` | the Worker logged the whole caught error object | `worker/src/index.ts:306` logs `error instanceof Error ? error.name : 'non-Error'`, pinned in `tests/workerFreeCore.test.ts` (+37) | 1153 / 5 (1158) |
+| `1753d77` | dead AI-family / desktop / android vocabulary in the generator | `site/tools/generate-features.mjs` (grep for `ai labs|desktop|android` → empty) + `tests/communityToolPages.test.ts` (+14) | 1154 / 5 (1159) |
+| `629bb6b` | the browser acceptance scripts could only run on Chromium | `PW_BROWSER` in `tests/e2e/community-redesign.mjs` and `tests/e2e/financial-tools.mjs` | unchanged — no unit test moved |
+
+`629bb6b`'s own commit message records the first cross-engine result honestly rather than as a pass:
+`community-redesign.mjs` 106 passed / 0 failed, `financial-tools.mjs` **18 passed / 1 failed** under WebKit — the
+failure was WebKit handing the page's own `blob:` objects to the route handler, and it was closed on 2026-12-08
+in `de637ae`, after which both engines report 19 / 0 with 0 external requests.
+
+Every other gate was green at each commit: typecheck ×2, `check:worker` 37 / 0 against the localtest Worker,
+`check:site-guard` 4 / 0, `check:asset-integrity`, `check:secrets`, and `release:build` + `check:release` 81 / 0
+against the default Worker. The counts above are **Recorded in session** for the dates shown; the same tree was
+re-measured in full on 2026-12-09 (see the next entry) and the numbers agree.
+
+## 2026-12-08 — the staged "Option 2" batch and the two fixes: the branch is push-ready, and not pushed
+
+Seven items were requested, each gated before its commit; two review findings then needed fixing.
+
+| Item / fix | Commit | What changed, and the assertion that holds it | Suite after |
+| :--- | :--- | :--- | :--- |
+| 1 | `9fb56a7` | the TRANSITIONAL PAGE PAINT block and the `--slab-*` / `--nav-*` alias group deleted; `tests/communityVisualSystem.test.ts:68,178-183` assert the bridge and the aliases are gone. Render probe: 42 pages, 7 full-page screenshots, **0 differing pixels** on all 7; all 8 retired custom properties read empty | 1154 / 5 (1159) |
+| 2 | `3c2e89e` | `site/assets/donate.js` clears the 8-second timer on `pagehide` (`:147`) and resets on `pageshow` with `event.persisted` (`:155`); three tests in `tests/donatePage.test.ts` (207, 225, 245) | 1157 / 5 (1162) |
+| 3 | `b8255fa` | `tests/generatedFeaturePages.test.ts:28` deletes `PRF_SITE_URL` from the child environment, so an exported staging origin cannot fake drift across all 36 pages | 1157 / 5 (1162) |
+| 4 | `e1aaeee` | `site/tools/generate-features.mjs`: `og:type` → `website` (`:114`), the visible breadcrumb now names the crumb its own JSON-LD names, `data-name` uses the attribute escaper `meta()` (`:152`), `FAMILY_BLURB` deleted; 36 pages regenerated | 1161 / 5 (1166) |
+| 5 | `de637ae` | `tests/e2e/financial-tools.mjs:78` continues `blob:` and `data:` instead of counting a page's own objects as external traffic; re-run WebKit and Chromium, 19 / 0 both, 0 blocked | 1161 / 5 (1166) |
+| 6 | `82dc378` | `git rm` of the four `docs/superpowers/plans/2026-12-03-*.md` drafts — a normal commit, **no history rewrite**; 0 tracked at HEAD, both commits still reachable | 1161 / 5 (1166) |
+| 7 | — | history secret scan over `main..community/d-donations`: 16 patterns over every blob the range introduces → **14 hits, all triaged to test fixtures, an expired hand-built JWT, or a documented local-dev placeholder**. None of the repository's own 8 patterns matched anything. Re-run 2026-12-09 over 70 commits / 1011 blobs: the same 14 | — |
+| fix 1 | `93f4876` | `.nav-pill` in `site/assets/site.css:38` declares `background:rgba(255,249,242,.92)` immediately before the `color-mix()` declaration, and the inline `style` is gone from `site/assets/site.js:50`; `tests/communityVisualSystem.test.ts:359-388` pins both the order and the absence of the attribute. Computed paint unchanged against the `evidence/bridge-removal/after` baseline on five page types | 1163 / 5 (1168) |
+| fix 2 | `3d5a174` | `.env.production` no longer declares `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` or `VITE_CLERK_PUBLISHABLE_KEY`; nothing reads them (the six remaining mentions of those names are the artifact ban, the new assertion and three doc lines). `tests/communityFreeSite.test.ts:81` pins it | **1164 / 5 (1169)** |
+
+**Full gate re-measured on 2026-12-09 against `c71f834`** (`/tmp/prism-gate.sh with-servers`, localtest started
+before the default environment, ending in `=== GATE PASS ===`): app and Worker typecheck exit 0 · **106 test
+files, 1164 passed / 5 skipped (1169)** in 80.01 s · `check:worker` **37 / 0** · `check:site-guard` **4 / 0** ·
+`check:asset-integrity` exit 0 · `check:secrets` exit 0 over 631 tracked files · `check:release` **81 / 0**.
+Two security reviews ran: the L3 deep review of the staged batch found nothing, and the second L3 deep run, over
+the two fixes `93f4876..3d5a174`, also found nothing.
+
+**Still not proven, and it must say so in the PR body:** no live PayPal order has ever been created or captured
+from this repository; the site has never been rendered in iPhone Safari; the production schema migration
+`20261203000010_retire_billing_and_usage.sql` has not been applied anywhere (applying it is an owner action
+after a verified backup); and the WebKit acceptance run depends on a host-level Playwright library patch that a
+fresh machine does not have.
+
+**Not done as of 2026-12-09:** the branch is not pushed, no pull request exists, and `main` is untouched. The
+cause is this machine's GitHub credentials — `git push --dry-run` dies in the credential helper
+(`/tmp/kilo/gh_2.98.0_linux_amd64/bin/gh: No such file or directory`) — not anything about the branch.
+
