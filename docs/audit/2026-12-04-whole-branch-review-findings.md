@@ -55,8 +55,8 @@ The spec is the argument, the code is the evidence, and the cost column is what 
 
 ## 3. The 13 deferred minors — disposition, re-read 2026-12-09
 
-Minors were deliberately kept out of the fix pass; the owner decides about polish. Six closed later in this
-branch, five are open right now, and two of those five are being closed in the pre-push batch.
+Minors were deliberately kept out of the fix pass; the owner decides about polish. Eleven of the thirteen are
+closed by a commit on this branch; the two left are open by choice and are listed as such below.
 
 ### Closed by a commit on this branch
 
@@ -66,8 +66,13 @@ branch, five are open right now, and two of those five are being closed in the p
 | Blocked `location.assign` left the button disabled forever with no recovery | `0c8da81` + `3c2e89e` | `site/assets/donate.js:96-104` (the 8-second recovery) and `:143-158` (`pagehide` / `pageshow`) |
 | `worker/src/index.ts` logged the whole caught error object | `6e79a1c` | the uncaught branch logs `error instanceof Error ? error.name : 'non-Error'`, pinned in `tests/workerFreeCore.test.ts` |
 | No byte-compare of the committed feature pages | `ee29805` | `tests/generatedFeaturePages.test.ts`, de-ambient-ed by `b8255fa` |
-| Dead AI-family / desktop / android vocabulary in the generator | `1753d77` + `e1aaeee` | `grep -iE 'ai labs|desktop|android' site/tools/generate-features.mjs` → empty |
+| Dead AI-family / desktop / android vocabulary in the generator | `1753d77` + `e1aaeee` | `grep -iE 'ai labs\|desktop\|android' site/tools/generate-features.mjs` → empty |
 | Four superseded plan drafts one `git add -A` away from a competing copy | `12e642a` then `82dc378` | 0 tracked at HEAD; both commits still reachable, no history rewrite |
+| `generate-sitemap.mjs` stamped `<lastmod>` with the day it ran, so any regeneration diffed a committed file | `f063749` | the generator emits `<loc>` only; `tests/seoMetadata.test.ts` "regenerating the sitemap changes nothing" compares bytes |
+| A true-404 probe for only one of the seven retired feature slugs | `a1f876e` | `scripts/retired-feature-slugs.mjs` is the one list; `release-artifact-check` probes all seven (89 checks, up from 81) |
+| The route-order assertion passed **vacuously** (`-1 < n`) if the donation routes were ever deleted | `a1f876e` | presence is asserted before ordering; measured: with the literals stripped the old expression still reported true, the new one reports false |
+| `docs/staging-runbook.md` put the current procedure under the banner that replaced it | `2e64c70` | the free-product section leads the file; the historical banner now sits above the material it covers |
+| Nothing said about a payer who approved and never came back | `54632e4` | `docs/community-cutover-owner-actions.md`: no webhook, capture is the returning browser's POST, PayPal's activity export is the only record |
 
 ### Open, and accepted as such
 
@@ -75,16 +80,6 @@ branch, five are open right now, and two of those five are being closed in the p
 |---|---|
 | `site/assets/donate.js` allowlists **both** PayPal hosts regardless of the deployed mode, so the client-side second check cannot catch a staging Worker on live credentials | open. The Worker is the authority and does catch it; the client check is defence in depth. Left deliberately |
 | `tests/donationEntryPoints.test.ts` runs `build-release.mjs` in `beforeAll`, so `npm test` rebuilds `./deploy/` as a side effect | open. `deploy/` is git-ignored; chosen over a skippable gate |
-
-### Open at the time of writing, scheduled into the pre-push batch
-
-| Minor | Fix |
-|---|---|
-| `site/tools/generate-sitemap.mjs` stamps `<lastmod>` with today's date, so any regeneration on a new day produces a spurious diff to a committed file | drop `<lastmod>` |
-| `scripts/release-artifact-check.mjs` probes a true 404 for only one of the seven retired slugs | probe all seven |
-| `scripts/release-artifact-check.mjs` route-order assertion passes **vacuously** (`-1 < n`) if the donation routes are ever deleted | fail the assertion when `/api/donations/` is absent |
-| `docs/staging-runbook.md` puts the current free-product procedure under the "Historical record" banner it replaces | move the current procedure above the banner |
-| `docs/community-cutover-owner-actions.md` says nothing about a payer who approved and never came back — invisible by design, with no webhook and no record | one paragraph naming PayPal's activity export as the only reconciliation |
 
 ---
 
