@@ -55,8 +55,10 @@ The spec is the argument, the code is the evidence, and the cost column is what 
 
 ## 3. The 13 deferred minors — disposition, re-read 2026-12-09
 
-Minors were deliberately kept out of the fix pass; the owner decides about polish. Eleven of the thirteen are
-closed by a commit on this branch; the two left are open by choice and are listed as such below.
+Minors were deliberately kept out of the fix pass; the owner decides about polish. Twelve of the thirteen are
+closed by a commit on this branch; the one left is open by choice and is listed as such below. One of the twelve
+closed itself: the `donationEntryPoints.test.ts` hook is the deferred minor that made the first full gate on this
+branch fail on 2026-12-09, so it was fixed rather than re-deferred.
 
 ### Closed by a commit on this branch
 
@@ -73,13 +75,13 @@ closed by a commit on this branch; the two left are open by choice and are liste
 | The route-order assertion passed **vacuously** (`-1 < n`) if the donation routes were ever deleted | `a1f876e` | presence is asserted before ordering; measured: with the literals stripped the old expression still reported true, the new one reports false |
 | `docs/staging-runbook.md` put the current procedure under the banner that replaced it | `2e64c70` | the free-product section leads the file; the historical banner now sits above the material it covers |
 | Nothing said about a payer who approved and never came back | `54632e4` | `docs/community-cutover-owner-actions.md`: no webhook, capture is the returning browser's POST, PayPal's activity export is the only record |
+| `tests/donationEntryPoints.test.ts` runs `build-release.mjs` in `beforeAll`, so `npm test` rebuilds `./deploy/` as a side effect | `f237b24` | the rebuild stays — it is what stops the artifact checks reading an assumed `deploy/` — but the hook now names its own 60 s budget. Measured under a deliberately hostile `--hookTimeout=100`: before the fix the file dies with `Hook timed out in 10000ms` and reports 7 passed / 4 skipped (the artifact checks never ran); after it, 11 passed under the same budget. Assembly itself measures ~1 s warm |
 
 ### Open, and accepted as such
 
 | Minor | State today |
 |---|---|
 | `site/assets/donate.js` allowlists **both** PayPal hosts regardless of the deployed mode, so the client-side second check cannot catch a staging Worker on live credentials | open. The Worker is the authority and does catch it; the client check is defence in depth. Left deliberately |
-| `tests/donationEntryPoints.test.ts` runs `build-release.mjs` in `beforeAll`, so `npm test` rebuilds `./deploy/` as a side effect | open. `deploy/` is git-ignored; chosen over a skippable gate |
 
 ---
 

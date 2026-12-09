@@ -3038,3 +3038,45 @@ fresh machine does not have.
 cause is this machine's GitHub credentials — `git push --dry-run` dies in the credential helper
 (`/tmp/kilo/gh_2.98.0_linux_amd64/bin/gh: No such file or directory`) — not anything about the branch.
 
+
+## 2026-12-09 — the push batch: documentation commits, one gate defect that was load, and the state of the remote
+
+Corrects the cause named in the "Not done as of 2026-12-09" paragraph above: the credentials were the whole
+obstacle, and the owner fixed them. `gh` is now `/usr/bin/gh`, `gh auth status` reports the repository account with
+`repo` scope, and `credential.https://github.com.helper` reads `!/usr/bin/gh auth git-credential` instead of the
+deleted `/tmp/kilo/…` path. Nothing in this batch edited git config. `git ls-remote --heads origin`, authenticated,
+still returned `32217b7  refs/heads/main` only at the time of writing — the push and the pull request are the next
+two actions in the batch, and this entry is written before them so it cannot describe a result it has not seen.
+
+| Commit | What it did | Evidence read |
+|---|---|---|
+| `2bd165c` | adds **Credential and provider cleanup** to `docs/community-cutover-owner-actions.md`: revoke the Groq key, revoke the PostHog `phx_` personal key, rotate the PayPal sandbox app secret, check live subscriptions from 2026-11-30 then deactivate the four live plans and delete the live webhook, delete the five Clerk DNS records after the instance goes away | the `gsk_`/`phx_` shapes in `scripts/secret-scan.mjs`, the `phc_`-only guard in `src/services/analyticsService.ts`, the `VITE_POSTHOG_KEY` preflight in `.github/workflows/deploy.yml`, the sandbox-rotation note in `docs/staging-runbook.md`, the 2026-11-25 and 2026-11-30 checkpoints above, and §33 for the CNAMEs |
+| `2bc5098` | tracks `docs/audit/2026-12-09-branch-update-report.md` and fixes its stale branch-state block | `git rev-list --count origin/main..3d5a174` → **69** and `git diff --shortstat origin/main..3d5a174` → **327 files, +14,940/−24,592**: the block was not wrong, it was unlabeled. Re-run at `2bd165c`: **78 / 330 files / +15,853 / −24,598** |
+| `f237b24` | gives the `beforeAll` at `tests/donationEntryPoints.test.ts:135` an explicit 60 s budget | see the defect paragraph below |
+
+**The gate defect, because a check that was never run is not a pass.** The first full gate attempted on `2bc5098`
+**failed**: `GATE FAIL: vitest exit 1`, `Hook timed out in 10000ms` at `tests/donationEntryPoints.test.ts:135`,
+`Test Files 1 failed | 105 passed (106)`, `Tests 1161 passed | 9 skipped`. The background notification for that run
+said *exit 0*, because the wrapper's last command was a `tail` — the log, not the notification, carries the truth,
+and no push happened on the strength of it. Root cause: that `beforeAll` runs `scripts/build-release.mjs` so the
+artifact checks read a built `deploy/` rather than an assumed one, and the assembly measures **~1 s warm** on this
+machine (timed directly). With the NTFS mount busy, 10 s — vitest's default hook budget — was not enough. This is
+the deferred minor the whole-branch review left open on purpose; it bit in the gate, not in the product.
+
+Closed as a test-only change, with the failure made deterministic instead of waited for: `npx vitest run
+tests/donationEntryPoints.test.ts --hookTimeout=100` before the fix reproduces the identical error with **7 passed /
+4 skipped** (the artifact checks never ran); after naming the per-hook value the same hostile global budget yields
+**11 passed**. So the fix is proven against the failure class, not against one busy afternoon.
+
+Full AGENTS.md §2 gate on `f237b24`: typecheck ×2 clean · **vitest 1,165 passed / 5 skipped (1,170)** ·
+`check:worker` **37/0** against the localtest Worker · `check:site-guard` **4/0** · asset integrity 42 pages / 205
+fingerprinted refs / 84 SRI pins · `check:secrets` **635 tracked files, no credential-shaped value** ·
+`release:build` + `check:release` **89/0** · ports 8787/8788/8790/8793 free afterwards.
+
+L3 deep security review, run on the commits after `3d5a174`: **no findings**. The whole-branch review it follows is
+in `docs/audit/2026-12-04-whole-branch-review-findings.md` (verdict *with fixes*, 0 Critical / 5 Important, each
+closed with a named test). Deferred minors after `f237b24`: **twelve of thirteen closed, one open by choice** — the
+donate-page dual-host allowlist, where the Worker is the authority.
+
+**Not proven, unchanged by this batch:** live PayPal money movement, iPhone Safari, the production schema
+migration, and the staging artifact path. All four belong in the PR body and in the owner-actions doc.

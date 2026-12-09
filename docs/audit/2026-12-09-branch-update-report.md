@@ -27,9 +27,10 @@ No credential value appears anywhere in this file. Environment keys are describe
 | Property | Value |
 |---|---|
 | Branch | `community/d-donations` |
-| HEAD | `2bd165c` — `docs(cutover): record the credential and provider cleanup the tree cannot verify`, 2026-12-09, the last commit before the push. (`ca6698b` when §5 ran; `3d5a174` when this file was first written.) |
-| Commits in `origin/main..HEAD` | **78** at `2bd165c`, **79** with the commit that tracks this file |
-| Range diff | at `2bd165c`: **330 files changed, 15,853 insertions(+), 24,598 deletions(-)**; this file adds one more file and its own lines |
+| HEAD | the commit carrying this recount is the pushed HEAD; `f237b24` was HEAD when the last full gate ran on a tree with code in it; `2bd165c` when this table was first written; `3d5a174` when the file was created |
+| Commits in `origin/main..HEAD` | **78** at `2bd165c` · **79** at `2bc5098` (this file tracked) · **80** at `f237b24` · **81** = the pushed HEAD |
+| Range diff | at `f237b24`: **331 files changed, 16,795 insertions(+), 24,598 deletions(-)** · for the pushed HEAD, measured with its whole content staged: **331 files changed, 16,851 insertions(+), 24,598 deletions(-)** — this
+sentence is inside that diff, and re-measured after the digits landed, the line count it names did not move. |
 | Tracked working-tree changes | **none** apart from this file's own edit |
 | Untracked entries | **1** — this file, up to the commit that tracks it |
 | Remote branches | `git ls-remote --heads origin` 2026-12-09 11:5x local, authenticated as the repository owner (`gh auth status`: logged in, scopes `gist read:org repo workflow`) → `32217b7  refs/heads/main` only. **The branch was still unpushed and no PR existed at that measurement;** the push and the PR are the next two actions in the batch, and §8.2 records the earlier blocked attempts. |
@@ -58,11 +59,22 @@ $ git diff --shortstat origin/main..HEAD
  330 files changed, 15853 insertions(+), 24598 deletions(-)
 ```
 
-Nothing between `ca6698b` and `2bd165c` touches code: one file, `docs/community-cutover-owner-actions.md`, +62
-lines, and the full AGENTS.md §2 gate ran green on this same tree (vitest **1165 passed / 5 skipped** in 204 s,
-worker-routes **37/0**, site-guard **4/0**, asset integrity 42 pages / 205 fingerprinted refs / 84 SRI pins,
-secret scan 634 tracked files, release-artifact **89/0**). So every gate number in §5 still describes the code
-being pushed. Committing this file adds one commit and one file to the two blocks above.
+Nothing between `ca6698b` and `f237b24` touches product code: `2bd165c` is one documentation file (+62), `2bc5098`
+tracks this file (+940), and `f237b24` is test-only — `tests/donationEntryPoints.test.ts`, +3/−1, the hook budget
+whose failure and fix §5 records. The full AGENTS.md §2 gate ran green at `f237b24` (vitest **1165 passed / 5
+skipped**, worker-routes **37/0**, site-guard **4/0**, asset integrity 42 pages / 205 fingerprinted refs / 84 SRI
+pins, secret scan **635** tracked files, release-artifact **89/0**), so every gate number in §5 describes the code
+being pushed. What this recount adds on top of those commits is documentation only: `docs/audit/baseline.md`, the
+findings file, and these lines.
+
+Same two commands at `f237b24`, the HEAD the last full gate ran on:
+
+```
+$ git rev-list --count origin/main..HEAD
+80
+$ git diff --shortstat origin/main..HEAD
+ 331 files changed, 16795 insertions(+), 24598 deletions(-)
+```
 
 ### 1.1 The eight commits of the last two turns, in order
 
