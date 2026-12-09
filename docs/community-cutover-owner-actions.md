@@ -7,9 +7,12 @@ no CI step does. Source: the `## Owner-only actions` table in
 
 Checked means done and confirmed in the service's own console — not "the code changed".
 
-Plan B's code lives on `community/b-free`. Until that branch is merged to `main` and deployed, the billing
-webhook and the paid pages are still what production runs, so the "before" items below are still ahead of the
-cutover rather than overdue.
+All four plans live on one branch: `community/d-donations` carries Plan A's catalogue, Plan B's removal of the
+paid side, Plan C's redesign and Plan D's donations. The per-plan branches `community/a-catalogue` and
+`community/b-free` exist only as local history — `git ls-remote --heads origin` on 2026-12-09 listed `main` and
+`community/d-donations` and nothing else, so nothing merges from them and nothing below depends on them. Until
+this branch is merged to `main` and deployed, the billing webhook and the paid pages are still what production
+runs, so the "before" items below are still ahead of the cutover rather than overdue.
 
 ## Before Plan B ships
 
@@ -38,6 +41,40 @@ cutover rather than overdue.
       `node scripts/schema-retirement-probe.mjs` applies the whole history to a throwaway Postgres three ways
       (fresh install, upgrade in place, dump/restore) and fails if any billing or usage object survives. It must
       print `5 passed, 0 failed`. CI never runs it and never applies a schema.
+- [ ] **Decide what happens to the Supabase project once the export is verified and the migration is applied.**
+      Two honest endings, and the only wrong one is leaving it undecided:
+      **keep it** — the migration leaves the billing and usage objects gone, the project keeps existing and
+      billing itself, and nothing on this branch connects to it (the Worker reads no Supabase binding: `grep -rn
+      'env\.[A-Z_]*' worker/src` lists none, and no shipped source names `VITE_SUPABASE_*`); or **pause or delete
+      it** in the Supabase dashboard — which is what "we hold no user data" actually means, and is
+      unrecoverable, so only after the export above has been opened and read, not just downloaded. A live project
+      with no reader is a surface to keep patched and a table of rows this product no longer has any code able to
+      delete. Whether `SUPABASE_URL` was ever a production Worker secret is not something this file can answer:
+      on 2026-12-09 the production list held `SUPABASE_SERVICE_ROLE_KEY` and no `SUPABASE_URL`.
+- [ ] **After the cutover deploy, delete every production Worker secret the code no longer reads.** Names first,
+      then the deletes — `wrangler secret list` prints names and types only, never a value:
+      ```bash
+      cd worker
+      npx wrangler secret list
+      for s in PAYPAL_WEBHOOK_ID PAYPAL_PLAN_PRO_MONTHLY PAYPAL_PLAN_PRO_ANNUAL PAYPAL_PLAN_BUSINESS_MONTHLY \
+               PAYPAL_PLAN_BUSINESS_ANNUAL SUPABASE_SERVICE_ROLE_KEY AI_PROXY_ENABLED GROQ_API_KEY \
+               GROQ_API_KEY_1 GROQ_API_KEY_2 MISTRAL_API_KEY_1 MISTRAL_API_KEY_2 MISTRAL_API_KEY_3 NVIDIA_API_KEY
+      do npx wrangler secret delete "$s"; done
+      ```
+      This wrangler (4.168.0) exposes no `--yes` flag on `secret delete`, so each name prompts in the terminal and
+      waits for a `y` — the loop is interactive by design, which is the right shape for a delete list. Run the
+      names one at a time if you would rather see each answer.
+      Measured with `npx wrangler secret list` on 2026-12-09 against the default (production) Worker: 18
+      `secret_text` bindings, 14 of them named above, and none of the 14 appears anywhere in `worker/src` — they
+      are the paid product's webhook id, its four plan ids, its database key and its inference keys. A binding
+      whose code is gone is not inert: it is a credential that can still leak, still be read by a future
+      dependency, and still be pointed at a route this branch deleted.
+      **Do not delete these four.** `PAYPAL_CLIENT_ID` and `PAYPAL_SECRET` are what Plan D's donate button uses
+      (step 3). `INTERNAL_ACTIVATION_CODE` backs `POST /api/internal/activate`, which this branch keeps — it is
+      asserted as a surviving route in `tests/workerFreeCore.test.ts:140` and read at `worker/src/index.ts:206`.
+      `PAYPAL_ENV` stays until the configuration-placement defect in step 4 is fixed, because it is currently the
+      only one of the two intended `[vars]` that production is measured to hold at all.
+      Staging's copies (`--env staging`) are separate bindings and are not covered by the loop above.
 
 ## Plan C — shipped in the tree, owner-side steps still due
 
@@ -70,20 +107,44 @@ in a commit, or in a log.
       It prints `order created`, the approval host and the URL, then stops; `--capture` prints only the status.
       It refuses to run against live, refuses to run without both credentials, never approves anything itself and
       never writes the URL to a file.
-- [ ] **3. Set the two production secrets** (no values in this file, in chat, or in a commit):
+- [ ] **3. Confirm the two production credentials, and set only a missing one** (no values in this file, in chat,
+      or in a commit):
       ```bash
       cd worker
       npx wrangler secret put PAYPAL_CLIENT_ID
       npx wrangler secret put PAYPAL_SECRET
       ```
+      **Check before putting anything:** `npx wrangler secret list` prints names and types only, never a value, and
+      on 2026-12-09 both `PAYPAL_CLIENT_ID` and `PAYPAL_SECRET` were already present in the production Worker —
+      live credentials set in November for the paid product (`docs/audit/baseline.md`, production
+      `PAYPAL_SECRET` on 2026-11-30). So for this pair step 3 is normally **confirm**, not **set**: re-running
+      `secret put` on a working credential replaces it with whatever is typed, and if the app was not rebuilt the
+      old value is what the paste should repeat. Set one only when the list is missing it.
       **Use no `--env` flag.** The plan's draft said `--env production`; there is no `[env.production]` block in
       `worker/wrangler.toml` — the *default* configuration is production (`name = "prism-worker"`), and the only
       named environments are `localtest` and `staging`. Passing `--env production` would create a fourth,
       unreferenced environment and leave production without credentials.
-- [ ] **4. Confirm the production configuration** in the default `[vars]` block of `worker/wrangler.toml`:
-      `PAYPAL_ENV = "live"` and `FRONTEND_URL = "https://prismfilehero.com"`. (The plan's draft called this
-      `[env.production]`; the same correction as step 3 applies.) `tests/workerFreeCore.test.ts` fails if either
-      moves, or if a credential value is ever written into the file.
+- [ ] **4. Confirm the production configuration reaches the Worker, not just the file.** The intent is
+      `PAYPAL_ENV = "live"` and `FRONTEND_URL = "https://prismfilehero.com"` in the default configuration of
+      `worker/wrangler.toml` (the plan's draft called this `[env.production]`; the same correction as step 3
+      applies), and `tests/workerFreeCore.test.ts` fails if either line moves or a credential value is written
+      into the file. **Measured on 2026-12-09, that test does not prove the deploy.** Those two lines sit *after*
+      the `[[kv_namespaces]]` header at `worker/wrangler.toml:24`, so TOML attaches them to the KV namespace entry
+      instead of to `[vars]` — wrangler says so out loud (`Unexpected fields found in kv_namespaces[0] field:
+      "PAYPAL_ENV","FRONTEND_URL"`, printed by both `npx wrangler secret list` and a dry run), and
+      `npx wrangler deploy --dry-run --outdir /tmp/wr-dry` lists exactly three bindings for the default
+      environment: `KV`, `ALLOWED_ORIGIN_SUFFIXES`, `ALLOWED_ORIGINS`. What that costs: an unset `PAYPAL_ENV` is
+      refused before any request (`worker/src/donations/paypalOrders.ts:61-65`) and an unset or non-origin
+      `FRONTEND_URL` throws before an order is created (`:137-138`), so unless the dashboard supplies those values
+      out-of-band, a Worker deployed from this file as it stands cannot take a donation — which is fail-safe, not
+      fail-open, and is precisely why it can pass every check in the repository while live money stays dead. The
+      production secret list does carry a
+      `PAYPAL_ENV` entry (its value was not read here), so that name may resolve; `FRONTEND_URL` appears in no
+      list this repository can read, and only the Cloudflare dashboard can say whether a plain-text copy is set
+      there. Close it by moving both lines up into the `[vars]` table at `worker/wrangler.toml:16` and re-running
+      the dry run until its binding table names all of `KV`, `ALLOWED_ORIGINS`, `ALLOWED_ORIGIN_SUFFIXES`,
+      `PAYPAL_ENV` and `FRONTEND_URL` — **before** step 5, and check the two values in the dashboard while that
+      tab is open.
 - [ ] **5. Deploy through the normal `main` workflow.** `.github/workflows/deploy.yml` runs on push to `main`;
       it holds no payment credential, so it cannot be the step that turns money on — step 3 is.
 - [ ] **6. Make one real $3 donation** as a normal visitor, from the live site. Confirm the page shows
@@ -109,7 +170,7 @@ donor says they approved but saw no thank-you page; the site can neither confirm
 source contracts and the mocked PayPal requests (`tests/paypalOrdersClient.test.ts`, 22), the five page states in
 jsdom (`tests/donatePage.test.ts`, 17), the anonymous routes and their refusals (`tests/donationRoutes.test.ts`,
 18, plus `scripts/worker-routes-check.mjs` 37), the entry points and the artifact's absence of any PayPal surface
-(`tests/donationEntryPoints.test.ts`, 11, and `release-artifact-check` 81), and the sandbox guard
+(`tests/donationEntryPoints.test.ts`, 11, and `release-artifact-check` 89), and the sandbox guard
 (`tests/donationSandboxCheck.test.ts`, 11). **Not proven until steps 2 and 6 run: that these PayPal credentials
 can open and capture an order. No real donation has been made.**
 
@@ -119,7 +180,8 @@ The paid product spoke to four third-party services. This tree no longer speaks 
 signs in, no route bills, no client source names an AI provider — but **the credentials and the accounts on the
 provider side are still live**, and a deleted call is not a revoked key. These are owner dashboard actions; no
 agent can do them and no repository change substitutes for them. Name each credential by its shape and location,
-never by its value.
+never by its value. The last item is not a provider at all: it is this repository's own GitHub settings, where the
+paid product's build-time keys are still stored and still reach every deploy.
 
 - [ ] **Revoke the Groq (`gsk_…`) API key at the provider.** One real 56-character key sat in
       `tests/e2e/passive-learning.spec.ts:18` from commit `f798ed4`, which is why 149 commits of that range appear
@@ -170,10 +232,26 @@ never by its value.
       CNAME left pointing at a released Clerk instance is a subdomain somebody else can claim, and for
       `clerk.prismfilehero.com` that means a stranger controls a host this site's users were taught to trust. The
       records for `prismfilehero.com` itself and the Pages/Worker routes stay — this branch still serves the site.
+- [ ] **Delete the GitHub Actions secrets the workflow no longer reads.** `gh secret list` on 2026-12-09 showed
+      six repository secrets; `grep -rhoE 'secrets\.[A-Z0-9_]+' .github/workflows/` names exactly three —
+      `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `VITE_POSTHOG_KEY`. The other three are the CI copies of the
+      lines this branch already removed from `.env.production`, so nothing reads them and they go:
+      ```bash
+      gh secret delete VITE_CLERK_PUBLISHABLE_KEY
+      gh secret delete VITE_SUPABASE_URL
+      gh secret delete VITE_SUPABASE_ANON_KEY
+      ```
+      No shipped source names any of the three (`grep -rlE 'VITE_SUPABASE_|VITE_CLERK' src site worker/src` is
+      empty), so deleting them changes no build output — Vite simply stops receiving keys it never asked for.
+      **Keep the two Cloudflare names** (they are what publishes the site) and **keep `VITE_POSTHOG_KEY`** for the
+      reason in the PostHog item above: `deploy.yml:71` fails the deploy outright when that one is absent, so the
+      repository secret goes only in the same change that removes its require-and-write lines.
+      Do the deletes after the merge deploy, never before: an earlier delete makes a rollback to `main` build
+      without the variables the paid pages still expect.
 
-None of these five are things the repository can verify for you, and none of them are gated by a check that runs
-here. The secret scan asserts that no credential *shape* is present in tracked files; it cannot assert that a
-credential was revoked at the provider.
+None of these six are things the repository can verify for you, and none of them are closed by a code change
+here. A check in this repo can prove which *names* the code reads — it cannot prove what a provider account, a
+Cloudflare Worker, or the GitHub secrets screen still holds.
 
 ## What the repository already guarantees
 
