@@ -164,7 +164,7 @@ function page(f) {
         <div class="tool-note">
           <p class="tool-note-l">Runs on</p>
           <div class="mt-2 flex flex-wrap gap-2">${runsChips(f.runs)}</div>
-          <p class="mt-4 text-sm leading-relaxed text-muted">Every job runs on your own device. Nothing is uploaded.</p>
+          <p class="mt-4 text-sm leading-relaxed text-muted">Runs right in your browser, so it's fast and there's no upload wait.</p>
         </div>
       </aside>
     </div>

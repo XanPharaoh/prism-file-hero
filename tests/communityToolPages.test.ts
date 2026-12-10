@@ -205,13 +205,17 @@ describe('the generated tool pages', () => {
     }
   });
 
-  it('keeps the explainer, the local-processing note and the run chips', () => {
+  it('keeps the explainer, the browser-speed note and the run chips', () => {
     for (const t of PRISM.ALL) {
       const html = pages[t.slug];
       for (const line of t.how) {
         expect(html.replace(/<[^>]*>/g, ' '), `${t.slug} dropped a how-it-works line`).toContain(line.slice(0, 40));
       }
-      expect(html, `${t.slug} hides the local-processing note`).toMatch(/on your (own )?(device|machine)/i);
+      // The privacy claim used to sit here on all 36 pages, and this assertion was what kept it there. The
+      // product now states privacy once, on /legal, and says what the visitor gets on a tool page instead.
+      expect(html, `${t.slug} lost the browser-speed note`).toContain(
+        "Runs right in your browser, so it's fast and there's no upload wait.",
+      );
       expect(html, `${t.slug} lost the free badge`).toContain('Runs in your browser');
     }
   });
