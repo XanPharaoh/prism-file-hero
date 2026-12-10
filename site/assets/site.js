@@ -33,21 +33,29 @@
       { k: "donate", t: "Donate", href: "/donate" }
     ];
     var page = document.body.getAttribute("data-page") || "";
+    var mount = document.querySelector("[data-tool]");
+    var slug = mount ? mount.getAttribute("data-tool") : "";
+    // "All tools" is not a page a visitor is on: it is the catalogue anchor. Only the three tool pages in
+    // the bar, and /donate, mark themselves.
+    function current(k) { return k === "tools" ? false : (k === page || k === slug); }
     function hrefOf(l) { return l.href.indexOf("/") === 0 ? l.href : BASE + l.href; }
     var linkHtml = links.map(function (l) {
-      return '<a href="' + hrefOf(l) + '" class="nav-link" data-nav="' + l.k + '"' + (l.k === page ? ' aria-current="page"' : "") + '>' + l.t + "</a>";
+      return '<a href="' + hrefOf(l) + '" class="nav-link" data-nav="' + l.k + '"' + (current(l.k) ? ' aria-current="page"' : "") + '>' + l.t + "</a>";
     }).join("");
     var drawerHtml = links.map(function (l) {
-      return '<a href="' + hrefOf(l) + '" class="nav-drawer-link" data-nav="' + l.k + '"' + (l.k === page ? ' aria-current="page"' : "") + '>' + l.t + "</a>";
+      return '<a href="' + hrefOf(l) + '" class="nav-drawer-link" data-nav="' + l.k + '"' + (current(l.k) ? ' aria-current="page"' : "") + '>' + l.t + "</a>";
     }).join("");
     root.innerHTML =
       '<a href="#main" class="skip-link">Skip to content</a>' +
       '<header class="fixed top-4 inset-x-0 z-50 px-4 pointer-events-none">' +
         '<nav class="nav-pill relative pointer-events-auto mx-auto max-w-5xl flex items-center justify-between gap-4 rounded-full border px-5 py-2.5 backdrop-blur-md">' +
           '<a href="/" class="flex items-center gap-2 font-display font-semibold tracking-tight text-sm">' +
-            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg>' +
+            '<span class="logo-mark" aria-hidden="true">' +
+              '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg>' +
+              '<span class="logo-pdf" aria-hidden="true"></span>' +
+            "</span>" +
             "<span>Prism File Hero</span></a>" +
-          '<div class="hidden lg:flex items-center gap-7 text-xs tracking-wide" style="color:var(--muted);">' + linkHtml + "</div>" +
+          '<div class="hidden lg:flex items-center gap-7 text-[15px]">' + linkHtml + "</div>" +
           '<div class="flex items-center gap-2">' +
             '<button type="button" id="nav-menu-btn" class="nav-menu-btn" aria-expanded="false" aria-controls="nav-drawer" aria-label="Open menu">' +
               '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg>' +

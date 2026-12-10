@@ -117,9 +117,9 @@ function page(f) {
 
 <main id="main" class="w-full font-body text-ink antialiased">
 
-  <section id="top" class="mx-auto max-w-4xl px-6 pt-24 pb-2 md:pt-28">
-    <h1 class="mt-3 font-display font-bold tracking-tight text-ink leading-[1.06]" style="font-size:clamp(2rem,4.6vw,2.5rem);">${esc(f.name)}</h1>
-    <p class="mt-3 max-w-2xl text-base leading-relaxed text-muted md:text-lg">${esc(f.tag)}</p>
+  <section id="top" class="mx-auto max-w-4xl px-6 pt-24 pb-2 text-center md:pt-28">
+    <h1 class="mx-auto mt-3 font-display font-bold tracking-tight text-ink leading-[1.06]" style="font-size:clamp(2rem,4.6vw,2.5rem);">${esc(f.name)}</h1>
+    <p class="mx-auto mt-3 max-w-2xl text-base leading-relaxed text-muted md:text-lg">${esc(f.tag)}</p>
   </section>
 
   <section id="tool" class="mx-auto max-w-4xl px-6 pt-5 pb-14 scroll-mt-24">
