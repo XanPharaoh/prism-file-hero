@@ -133,6 +133,57 @@ describe('the Worker knows nothing about accounts or billing', () => {
     expect(TOML.match(/^PAYPAL_ENV = "sandbox"/gm)?.length).toBe(2);
     expect(TOML).toMatch(/^FRONTEND_URL = "https:\/\/prismfilehero\.com"/m);
   });
+
+  it('delivers the donation configuration as vars, not as fields of another table', () => {
+    // The assertions above count lines, and a line count is blind to TOML table membership: `PAYPAL_ENV` and
+    // `FRONTEND_URL` once sat below the `[[kv_namespaces]]` header, so they parsed as fields of the KV binding,
+    // wrangler warned "Unexpected fields found in kv_namespaces[0]", and a dry-run deploy listed only KV,
+    // ALLOWED_ORIGIN_SUFFIXES and ALLOWED_ORIGINS. A Worker deployed like that cannot take a donation
+    // (`worker/src/donations/paypalOrders.ts` throws on a missing FRONTEND_URL) while every text assertion here
+    // still passed. This walks the file the way a TOML parser does — assignment belongs to the nearest preceding
+    // table header — so a future edit that moves a line into the wrong block fails.
+    const tables = new Map<string, string[]>();
+    let current = '(root)';
+    TOML.split('\n').forEach((raw, i) => {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) return;
+      const header = line.match(/^\[\[?([a-zA-Z0-9_.\-]+)\]\]?$/);
+      if (header) {
+        current = `${header[1]}#line${i + 1}${line.startsWith('[[') ? '[]' : ''}`;
+        if (!tables.has(current)) tables.set(current, []);
+        return;
+      }
+      const assign = line.match(/^([A-Za-z0-9_\-]+)\s*=/);
+      if (assign) {
+        if (!tables.has(current)) tables.set(current, []);
+        tables.get(current)!.push(assign[1]);
+      }
+    });
+
+    const named = (predicate: (base: string) => boolean) =>
+      [...tables.entries()].filter(([t]) => predicate(t.split('#')[0]));
+    const varTables = named((base) => base === 'vars' || base.endsWith('.vars'));
+    expect(varTables.map(([t]) => t.split('#')[0]).sort(), 'every environment restates its own vars').toEqual([
+      'env.localtest.vars',
+      'env.staging.vars',
+      'vars',
+    ]);
+    for (const key of ['PAYPAL_ENV', 'FRONTEND_URL', 'ALLOWED_ORIGINS', 'ALLOWED_ORIGIN_SUFFIXES']) {
+      for (const [table, keys] of varTables) {
+        expect(keys, `${key} is missing from ${table.split('#')[0]}`).toContain(key);
+      }
+    }
+    // A kv_namespaces entry holds a binding and an id and nothing else: any other key there is a var that
+    // silently never reaches the Worker.
+    for (const [table, keys] of named((base) => base === 'kv_namespaces' || base.endsWith('.kv_namespaces'))) {
+      expect(keys, `${table} carries ${keys.filter((k) => !['binding', 'id'].includes(k)).join(', ')}`).toEqual(
+        expect.arrayContaining(['binding', 'id']),
+      );
+      expect(keys.filter((k) => !['binding', 'id'].includes(k)), `${table} holds a key that is not a KV field`)
+        .toEqual([]);
+    }
+    expect(named((base) => base === 'kv_namespaces').length, 'the production Worker binds KV').toBe(1);
+  });
 });
 
 describe('the anonymous core still answers', () => {
