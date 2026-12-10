@@ -766,7 +766,7 @@ export const TOOL_REGISTRY: ToolHandler[] = [
   {
     id: 'stamp',
     category: 'Organize',
-    name: 'Add Stamp Badge',
+    name: 'Add Stamp or Badge',
     description: 'Stamp bold rubber badges (APPROVED, CONFIDENTIAL, RECEIVED, FINAL) with dates.',
     icon: 'Award',
     color: 'bg-rose-600',

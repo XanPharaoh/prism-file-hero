@@ -46,7 +46,7 @@
       lede: "Imposition for printing: place several pages on one sheet to save paper or make handouts.",
       how: ["2, 4, 6 or 9-up with margins and borders.", "Great for slides and contracts you print double-sided."],
       runs: ["browser"], demo: null, related: ["crop-and-resize", "add-page-numbers"] },
-    { slug: "add-stamp-badge", name: "Add Stamp Badge", family: "Organize", group: "organize", tag: "Rubber APPROVED, CONFIDENTIAL, RECEIVED.", seoTitle: "Add Stamp Badge PDF Free Online | Prism File Hero", seoDescription: "Add stamp badge PDF free online: place APPROVED, CONFIDENTIAL, RECEIVED or your own wording as a rubber-stamp mark on any page you choose.",
+    { slug: "add-stamp-badge", name: "Add Stamp or Badge", family: "Organize", group: "organize", tag: "Rubber APPROVED, CONFIDENTIAL, RECEIVED.", seoTitle: "Add Stamp or Badge PDF Free Online | Prism File Hero", seoDescription: "Add stamp badge PDF free online: place APPROVED, CONFIDENTIAL, RECEIVED or your own wording as a rubber-stamp mark on any page you choose.",
       lede: "Drop classic rubber-stamp marks on any page: APPROVED, PAID, DRAFT, CONFIDENTIAL, or your own.",
       how: ["Preset stamps plus custom text, colour and rotation.", "Place once or tile across the document."],
       runs: ["browser"], demo: null, related: ["watermark", "header-and-footer"] },
