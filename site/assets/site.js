@@ -52,7 +52,6 @@
           '<a href="/" class="flex items-center gap-2 font-display font-semibold tracking-tight text-sm">' +
             '<span class="logo-mark" aria-hidden="true">' +
               '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg>' +
-              '<span class="logo-pdf" aria-hidden="true"></span>' +
             "</span>" +
             "<span>Prism File Hero</span></a>" +
           '<div class="hidden lg:flex items-center gap-7 text-[15px]">' + linkHtml + "</div>" +
