@@ -271,10 +271,11 @@ describe('the shared shell', () => {
     const wordmark = c.navAll.find((l) => l.label === 'Prism File Hero');
     expect(wordmark?.href, 'the wordmark must link home').toBe('/');
     expect(c.nav).toEqual([
+      { label: 'Merge PDF', href: '/features/merge-pdf' },
+      { label: 'Compress PDF', href: '/features/compress-pdf' },
+      { label: 'PDF to Word', href: '/features/pdf-to-word' },
       { label: 'All tools', href: '/#tools' },
-      { label: 'Bank statements', href: '/financial' },
-      { label: 'Support', href: '/support' },
-      { label: 'Buy me a coffee', href: '/donate' },
+      { label: 'Donate', href: '/donate' },
     ]);
     expect(c.drawer.map((l) => l.href), 'the drawer hides a destination the bar does not show').toEqual(
       c.nav.map((l) => l.href),
@@ -284,10 +285,11 @@ describe('the shared shell', () => {
 
   it('sells nothing, in either the nav or the footer', () => {
     const c = chrome('home');
-    for (const banned of ['Pricing', 'Account', 'Pro', 'Upgrade', 'Sign in', 'Plans']) {
-      expect(c.text, `the shell still offers "${banned}"`).not.toContain(banned);
+    // "Accounting tools" is a footer destination, so the account ban has to be a whole word.
+    for (const banned of [/Pricing/, /\bAccount\b/, /\bPro\b/, /Upgrade/, /Sign in/, /Plans/]) {
+      expect(banned.test(c.text), `the shell still matches ${banned}`).toBe(false);
     }
-    expect(c.footer.some((l) => l.href === '/legal'), 'the footer lost the legal page').toBe(true);
+    expect(c.footer.some((l) => l.href.startsWith('/legal')), 'the footer lost the legal page').toBe(true);
     c.close();
   });
 });

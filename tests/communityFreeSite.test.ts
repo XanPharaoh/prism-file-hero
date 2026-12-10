@@ -161,11 +161,12 @@ describe('the shipped scripts hold no auth surface', () => {
 
   it('offers the tools, the bank engine and support, and no way to sign in', () => {
     const c = chrome();
-    for (const want of ['All tools', 'Bank statements', 'Support', 'Buy me a coffee']) {
+    for (const want of ['Merge PDF', 'Compress PDF', 'PDF to Word', 'All tools', 'Donate']) {
       expect(c.navLabels, `no nav link labelled "${want}"`).toContain(want);
     }
-    for (const banned of ['Sign in', 'Account', 'Pricing']) {
-      expect(c.text, `nav or footer still says "${banned}"`).not.toContain(banned);
+    // "Accounting tools" is a footer destination, so the account ban has to be a whole word.
+    for (const banned of [/Sign in/, /Pricing/, /Account/]) {
+      expect(banned.test(c.text), `nav or footer still matches ${banned}`).toBe(false);
     }
     expect(c.hrefs.filter((h) => /(pricing|upgrade|account|usage|receipts)\.html/.test(h))).toEqual([]);
   });
@@ -223,11 +224,11 @@ describe('the shipped scripts hold no auth surface', () => {
     const run = host.querySelector('.tool-run') as HTMLButtonElement;
     expect(run, 'Ledger Guard mounted no browser runner').toBeTruthy();
     run.click();
-    for (let i = 0; i < 400 && (host.querySelector('.tool-run') as HTMLButtonElement)?.disabled; i++) {
+    for (let i = 0; i < 400 && host.querySelector('.tool-done')?.hasAttribute('hidden'); i++) {
       await new Promise((r) => w.setTimeout(r, 5));
     }
     // The run has to have happened, or the two assertions below are free.
-    expect(host.querySelector('.tool-result-n'), 'the run produced no output').toBeTruthy();
+    expect(host.querySelector('.tool-result-dl'), 'the run produced no download').toBeTruthy();
     expect(seen.filter((s) => s.auth).map((s) => s.url)).toEqual([]);
     expect(seen.filter((s) => /\/api\/(execute|usage|billing)/.test(s.url)).map((s) => s.url)).toEqual([]);
     w.close();

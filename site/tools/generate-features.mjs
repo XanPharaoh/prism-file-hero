@@ -31,7 +31,6 @@ const SITE_URL = (process.env.PRF_SITE_URL || "https://prismfilehero.com").repla
 
 // Asset cache invalidation: every local script/style reference carries a hash of the file it
 // points at, so editing an asset changes the URL and the browser cannot serve a stale copy.
-// A hand-maintained counter (the old ?v=20261009g) only works if someone remembers to bump it.
 const ASSET_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const versionCache = new Map();
 function v(rel) {
@@ -42,39 +41,24 @@ function v(rel) {
   return versionCache.get(rel);
 }
 
-const RUN_LABEL = {
-  browser: "Browser",
-};
-
 function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function meta(s) { return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;"); }
 
-function runsChips(runs) {
-  return runs.map(function (r) {
-    return '<span class="inline-flex items-center rounded-full border border-line px-3 py-1 text-xs font-mono text-muted">' + (RUN_LABEL[r] || r) + "</span>";
-  }).join("");
-}
-function relatedLinks(slugs) {
+function toolTiles(slugs) {
   return slugs.map(function (s) {
     var f = PRISM.bySlug(s); if (!f) return "";
     return '<a href="/features/' + f.slug + '" class="tool-card group flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-5 py-4 transition-colors hover:border-[color:var(--accent)]">' +
       '<span><span class="block font-display font-semibold text-[15px] text-ink">' + esc(f.name) + '</span>' +
-      '<span class="block mt-0.5 text-sm text-muted">' + esc(f.tag) + "</span></span>" +
-      '<span class="text-accent transition-transform group-hover:translate-x-0.5" aria-hidden="true">&rarr;</span></a>';
+      '<span class="block mt-0.5 text-sm text-muted">' + esc(f.tag) + '</span></span>' +
+      '<span class="text-accent transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span></a>';
   }).join("");
 }
 
-// The spec keeps related tools inside the same job family, and the data's own `related` lists cross that
-// line in twenty places. So the list is a preference, not a licence: same-group entries first, then the
-// nearest neighbours in the group, until there are three to show.
-function relatedFor(f) {
-  var sameGroup = PRISM.ALL.filter(function (o) { return o.group === f.group && o.slug !== f.slug; });
-  var picked = (f.related || []).filter(function (s) {
-    var o = PRISM.bySlug(s);
-    return o && o.group === f.group && o.slug !== f.slug;
-  });
-  sameGroup.forEach(function (o) { if (picked.length < 3 && picked.indexOf(o.slug) < 0) picked.push(o.slug); });
-  return picked.slice(0, 3);
+// Four neighbours from the tool's own group, in catalogue order.
+function moreTools(f) {
+  return PRISM.ALL.filter(function (o) { return o.group === f.group && o.slug !== f.slug; })
+    .slice(0, 4)
+    .map(function (o) { return o.slug; });
 }
 
 function breadcrumb(f) {
@@ -82,7 +66,7 @@ function breadcrumb(f) {
   var groupHome = f.group === "financial" ? SITE_URL + "/financial" : SITE_URL + "/#tools";
   var items = [
     { name: "Home", url: SITE_URL + "/" },
-    { name: f.group === "financial" ? "Bank statements" : "All tools", url: groupHome },
+    { name: f.group === "financial" ? "Accounting tools" : "All tools", url: groupHome },
     { name: f.name, url: here },
   ];
   return JSON.stringify({
@@ -95,12 +79,8 @@ function breadcrumb(f) {
 }
 
 function page(f) {
-  const isFin = f.group === "financial";
-  // The visible crumb has to say what the JSON-LD says, or a search engine and a visitor read two different
-  // trails for the same page. breadcrumb() below names the second item "Bank statements" or "All tools".
-  const groupLabel = isFin ? "Bank statements" : "All tools";
-  const backHref = isFin ? "/financial" : "/#tools";
-  const related = relatedFor(f);
+  const more = moreTools(f);
+  const steps = ["Select your PDF.", "Click " + f.action + ".", "Download your file."];
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -132,48 +112,35 @@ function page(f) {
 <link rel="manifest" href="../assets/site.webmanifest">
 <script type="application/ld+json">${breadcrumb(f)}</script>
 </head>
-<body data-page="${isFin ? "financial" : "tools"}" data-base="../">
+<body data-page="${f.group === "financial" ? "financial" : "tools"}" data-base="../">
 <div id="nav-root"></div>
 
 <main id="main" class="w-full font-body text-ink antialiased">
 
   <section id="top" class="mx-auto max-w-4xl px-6 pt-24 pb-2 md:pt-28">
-    <nav aria-label="Breadcrumb" class="font-mono text-[11px] uppercase tracking-[0.16em]">
-      <a href="/" class="text-muted hover:text-ink">Home</a>
-      <span aria-hidden="true">&nbsp;&middot;&nbsp;</span>
-      <a href="${backHref}" class="text-muted hover:text-ink">${esc(groupLabel)}</a>
-    </nav>
-    <h1 class="mt-3 font-display font-bold tracking-tight text-ink leading-[1.06]" style="font-size:clamp(1.9rem,4.4vw,3rem);">${esc(f.name)}</h1>
+    <h1 class="mt-3 font-display font-bold tracking-tight text-ink leading-[1.06]" style="font-size:clamp(2rem,4.6vw,2.5rem);">${esc(f.name)}</h1>
     <p class="mt-3 max-w-2xl text-base leading-relaxed text-muted md:text-lg">${esc(f.tag)}</p>
-    <p class="tool-badge mt-5">Free &middot; Runs in your browser</p>
   </section>
 
   <section id="tool" class="mx-auto max-w-4xl px-6 pt-5 pb-14 scroll-mt-24">
-    <div id="tool-mount" class="tool" data-tool="${f.slug}" data-name="${meta(f.name)}"></div>
+    <div id="tool-mount" class="tool" data-tool="${f.slug}" data-name="${meta(f.name)}" data-action="${meta(f.action)}"></div>
   </section>
 
   <section class="mx-auto max-w-4xl px-6 pb-16">
-    <div class="grid gap-8 md:grid-cols-3">
-      <div class="md:col-span-2">
-        <h2 class="font-display font-bold tracking-tight text-ink text-2xl">How it works</h2>
-        <ul class="mt-4 space-y-3">
-          ${f.how.map(function (h) { return '<li class="flex gap-3 text-[15px] leading-relaxed text-muted"><span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full" style="background:var(--accent);"></span><span>' + esc(h) + "</span></li>"; }).join("")}
-        </ul>
-      </div>
-      <aside class="md:col-span-1">
-        <div class="tool-note">
-          <p class="tool-note-l">Runs on</p>
-          <div class="mt-2 flex flex-wrap gap-2">${runsChips(f.runs)}</div>
-          <p class="mt-4 text-sm leading-relaxed text-muted">Runs right in your browser, so it's fast and there's no upload wait.</p>
-        </div>
-      </aside>
-    </div>
+    <h2 class="font-display font-bold tracking-tight text-ink text-2xl">${esc(f.howTitle)}</h2>
+    <ol class="mt-4 space-y-3">
+      ${steps.map(function (s, i) { return '<li class="flex gap-3 text-[15px] leading-relaxed text-muted"><span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white" style="background:var(--accent);">' + (i + 1) + "</span><span>" + esc(s) + "</span></li>"; }).join("")}
+    </ol>
   </section>
 
-  ${related.length ? `<section class="mx-auto max-w-4xl px-6 pb-20">
-    <h2 class="font-display font-bold tracking-tight text-ink text-xl">Related tools</h2>
-    <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">${relatedLinks(related)}</div>
+  ${f.slug === "pdf-to-excel" ? `<section class="mx-auto max-w-4xl px-6 pb-10">
+    <p class="text-base leading-relaxed text-muted">Working with a bank statement? Try <a href="/features/bank-statement-to-xlsx" class="underline underline-offset-4 hover:text-ink">Bank Statement to Excel</a>.</p>
   </section>` : ""}
+
+  <section class="mx-auto max-w-4xl px-6 pb-20">
+    <h2 class="font-display font-bold tracking-tight text-ink text-xl">More PDF tools</h2>
+    <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">${toolTiles(more)}</div>
+  </section>
 
 </main>
 

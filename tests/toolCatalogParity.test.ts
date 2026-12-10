@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { createRequire } from "node:module";
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { TOOL_CATALOG } from '../shared/catalog/toolCatalog';
@@ -18,10 +19,14 @@ const featuresSrc = readFileSync(resolve(ROOT, 'site/assets/features.data.js'), 
 const toolJs = readFileSync(resolve(ROOT, 'site/assets/tool.js'), 'utf8');
 const registry = readFileSync(resolve(ROOT, 'src/registry/toolRegistry.ts'), 'utf8');
 
-const advertised = new Map<string, string[]>();
-for (const m of featuresSrc.matchAll(/\{\s*slug:\s*"([^"]+)".*?runs:\s*\[([^\]]*)\]/gs)) {
-  advertised.set(m[1], m[2].split(',').map(s => s.trim().replace(/"/g, '')).filter(Boolean));
-}
+// The catalogue module is the truth for what is advertised and how it runs; parsing the JS source
+// with a regex broke the moment the data stopped repeating `runs` inside every object literal.
+const catalogue: { slug: string; runs: string[] }[] = (() => {
+  const req = createRequire(import.meta.url);
+  req(ROOT + "/site/assets/features.data.js");
+  return (globalThis as any).PRISM.ALL;
+})();
+const advertised = new Map<string, string[]>(catalogue.map((t) => [t.slug, t.runs]));
 const siteRunners = new Set(Array.from(toolJs.matchAll(/^\s{4}"([a-z0-9-]+)":\s*\{/gm), m => m[1]));
 const appIds = new Set(Array.from(registry.matchAll(/\bid:\s*'([a-z0-9-]+)'/g), m => m[1]));
 

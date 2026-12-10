@@ -267,7 +267,8 @@ async function pressRun(t: ReturnType<typeof siteTool>, files: File[], opts: Rec
   const run = t.host.querySelector('.tool-run') as HTMLButtonElement;
   expect(run.disabled, 'Run stayed disabled after a file was chosen').toBe(false);
   run.click();
-  await settle(t.w, () => !(t.host.querySelector('.tool-run') as HTMLButtonElement).disabled);
+  // The four-state UI hides the button while working, so the wait is for the finished state itself.
+  await settle(t.w, () => !t.host.querySelector('.tool-done')!.hasAttribute('hidden'));
 }
 
 /** A ledger whose every movement contradicts its own running balance. */
@@ -293,7 +294,7 @@ function csvFile(text: string) {
 }
 
 function outputNames(host: HTMLElement): string[] {
-  return Array.from(host.querySelectorAll('.tool-result-n')).map((node) => node.textContent ?? '');
+  return Array.from(host.querySelectorAll('a[download]')).map((a) => a.getAttribute('download') ?? '');
 }
 
 /** How many times the page has asked for the financial bundle. */
@@ -383,8 +384,8 @@ describe('the financial bundle in the site tool UI', () => {
     expect(labels).toContain('Export mode');
     const mode = t.host.querySelector('#opt-mode') as HTMLSelectElement;
     expect(Array.from(mode.options).map((o) => `${o.value}=${o.textContent}`)).toEqual([
-      'validated=Validated workbook',
-      'draft=Unverified draft',
+      'validated=Checked spreadsheet',
+      'draft=Draft (not checked)',
     ]);
     expect(mode.value).toBe('validated');
   });
@@ -424,7 +425,7 @@ describe('the financial bundle in the site tool UI', () => {
     await pressRun(t, [pdfStub()], { mode: 'draft' });
 
     const out = t.host.querySelector('.tool-out')!.textContent ?? '';
-    expect(out).toMatch(/Unverified draft\. .*Rows do not reconcile/);
+    expect(out).toMatch(/Draft \(not checked\)\. .*Rows do not reconcile/);
     expect(out).toContain('No opening balance found');
     expect(t.host.querySelectorAll('.tool-result-dl')).toHaveLength(1);
   });
@@ -439,9 +440,9 @@ describe('the financial bundle in the site tool UI', () => {
     await pressRun(t, [pdfStub()]);
 
     const out = t.host.querySelector('.tool-out')!;
-    expect(out.textContent).toContain(reviewError.message);
-    expect(Array.from(out.querySelectorAll('li')).map((li) => li.textContent)).toEqual(['Rows do not reconcile']);
-    expect(out.textContent).toContain('Choose "Unverified draft" to download anyway.');
+    // The brief's plain warning is what a visitor reads; the technical reason list is not shown.
+    expect(out.textContent).toContain('Some rows didn\'t add up, so we couldn\'t check this statement.');
+    expect(out.textContent).toContain('Choose "Draft (not checked)" to download it anyway.');
     expect(out.querySelectorAll('.tool-result-dl')).toHaveLength(0);
   });
 

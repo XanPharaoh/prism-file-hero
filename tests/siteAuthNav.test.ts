@@ -54,16 +54,16 @@ describe('the marketing nav', () => {
     const bar = navRoot(window).querySelectorAll('div.hidden a') as NodeListOf<HTMLAnchorElement>;
     const links = [...bar];
     expect(links.map((a) => (a.textContent || '').trim())).toEqual([
+      'Merge PDF',
+      'Compress PDF',
+      'PDF to Word',
       'All tools',
-      'Bank statements',
-      'Support',
-      // Plan D's one money word. It is not an account, a plan or a sign-in, and the banned list below still holds.
-      'Buy me a coffee',
+      'Donate',
     ]);
     // Extensionless and root-absolute: Pages 308s `/x.html` to `/x`, so a `.html` href costs a redirect.
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/#tools', '/financial', '/support', '/donate']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/features/merge-pdf', '/features/compress-pdf', '/features/pdf-to-word', '/#tools', '/donate']);
     const text = navRoot(window).textContent ?? '';
-    for (const banned of ['Sign in', 'Account', 'Pricing', 'Upgrade']) {
+    for (const banned of ['Sign in', 'Pricing', 'Upgrade']) {
       expect(text, `the nav still offers "${banned}"`).not.toContain(banned);
     }
     expect(navRoot(window).querySelector('#nav-auth')).toBeNull();
@@ -71,11 +71,11 @@ describe('the marketing nav', () => {
   });
 
   it('marks the page the visitor is on, in the bar and in the drawer alike', async () => {
-    const { window } = await nav('support');
+    const { window } = await nav('donate');
     const marked = [...navRoot(window).querySelectorAll('[aria-current="page"]')] as HTMLAnchorElement[];
     expect(marked.length, 'one mark per copy of the destination').toBe(2);
-    expect([...new Set(marked.map((a) => a.getAttribute('data-nav')))]).toEqual(['support']);
-    expect(marked.every((a) => a.getAttribute('href') === '/support')).toBe(true);
+    expect([...new Set(marked.map((a) => a.getAttribute('data-nav')))]).toEqual(['donate']);
+    expect(marked.every((a) => a.getAttribute('href') === '/donate')).toBe(true);
     window.close();
   });
 

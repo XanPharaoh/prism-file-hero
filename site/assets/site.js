@@ -1,4 +1,4 @@
-/* Prism File Hero: shared shell: nav/footer, tool data, ticker, filters, motion.
+/* Prism File Hero: shared shell: nav/footer, tool grid, filters, motion.
    Each page sets <body data-page="home|tools|financial|support"> and provides mount points. */
 (function () {
   "use strict";
@@ -10,8 +10,7 @@
   // The catalogue lives in features.data.js and nowhere else. This page cannot advertise a tool the
   // data does not list, because there is no second list to drift out of sync with it.
   var ALL = (typeof window !== "undefined" && window.PRISM && window.PRISM.ALL) || [];
-  var GROUP_LABEL = { organize: "Organize", convert: "Convert", optimize: "Optimize", security: "Security", ocr: "OCR", financial: "Financial" };
-  function labelOf(group) { return GROUP_LABEL[group] || group; }
+  var GROUP_LABEL = { organize: "Organize", convert: "Convert", optimize: "Optimize", security: "Security", ocr: "Scan to text" };
 
   /* ---------------- helpers ---------------- */
   function el(html) {
@@ -21,34 +20,33 @@
   }
 
   /* ---------------- nav ---------------- */
-  // One warm pill, the same destinations at every width. Links are root-absolute and extensionless
-  // because Pages 308s `/x.html` to `/x`: a `.html` href would cost a redirect on every click.
+  // The same five destinations at every width. Links are root-absolute and extensionless because
+  // Pages 308s /x.html to /x: a .html href would cost a redirect on every click.
   function mountNav() {
     var root = document.getElementById("nav-root");
     if (!root) return;
-    var page = document.body.getAttribute("data-page") || "";
     var links = [
+      { k: "merge-pdf", t: "Merge PDF", href: "/features/merge-pdf" },
+      { k: "compress-pdf", t: "Compress PDF", href: "/features/compress-pdf" },
+      { k: "pdf-to-word", t: "PDF to Word", href: "/features/pdf-to-word" },
       { k: "tools", t: "All tools", href: "/#tools" },
-      { k: "financial", t: "Bank statements", href: "/financial" },
-      { k: "support", t: "Support", href: "/support" },
-      // The one money word on the site, and it says what it is: an optional coffee, not a plan.
-      { k: "donate", t: "Buy me a coffee", href: "/donate" }
+      { k: "donate", t: "Donate", href: "/donate" }
     ];
+    var page = document.body.getAttribute("data-page") || "";
+    function hrefOf(l) { return l.href.indexOf("/") === 0 ? l.href : BASE + l.href; }
     var linkHtml = links.map(function (l) {
-      var cur = l.k === page ? ' aria-current="page"' : "";
-      return '<a href="' + l.href + '" class="nav-link" data-nav="' + l.k + '"' + cur + ">" + l.t + "</a>";
+      return '<a href="' + hrefOf(l) + '" class="nav-link" data-nav="' + l.k + '"' + (l.k === page ? ' aria-current="page"' : "") + '>' + l.t + "</a>";
     }).join("");
-    // The same destinations, at every width. Below lg they live in the drawer behind the menu button
-    // instead of disappearing.
     var drawerHtml = links.map(function (l) {
-      var cur = l.k === page ? ' aria-current="page"' : "";
-      return '<a href="' + l.href + '" class="nav-drawer-link" data-nav="' + l.k + '"' + cur + ">" + l.t + "</a>";
+      return '<a href="' + hrefOf(l) + '" class="nav-drawer-link" data-nav="' + l.k + '"' + (l.k === page ? ' aria-current="page"' : "") + '>' + l.t + "</a>";
     }).join("");
     root.innerHTML =
       '<a href="#main" class="skip-link">Skip to content</a>' +
       '<header class="fixed top-4 inset-x-0 z-50 px-4 pointer-events-none">' +
         '<nav class="nav-pill relative pointer-events-auto mx-auto max-w-5xl flex items-center justify-between gap-4 rounded-full border px-5 py-2.5 backdrop-blur-md">' +
-          '<a href="/" class="font-display font-semibold tracking-tight text-sm">Prism File Hero</a>' +
+          '<a href="/" class="flex items-center gap-2 font-display font-semibold tracking-tight text-sm">' +
+            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg>' +
+            "<span>Prism File Hero</span></a>" +
           '<div class="hidden lg:flex items-center gap-7 text-xs tracking-wide" style="color:var(--muted);">' + linkHtml + "</div>" +
           '<div class="flex items-center gap-2">' +
             '<button type="button" id="nav-menu-btn" class="nav-menu-btn" aria-expanded="false" aria-controls="nav-drawer" aria-label="Open menu">' +
@@ -90,47 +88,64 @@
     var link = 'class="transition-colors hover:text-ink" style="color:var(--muted);"';
     root.innerHTML =
       '<footer class="relative" style="background:var(--bg);color:var(--ink);border-top:1px solid var(--line);">' +
-        '<div class="mx-auto max-w-6xl px-6 py-14">' +
+        '<div class="mx-auto max-w-6xl px-6 py-12">' +
           '<div class="flex flex-col md:flex-row md:items-start justify-between gap-10">' +
             "<div>" +
               '<p class="font-display font-semibold tracking-tight text-lg">Prism File Hero</p>' +
-              '<p class="mt-2 text-sm max-w-xs" style="color:var(--muted);">Free PDF tools that run in your browser. No account, and your files stay on your device.</p>' +
+              '<p class="mt-2 text-sm" style="color:var(--muted);">Free online PDF tools.</p>' +
             "</div>" +
-            '<div class="grid grid-cols-2 gap-x-16 gap-y-2 text-sm">' +
+            '<nav class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm" aria-label="Footer">' +
               '<a href="/#tools" ' + link + ">All tools</a>" +
-              '<a href="/financial" ' + link + ">Bank statements</a>" +
-              '<a href="/support" ' + link + ">Support</a>" +
-              '<a href="/donate" ' + link + ">Buy me a coffee</a>" +
-              '<a href="/legal" ' + link + ">Legal</a>" +
-            "</div>" +
-          "</div>" +
-          '<div class="mt-10 border-t pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm" style="border-color:var(--line);color:var(--muted);">' +
-            '<p><span id="footer-brand">Prism File Hero</span> &copy; <span id="footer-year"></span>.</p>' +
-            '<nav aria-label="Legal" class="flex flex-wrap items-center gap-x-4 gap-y-2">' +
-              '<a href="/legal#terms" class="underline-offset-4 hover:text-ink hover:underline transition-colors" style="color:var(--muted);">Terms of Service</a>' +
-              '<a href="/legal#privacy" class="underline-offset-4 hover:text-ink hover:underline transition-colors" style="color:var(--muted);">Privacy Policy</a>' +
+              '<a href="/financial" ' + link + ">Accounting tools</a>" +
+              '<a href="/donate" ' + link + ">Donate</a>" +
+              '<a href="/support" ' + link + ">Contact</a>" +
+              '<a href="/legal#privacy" ' + link + ">Privacy</a>" +
+              '<a href="/legal#terms" ' + link + ">Terms</a>" +
             "</nav>" +
           "</div>" +
         "</div>" +
       "</footer>";
-    // A year is data, not markup: it goes in through textContent so nothing can inject through it.
-    var year = root.querySelector("#footer-year");
-    if (year) year.textContent = String(new Date().getFullYear());
   }
 
-  /* ---------------- homepage catalogue: every tool, one link each ---------------- */
-  // The grid is the product: the homepage has no demo window and no separate tools page to walk through,
-  // so this is the only place a visitor sees what exists. It reads PRISM.ALL and nothing else, and every
-  // string it renders goes through textContent — the search box is visitor input, and visitor input is
-  // never markup.
-  var CHAPTERS = ["organize", "convert", "optimize", "security", "ocr"];
+  /* ---------------- homepage: heading, filter pills, one flat grid ---------------- */
+  // One tile per tool, in catalogue order, with its own icon tinted by its group.
   var ICONS = {
-    organize: '<path d="M4 6h16M4 12h10M4 18h13"/>',
-    convert: '<path d="M4 9h12l-3-3M20 15H8l3 3"/>',
-    optimize: '<path d="M12 4v6M9 7l3 3 3-3M12 20v-6M9 17l3-3 3 3"/>',
-    security: '<path d="M12 3l7 3v6c0 4-3 6-7 9-4-3-7-5-7-9V6z"/>',
-    ocr: '<path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M8 12h8"/>',
-    financial: '<path d="M4 20h16M7 20v-6M12 20v-10M17 20v-4"/>',
+    "merge-pdf": '<path d="M4 7h7v10H4z"/><path d="M13 7h7v10h-7z"/><path d="M11 12h2"/>',
+    "split-pdf": '<path d="M4 6h6v12H4z"/><path d="M14 6h6v12h-6z"/><path d="M11 4v16"/>',
+    "compress-pdf": '<path d="M12 3v8"/><path d="M8 7l4 4 4-4"/><path d="M4 14v6h16v-6"/>',
+    "pdf-to-word": '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h6"/><path d="M9 16h4"/>',
+    "pdf-to-excel": '<path d="M6 3h9l4 4v14H6z"/><path d="M8 11h8"/><path d="M8 15h8"/><path d="M12 9v10"/>',
+    "pdf-to-jpg": '<path d="M6 3h9l4 4v14H6z"/><path d="M8 16l3-4 2 2 2-3 3 5z"/>',
+    "jpg-to-pdf": '<path d="M4 5h11v9H4z"/><path d="M20 10v9H9"/><path d="M6 12l2-2 2 2 2-3 3 4"/>',
+    "rotate-pdf": '<path d="M4 10a8 8 0 0 1 13-6"/><path d="M17 2v6h-6"/><path d="M20 14a8 8 0 0 1-13 6"/><path d="M7 22v-6h6"/>',
+    "protect-pdf": '<path d="M6 3h9l4 4v14H6z"/><path d="M9 13h6v5H9z"/><path d="M10 13v-2a2 2 0 0 1 4 0v2"/>',
+    "unlock-pdf": '<path d="M6 3h9l4 4v14H6z"/><path d="M9 13h6v5H9z"/><path d="M10 13v-2a2 2 0 0 1 4 0"/>',
+    "watermark": '<path d="M6 3h9l4 4v14H6z"/><path d="M8 14l3-6 3 6"/><path d="M9 12h4"/><path d="M8 18h8"/>',
+    "add-page-numbers": '<path d="M6 3h9l4 4v14H6z"/><path d="M11 10h2v7"/>',
+    "delete-pages": '<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h6"/><path d="M9 15h4"/><path d="M4 4l2 2"/>',
+    "extract-pages": '<path d="M6 3h6v7H6z"/><path d="M12 12h6v9h-6z"/><path d="M15 3v5h5"/>',
+    "reorder-pages": '<path d="M5 4h6v6H5z"/><path d="M13 4h6v6h-6z"/><path d="M5 14h6v6H5z"/><path d="M13 14h6v6h-6z"/><path d="M2 7h2"/><path d="M2 17h2"/>',
+    "ocr-to-searchable-pdf": '<path d="M4 8V4h4"/><path d="M20 8V4h-4"/><path d="M4 16v4h4"/><path d="M20 16v4h-4"/><path d="M8 12h8"/>',
+    "redact-pdf": '<path d="M6 3h9l4 4v14H6z"/><path d="M8 11h8"/><path d="M8 15h5"/><path d="M8 19h8"/>',
+    "crop-and-resize": '<path d="M6 2v16h16"/><path d="M2 6h16v16"/>',
+    "add-stamp-badge": '<path d="M12 3l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z"/><path d="M6 20h12"/>',
+    "header-and-footer": '<path d="M6 3h9l4 4v14H6z"/><path d="M8 6h6"/><path d="M8 18h6"/><path d="M8 12h4"/>',
+    "multi-page-layout": '<path d="M4 4h16v16H4z"/><path d="M4 12h16"/><path d="M12 4v16"/>',
+    "repair-pdf": '<path d="M6 3h9l4 4v14H6z"/><path d="M9 13l2-2 2 2 2-3 2 3"/><path d="M9 17h6"/>',
+    "remove-blank-pages": '<path d="M6 3h9l4 4v14H6z"/><path d="M4 20L20 4"/><path d="M9 12h4"/>',
+    "auto-rotate-pages": '<path d="M6 3h9l4 4v14H6z"/><path d="M9 14a3 3 0 1 1 3 3"/><path d="M12 17v-4"/>',
+    "extract-images": '<path d="M6 3h9l4 4v14H6z"/><path d="M8 16l3-4 2 2 2-3 3 5z"/><circle cx="10" cy="10" r="1"/>',
+    "pdf-to-plain-text": '<path d="M6 3h9l4 4v14H6z"/><path d="M8 11h8"/><path d="M8 14h8"/><path d="M8 17h5"/>',
+    "ocr-to-markdown": '<path d="M4 8V4h4"/><path d="M20 8V4h-4"/><path d="M4 16v4h4"/><path d="M20 16v4h-4"/><path d="M8 10l2 6 2-6 2 6 2-6"/>',
+    "edit-metadata": '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h6"/><path d="M9 16h3"/><path d="M4 20l4-4"/>',
+    "flatten-pdf": '<path d="M6 3h9l4 4v14H6z"/><path d="M8 12h8"/><path d="M12 8v8"/>',
+    "sanitize-pdf": '<path d="M6 3h9l4 4v14H6z"/><path d="M8 12h8"/><path d="M4 4l16 16"/>',
+    "invert-colors": '<path d="M12 3a9 9 0 1 0 0 18z"/><path d="M12 3a9 9 0 1 1 0 18"/>',
+    "scanner-paper-look": '<path d="M6 3h9l4 4v14H6z"/><path d="M8 7h6"/><path d="M8 11h8"/><path d="M8 15h5"/><path d="M8 19h7"/>',
+    "pdf-to-markdown": '<path d="M6 3h9l4 4v14H6z"/><path d="M8 16V10l2 2 2-2 2 2 2-2v6"/>',
+    "bank-statement-to-xlsx": '<path d="M4 20h16"/><path d="M7 20v-6"/><path d="M12 20v-10"/><path d="M17 20v-4"/>',
+    "ledger-guard": '<path d="M4 20h16"/><path d="M6 16l4-6 3 4 4-8"/><path d="M18 6h2"/>',
+    "portfolio-statements": '<path d="M4 20h16"/><path d="M6 17l4-5 3 2 5-8"/><path d="M18 6v4h4"/>'
   };
 
   function tileNode(tool) {
@@ -142,7 +157,7 @@
     var chip = document.createElement("span");
     chip.className = "home-chip";
     chip.setAttribute("aria-hidden", "true");
-    chip.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[tool.group] || ICONS.organize) + "</svg>";
+    chip.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[tool.slug] || ICONS["merge-pdf"]) + "</svg>";
     var name = document.createElement("span");
     name.className = "home-tile-name";
     name.textContent = tool.name;
@@ -150,67 +165,51 @@
     tag.className = "home-tile-tag";
     tag.textContent = tool.tag;
     a.appendChild(chip); a.appendChild(name); a.appendChild(tag);
-    return { node: a, hay: (tool.name + " " + tool.tag).toLowerCase() };
-  }
-
-  function chapterNode(group, tools) {
-    var section = document.createElement("section");
-    section.className = group === "financial" ? "home-band" : "home-chapter";
-    section.setAttribute("data-group", group);
-    var top = document.createElement("div");
-    top.className = "home-chapter-top";
-    var h2 = document.createElement("h2");
-    h2.textContent = group === "financial" ? "Bank statements and ledgers" : labelOf(group);
-    var count = document.createElement("p");
-    count.className = "home-count";
-    count.textContent = tools.length + (tools.length === 1 ? " tool" : " tools");
-    top.appendChild(h2); top.appendChild(count);
-    var grid = document.createElement("div");
-    grid.className = "home-grid";
-    return { section: section, top: top, grid: grid, count: count, heading: h2 };
+    return { node: a, group: tool.group };
   }
 
   function mountHomeCatalogue() {
     var root = document.getElementById("home-catalogue");
     if (!root) return;
-    var empty = document.getElementById("home-empty");
-    var search = document.getElementById("tool-search");
-    var buckets = {};
-    ALL.forEach(function (t) { (buckets[t.group] = buckets[t.group] || []).push(t); });
-    var order = CHAPTERS.concat(buckets.financial ? ["financial"] : []);
-    var tiles = [], chapters = [], counts = [];
-    order.forEach(function (group) {
-      if (!buckets[group]) return;
-      var c = chapterNode(group, buckets[group]);
-      buckets[group].forEach(function (t) {
-        var entry = tileNode(t);
-        tiles.push(entry);
-        c.grid.appendChild(entry.node);
-      });
-      c.section.appendChild(c.top); c.section.appendChild(c.grid);
-      root.appendChild(c.section);
-      chapters.push(c); counts.push(c.count);
+    // The brief's order is the catalogue's order: 33 tiles on the homepage, the financial tools last
+    // and out of the filter pills.
+    var shown = ALL.filter(function (t) { return t.group !== "financial"; });
+    var pills = ["All", "Organize", "Convert", "Optimize", "Security", "Scan to text"];
+    var bar = document.createElement("div");
+    bar.className = "home-pills";
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", "Filter tools");
+    pills.forEach(function (p, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "home-pill" + (i === 0 ? " is-on" : "");
+      b.textContent = p;
+      b.setAttribute("data-pill", p);
+      bar.appendChild(b);
+    });
+    root.appendChild(bar);
+
+    var grid = document.createElement("div");
+    grid.className = "home-grid";
+    root.appendChild(grid);
+
+    var tiles = shown.map(function (t) {
+      var entry = tileNode(t);
+      grid.appendChild(entry.node);
+      return entry;
     });
 
-    function apply(raw) {
-      var query = (raw || "").trim().toLowerCase();
-      var shown = 0;
+    bar.addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-pill]") : null;
+      if (!b) return;
+      var pick = b.getAttribute("data-pill");
+      Array.prototype.forEach.call(bar.children, function (c) {
+        c.classList.toggle("is-on", c === b);
+      });
       tiles.forEach(function (t) {
-        t.node.hidden = !!query && t.hay.indexOf(query) < 0;
-        if (!t.node.hidden) shown++;
+        t.node.hidden = pick !== "All" && GROUP_LABEL[t.group] !== pick;
       });
-      chapters.forEach(function (c) {
-        var live = c.grid.querySelectorAll('[data-tile]:not([hidden])').length;
-        c.section.hidden = live === 0;
-      });
-      counts.forEach(function (count) { count.hidden = !!query; });
-      if (empty) {
-        empty.hidden = shown !== 0;
-        empty.textContent = shown ? "" : "No tool matches \u201c" + (raw || "").trim() + "\u201d.";
-      }
-    }
-
-    if (search) search.addEventListener("input", function () { apply(search.value); });
+    });
   }
 
   /* ---------------- motion (guarded per element) ---------------- */
@@ -229,7 +228,7 @@
 
     if (document.getElementById("band-img")) {
       gsap.fromTo("#band-img", { scale: 0.9, opacity: 0.45 },
-        { scale: 1, opacity: 0.9, ease: "none",
+        { scale: 0.9, opacity: 0.9, ease: "none",
           scrollTrigger: { trigger: "#band", start: "top bottom", end: "center center", scrub: true } });
     }
 
@@ -237,49 +236,6 @@
       gsap.from(node, { y: 30, opacity: 0, duration: 0.6, ease: "power3.out",
         scrollTrigger: { trigger: node, start: "top 92%" } });
     });
-
-    var guard = document.querySelector(".guard-cards");
-    if (guard) {
-      gsap.from(guard.children, { y: 42, opacity: 0, duration: 0.7, stagger: 0.09, ease: "power3.out",
-        scrollTrigger: { trigger: guard, start: "top 84%" } });
-      var v = document.getElementById("variance");
-      if (v) {
-        var state = { val: 12480.14 };
-        gsap.to(state, {
-          val: 0, duration: 1.6, ease: "power2.inOut",
-          scrollTrigger: { trigger: v, start: "top 90%" },
-          onUpdate: function () {
-            v.textContent = state.val.toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-          },
-          onComplete: function () { v.textContent = "0,00"; },
-        });
-      }
-    }
-
-    var p = document.getElementById("scrub");
-    if (p) {
-      var nodes = Array.prototype.slice.call(p.childNodes), words = [];
-      nodes.forEach(function (n) {
-        if (n.nodeType === 3 && n.textContent.trim()) {
-          var frag = document.createDocumentFragment();
-          n.textContent.split(/(\s+)/).forEach(function (part) {
-            if (part.trim()) { var s = document.createElement("span"); s.textContent = part; frag.appendChild(s); words.push(s); }
-            else if (part) { frag.appendChild(document.createTextNode(part)); }
-          });
-          p.replaceChild(frag, n);
-        } else if (n.nodeType === 1 && !n.getAttribute("role")) { words.push(n); }
-      });
-      gsap.set(words, { opacity: 0.14 });
-      gsap.to(words, { opacity: 1, stagger: 0.06, ease: "none",
-        scrollTrigger: { trigger: p, start: "top 78%", end: "bottom 55%", scrub: true } });
-    }
-
-    if (document.getElementById("pipe") && document.getElementById("pipe-left")) {
-      var mm = gsap.matchMedia();
-      mm.add("(min-width: 1024px)", function () {
-        ScrollTrigger.create({ trigger: "#pipe", start: "top top", end: "bottom bottom", pin: "#pipe-left", pinSpacing: false });
-      });
-    }
   }
 
   /* ---------------- boot ---------------- */

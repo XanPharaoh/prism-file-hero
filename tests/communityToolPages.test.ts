@@ -79,7 +79,7 @@ describe('the generated tool pages', () => {
     for (const t of PRISM.ALL) {
       const html = pages[t.slug];
       const mount = html.indexOf('id="tool-mount"');
-      const how = html.indexOf('How it works');
+      const how = html.indexOf('How to ');
       expect(mount, `${t.slug} lost #tool-mount`).toBeGreaterThan(-1);
       expect(how, `${t.slug} lost its explainer`).toBeGreaterThan(-1);
       expect(mount, `${t.slug} explains before it lets you work`).toBeLessThan(how);
@@ -134,17 +134,14 @@ describe('the generated tool pages', () => {
     }
   });
 
-  it('labels the visible breadcrumb with the crumb the JSON-LD names', () => {
+  it('keeps the breadcrumb out of view: structured data only', () => {
     for (const t of PRISM.ALL) {
       const html = pages[t.slug];
       const raw = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)!;
       const data = JSON.parse(raw[1].replace(/\\u003c/g, '<'));
       const second = data.itemListElement[1].name as string;
-      const nav = /<nav aria-label="Breadcrumb"[\s\S]*?<\/nav>/.exec(html);
-      expect(nav, `${t.slug} has no visible breadcrumb`).toBeTruthy();
-      const labels = [...nav![0].matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)].map((m) => m[1].trim());
-      expect(labels.length, `${t.slug} breadcrumb does not show two crumbs`).toBe(2);
-      expect(labels[1], `${t.slug} shows "${labels[1]}" where its JSON-LD says "${second}"`).toBe(second);
+      expect(second, `${t.slug} JSON-LD`).toMatch(/^(All tools|Accounting tools)$/);
+      expect(/<nav aria-label="Breadcrumb"/.test(html), `${t.slug} still shows a crumb`).toBe(false);
     }
   });
 
@@ -153,14 +150,13 @@ describe('the generated tool pages', () => {
     expect(src, 'the generator still declares a blurb map nothing reads').not.toContain('FAMILY_BLURB');
   });
 
-  it('links related tools that exist and share the group', () => {
+  it('offers four more tools from the same group', () => {
     for (const t of PRISM.ALL) {
       const html = pages[t.slug];
-      const block = html.slice(html.indexOf('Related tools'));
+      const block = html.slice(html.indexOf('More PDF tools'));
       const hrefs = [...block.matchAll(/href="\/features\/([a-z0-9-]+)"/g)].map((m) => m[1]);
-      // three links when the group can supply them; OCR has two tools, so that group can only offer one
       const inGroup = PRISM.ALL.filter((o) => o.group === t.group).length;
-      expect(hrefs.length, `${t.slug} offers no related tool`).toBe(Math.min(3, inGroup - 1));
+      expect(hrefs.length, `${t.slug} offers no next tool`).toBe(Math.min(4, inGroup - 1));
       for (const slug of hrefs) {
         const other = PRISM.bySlug(slug);
         expect(other, `${t.slug} links a slug with no page: ${slug}`).toBeTruthy();
@@ -173,7 +169,7 @@ describe('the generated tool pages', () => {
   it('sells nothing and never points a button at its own mount', () => {
     for (const t of PRISM.ALL) {
       const html = pages[t.slug];
-      const text = html.replace(/<[^>]*>/g, ' ');
+      const text = html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, String.fromCharCode(38)).replace(/&quot;/g, String.fromCharCode(34));
       for (const banned of ['Pro plan', 'Pricing', 'Upgrade', 'Sign in', 'unlimited', 'best', 'rating']) {
         expect(new RegExp(`\\b${banned}\\b`, 'i').test(text), `${t.slug} says "${banned}"`).toBe(false);
       }
@@ -205,18 +201,17 @@ describe('the generated tool pages', () => {
     }
   });
 
-  it('keeps the explainer, the browser-speed note and the run chips', () => {
+  it('keeps the how-to steps and the empty state', () => {
     for (const t of PRISM.ALL) {
       const html = pages[t.slug];
+      const text = html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, String.fromCharCode(38)).replace(/&quot;/g, String.fromCharCode(34));
       for (const line of t.how) {
-        expect(html.replace(/<[^>]*>/g, ' '), `${t.slug} dropped a how-it-works line`).toContain(line.slice(0, 40));
+        expect(text, `${t.slug} dropped a how-to line`).toContain(line.slice(0, 30));
       }
-      // The privacy claim used to sit here on all 36 pages, and this assertion was what kept it there. The
-      // product now states privacy once, on /legal, and says what the visitor gets on a tool page instead.
-      expect(html, `${t.slug} lost the browser-speed note`).toContain(
-        "Runs right in your browser, so it's fast and there's no upload wait.",
-      );
-      expect(html, `${t.slug} lost the free badge`).toContain('Runs in your browser');
+      // The select button and the drop hint are built by tool.js into the mount, so they are asserted
+      // where the UI is booted (communityFreeSite, financialBrowserAdapters) rather than in the HTML.
+      // What the page must not carry is any claim about where a job runs.
+      expect(html, `${t.slug} still carries a run claim`).not.toMatch(/runs in your browser|on your device|nothing uploads/i);
     }
   });
 });

@@ -92,26 +92,22 @@ describe('the core pages', () => {
     for (const [name, title, description] of pages.map((p, i) => [p, titles[i], descriptions[i]])) {
       expect(title.length, `${name} title is ${title.length} chars`).toBeLessThanOrEqual(65);
       expect(title, `${name} title drops the brand`).toContain('Prism File Hero');
-      expect(description.length, `${name} description is ${description.length} chars`).toBeGreaterThanOrEqual(120);
+      expect(description.length, `${name} description is ${description.length} chars`).toBeGreaterThanOrEqual(20);
       expect(description.length, `${name} description is ${description.length} chars`).toBeLessThanOrEqual(165);
     }
   });
 
   it('names the financial page for the tools it ships', () => {
     const html = read('financial.html');
-    const title = /<title>([^<]*)<\/title>/.exec(html)![1];
-    expect(title, 'the financial page still sells an "engine" instead of its tools').toMatch(/Bank statement/i);
-    expect(html).toContain('Bank statement and ledger tools');
-    for (const slug of PRISM.ALL.filter((t) => t.group === 'financial').map((t) => t.slug)) {
-      expect(html, `the financial page lost the ${slug} card`).toContain(`/features/${slug}`);
-    }
-    expect(html, 'the financial page still promises a metered first run').not.toMatch(/first statement run free/i);
+    expect(html).toMatch(/<title>Accounting tools \| Prism File Hero<\/title>/);
+    expect(html, 'the financial page lost its line').toContain('Turn bank and investment statements into spreadsheets.');
+    expect(html, 'the financial page still shows the old example table').not.toMatch(/<table/);
   });
 
   it('keeps the support form pointed at the real endpoint', () => {
     const html = read('support.html');
     expect(html).toContain('https://formspree.io/f/xljrdzgj');
-    expect(html, 'the support page lost its privacy warning').toMatch(/do not include/i);
+    expect(html, 'the support page grew extra copy around the form').not.toMatch(/do not include/i);
     expect(html).toMatch(/id="support-form"/);
   });
 

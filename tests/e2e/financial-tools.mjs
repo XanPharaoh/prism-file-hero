@@ -95,7 +95,7 @@ async function openTool(path) {
     if (req.url().startsWith(origin)) issues.push(`failed: ${req.url()}`);
   });
   await page.goto(`${origin}/${path}`, { waitUntil: 'load' });
-  await page.locator('.tool-drop').waitFor({ timeout: 30_000 });
+  await page.locator('.tool-empty').waitFor({ timeout: 30_000 });
   results.push({ path, issues });
   return page;
 }
@@ -157,9 +157,9 @@ try {
   // 2. bank statement, validated: the control says what it is and the export is honest.
   {
     const page = await openTool('features/bank-statement-to-xlsx.html');
-    const modeLabel = page.locator('#opt-mode option').filter({ hasText: 'Validated workbook' });
-    ok('bank: the Export mode select offers Validated workbook', (await modeLabel.count()) === 1);
-    ok('bank: Validated workbook is the selected default', (await page.locator('#opt-mode').inputValue()) === 'validated');
+    const modeLabel = page.locator('#opt-mode option').filter({ hasText: 'Checked spreadsheet' });
+    ok('bank: the Export mode select offers Checked spreadsheet', (await modeLabel.count()) === 1);
+    ok('bank: Checked spreadsheet is the selected default', (await page.locator('#opt-mode').inputValue()) === 'validated');
     await runWith(page, july);
     const dl = await downloadName(page, 'bank-statement-validated.xlsx');
     ok('bank: a download appears for July 2026.pdf', !!dl, 'no download control');
@@ -179,16 +179,23 @@ try {
     }
     await page.screenshot({ path: join(OUT, `bank-scanned-${hadError ? 'error' : 'draft'}.png`) });
 
-    // 4. The unverified-draft label is visible to the user, not hidden in a value.
+    // 4. The draft label is visible to the user, not hidden in a value. The four-state page shows its
+    //    options only while files are chosen, so the mode is picked after the file and before the run.
+    await page.setInputFiles('.tool input[type=file]', scan);
+    await page.waitForFunction(() => {
+      const b = document.querySelector('.tool-run');
+      return b && !b.disabled;
+    }, null, { timeout: 15_000 });
     await page.locator('#opt-mode').selectOption('draft');
     const selectedLabel = await page.locator('#opt-mode option:checked').innerText();
-    ok('bank: choosing Unverified draft shows that label on the page', /unverified draft/i.test(selectedLabel), selectedLabel);
-    await runWith(page, scan);
+    ok('bank: choosing Draft (not checked) shows that label on the page', /draft \(not checked\)/i.test(selectedLabel), selectedLabel);
+    await page.locator('.tool-run').click();
+    await page.locator('.tool-result-dl, .tool-error, .tool-result-note').first().waitFor({ timeout: RUN_TIMEOUT });
     const noteText = await page.locator('.tool-result-note').innerText().catch(() => '');
     const dlDraft = await downloadName(page);
     const draftErrored = (await page.locator('.tool-error').count()) > 0;
     ok('bank: the draft run answers with a file, a label, or an error — never silence', !!dlDraft || !!noteText || draftErrored);
-    if (noteText) ok('bank: a draft result is labelled Unverified draft', /unverified draft/i.test(noteText), noteText);
+    if (noteText) ok('bank: a draft result is labelled Draft (not checked)', /draft \(not checked\)/i.test(noteText), noteText);
     if (draftErrored) console.log(`NOTE  draft run on the scan reported: ${(await page.locator('.tool-error').innerText()).replace(/\s+/g, ' ').slice(0, 200)}`);
     await page.screenshot({ path: join(OUT, `bank-draft-${dlDraft ? 'file' : noteText ? 'note' : 'error'}.png`) });
     await page.close();
@@ -198,7 +205,7 @@ try {
   //    hand back a workbook built from a file it could not read.
   {
     const page = await openTool('features/portfolio-statements.html');
-    ok('portfolio: the uploader is present', (await page.locator('.tool-drop').count()) === 1);
+    ok('portfolio: the uploader is present', (await page.locator('.tool-empty').count()) === 1);
     await noPaywall(page, 'portfolio-statements');
     await runWith(page, july);
     const dlCount = await page.locator('.tool-result-dl').count();

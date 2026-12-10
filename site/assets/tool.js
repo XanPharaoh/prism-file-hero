@@ -62,7 +62,7 @@
   }
   function finOut(result) {
     var outs = [{ blob: result.blob, name: result.filename }];
-    if (result.review && result.review.required) outs.push({ note: "Unverified draft. " + (result.review.reasons || []).join("; ") });
+    if (result.review && result.review.required) outs.push({ note: "Draft (not checked). " + (result.review.reasons || []).join("; ") });
     return outs;
   }
   var encP = null;
@@ -388,7 +388,7 @@
         // If pdf-lib cannot bake the appearances, nothing here may delete the widgets. An unsigned
         // /Sig field alone makes flatten() throw, and the old code swallowed that and stripped
         // /AcroForm and every /Widget anyway — filled values gone, file handed back as a success.
-        // The app engine shares a real appearance baker; this one refuses.
+        // The app side shares a real appearance baker; this one refuses.
         try { d.getForm().flatten(); } catch (e) {
           throw new Error("This form has fields that cannot be baked into the page (often an unsigned signature field). Flattening it here would erase the filled values, so the file was left unchanged.");
         }
@@ -516,7 +516,7 @@
             var u8 = out instanceof Uint8Array ? out : new Uint8Array(out); return [{ blob: new Blob([u8], { type: "application/pdf" }), name: "protected.pdf" }]; }); }); } }
   });
 
-  // Seventh wave: real redaction and the deterministic Ledger Guard, ported from
+  // Seventh wave: real redaction and the ledger checks, ported from
   // services/reconciliationService.ts + ledgerGuard.ts. Both are pure arithmetic;
   // no libraries beyond pdf.js/pdf-lib and no backend.
   function parseMoney(str) {
@@ -615,7 +615,7 @@
         return outs; }); } },
     "bank-statement-to-xlsx": { accept: ".pdf,application/pdf", multi: false, min: 1,
       opts: [{ key: "opening", label: "Opening balance (optional)", type: "text", def: "", hint: "only if the statement does not state it" },
-        { key: "mode", label: "Export mode", type: "select", def: "validated", choices: [["validated", "Validated workbook"], ["draft", "Unverified draft"]] }],
+        { key: "mode", label: "Export mode", type: "select", def: "validated", choices: [["validated", "Checked spreadsheet"], ["draft", "Draft (not checked)"]] }],
       run: function (f, o) { return financialTools().then(function (P) {
         return P.bankStatementToXlsx(f[0], { openingBalance: o.opening || undefined, mode: o.mode || "validated" }).then(finOut); }); } },
     "portfolio-statements": { accept: ".pdf,application/pdf", multi: false, min: 1,
@@ -670,90 +670,210 @@
   function fallback(host, name) {
     host.innerHTML = "";
     var card = el("div", "tool-fallback");
-    card.appendChild(el("p", "tool-fb-title", name + " has no browser version yet"));
-    card.appendChild(el("p", "tool-fb-body", "Every tool listed on the tools page runs here in your browser, on your own files. This one is not wired up, so nothing is uploaded and nothing runs until it is."));
+    card.appendChild(el("p", "tool-fb-title", name + " is not ready yet"));
+    card.appendChild(el("p", "tool-fb-body", "This tool has no working version right now."));
     host.appendChild(card);
   }
 
-  function build(host, cfg, name) {
+  function fileLabel(slug, cfg) {
+    if (slug === "jpg-to-pdf") return "Select images";
+    return cfg.multi ? "Select PDF files" : "Select PDF file";
+  }
+
+  function downloadLabel(name) {
+    var n = String(name || "").toLowerCase();
+    if (/\.xlsx?$/.test(n)) return "Download Excel file";
+    if (/\.docx$/.test(n)) return "Download Word file";
+    if (/\.csv$/.test(n)) return "Download CSV file";
+    if (/\.zip$/.test(n)) return "Download ZIP file";
+    if (/\.(jpe?g|png)$/.test(n)) return "Download image";
+    if (/\.txt$/.test(n)) return "Download text file";
+    if (/\.md$/.test(n)) return "Download Markdown file";
+    return "Download PDF";
+  }
+
+  function pageCount(file) {
+    // Page count needs the PDF itself; an image or a non-PDF shows nothing rather than a wrong number.
+    if (!/\.pdf$/i.test(file.name)) return Promise.resolve(null);
+    return pdfJs().then(function (p) {
+      return p.getDocument({ data: file.arrayBuffer() }).promise.then(function (doc) {
+        var n = doc.numPages; doc.destroy(); return n;
+      });
+    }).catch(function () { return null; });
+  }
+
+  function build(host, cfg, name, slug) {
     host.innerHTML = "";
+    var action = host.getAttribute("data-action") || name;
     var wrap = el("div", "tool");
-    var inCol = el("div", "tool-in");
-    var outCol = el("div", "tool-out");
 
-    var dz = el("div", "tool-drop");
+    // 1. Empty: one big button, the drop line, nothing else.
+    var dz = el("div", "tool-empty");
     dz.setAttribute("role", "button"); dz.tabIndex = 0;
-    dz.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>' +
-      '<p class="tool-drop-t">Drop ' + (cfg.multi ? "files" : "a file") + ' here</p><p class="tool-drop-s">or click to choose &middot; ' + cfg.accept.split(",")[0].replace(/[.*]/g, "").toUpperCase() + '</p>';
+    var pick = el("button", "tool-pick", fileLabel(slug, cfg)); pick.type = "button";
+    dz.appendChild(pick);
+    dz.appendChild(el("p", "tool-drop-hint", "or drop files here"));
     var input = el("input"); input.type = "file"; input.accept = cfg.accept; if (cfg.multi) input.multiple = true; input.className = "hidden"; input.tabIndex = -1;
-    var list = el("div", "tool-files");
-    inCol.appendChild(dz); inCol.appendChild(input); inCol.appendChild(list);
+    dz.appendChild(input);
+    wrap.appendChild(dz);
 
+    // 2. File chosen: file cards, the tool's options, the run button.
+    var chosen = el("div", "tool-chosen"); chosen.hidden = true;
+    var list = el("div", "tool-files");
+    var addMore = el("button", "tool-add-more", "+ Add more files"); addMore.type = "button"; addMore.hidden = !cfg.multi;
+    chosen.appendChild(list);
+    chosen.appendChild(addMore);
     var optWrap = el("div", "tool-opts");
     (cfg.opts || []).forEach(function (o) {
       var row = el("label", "tool-opt");
       row.appendChild(el("span", "tool-opt-l", o.label));
       var ctl;
-      if (o.type === "select") { ctl = el("select", "tool-select"); o.choices.forEach(function (c) { var op = el("option", null, c[1]); op.value = c[0]; if (c[0] === o.def) op.selected = true; ctl.appendChild(op); }); }
-      else { ctl = el("input", "tool-text"); ctl.type = o.type === "password" ? "password" : "text"; ctl.value = o.def || ""; }
+      if (o.type === "select") {
+        ctl = el("select", "tool-select");
+        o.choices.forEach(function (c) {
+          var op = el("option", null, c[1]);
+          op.value = c[0]; if (c[0] === o.def) op.selected = true; ctl.appendChild(op);
+        });
+      } else {
+        ctl = el("input", "tool-text");
+        ctl.type = o.type === "password" ? "password" : "text";
+        ctl.value = o.def || "";
+      }
       ctl.id = "opt-" + o.key; row.appendChild(ctl);
       if (o.hint) row.appendChild(el("span", "tool-opt-h", o.hint));
       optWrap.appendChild(row);
     });
-    if ((cfg.opts || []).length) inCol.appendChild(optWrap);
+    if ((cfg.opts || []).length) chosen.appendChild(optWrap);
+    if (slug === "bank-statement-to-xlsx") {
+      chosen.appendChild(el("p", "tool-warning",
+        'Some rows didn\'t add up, so we couldn\'t check this statement. Choose "Draft (not checked)" to download it anyway.'));
+    }
+    var run = el("button", "tool-run", action); run.type = "button"; run.disabled = true;
+    chosen.appendChild(run);
+    wrap.appendChild(chosen);
 
-    var run = el("button", "tool-run", "Run " + name); run.type = "button"; run.disabled = true;
-    inCol.appendChild(run);
+    // 3. Working: a progress bar replaces the button.
+    var working = el("div", "tool-working"); working.hidden = true;
+    working.appendChild(el("p", "tool-working-t", "Working on your file\u2026"));
+    var bar = el("div", "tool-progress"); bar.appendChild(el("div", "tool-progress-fill"));
+    working.appendChild(bar);
+    wrap.appendChild(working);
 
-    var outIdle = el("div", "tool-idle", "Your result appears here, on this device.");
-    outCol.appendChild(outIdle);
+    // 4. Done: one line, the download, a quiet start over and the coffee link.
+    var done = el("div", "tool-done"); done.hidden = true;
+    var outCol = el("div", "tool-out");
+    done.appendChild(outCol);
+    wrap.appendChild(done);
 
-    wrap.appendChild(inCol); wrap.appendChild(outCol); host.appendChild(wrap);
+    host.appendChild(wrap);
 
     var files = [];
     function refresh() {
       run.disabled = files.length < (cfg.min || 1);
       list.innerHTML = "";
-      files.forEach(function (f) { var r = el("div", "tool-file"); r.appendChild(el("span", "tool-file-n", f.name)); r.appendChild(el("span", "tool-file-s", Math.max(1, Math.round(f.size / 1024)) + " KB")); list.appendChild(r); });
+      files.forEach(function (f, i) {
+        var r = el("div", "tool-file");
+        r.setAttribute("draggable", cfg.multi ? "true" : "false");
+        r.setAttribute("data-i", String(i));
+        r.appendChild(el("span", "tool-file-n", f.name));
+        var metaP = el("span", "tool-file-s");
+        metaP.textContent = "\u00b7";
+        r.appendChild(metaP);
+        pageCount(f).then(function (n) {
+          metaP.textContent = n ? n + (n === 1 ? " page" : " pages") : Math.max(1, Math.round(f.size / 1024)) + " KB";
+        });
+        var x = el("button", "tool-file-x", "\u00d7"); x.type = "button"; x.setAttribute("aria-label", "Remove file");
+        x.addEventListener("click", function () { files.splice(i, 1); refresh(); });
+        r.appendChild(x);
+        if (cfg.multi) {
+          r.addEventListener("dragstart", function (e) { e.dataTransfer.setData("text/plain", String(i)); });
+          r.addEventListener("dragover", function (e) { e.preventDefault(); });
+          r.addEventListener("drop", function (e) {
+            e.preventDefault();
+            var from = parseInt(e.dataTransfer.getData("text/plain"), 10);
+            if (isNaN(from) || from === i) return;
+            var moved = files.splice(from, 1)[0];
+            files.splice(i, 0, moved);
+            refresh();
+          });
+        }
+        list.appendChild(r);
+      });
     }
-    function addFiles(fl) { var arr = Array.prototype.slice.call(fl || []); if (!arr.length) return; files = cfg.multi ? files.concat(arr).slice(0, 20) : [arr[0]]; refresh(); }
-    dz.addEventListener("click", function () { input.click(); });
+    function addFiles(fl) {
+      var arr = Array.prototype.slice.call(fl || []);
+      if (!arr.length) return;
+      files = cfg.multi ? files.concat(arr).slice(0, 20) : [arr[0]];
+      dz.hidden = true;
+      chosen.hidden = false;
+      working.hidden = true; done.hidden = true;
+      refresh();
+    }
+    function reset() {
+      files = [];
+      dz.hidden = false; chosen.hidden = true; working.hidden = true; done.hidden = true;
+      outCol.innerHTML = "";
+    }
+
+    pick.addEventListener("click", function () { input.click(); });
+    addMore.addEventListener("click", function () { input.click(); });
+    dz.addEventListener("click", function (e) { if (e.target === pick) return; input.click(); });
     dz.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
-    dz.addEventListener("dragover", function (e) { e.preventDefault(); dz.classList.add("is-drop"); });
-    dz.addEventListener("dragleave", function () { dz.classList.remove("is-drop"); });
-    dz.addEventListener("drop", function (e) { e.preventDefault(); dz.classList.remove("is-drop"); addFiles(e.dataTransfer && e.dataTransfer.files); });
     input.addEventListener("change", function () { addFiles(input.files); input.value = ""; });
+    // The whole visible page area accepts a drop, not just the empty state.
+    document.addEventListener("dragover", function (e) { e.preventDefault(); });
+    document.addEventListener("drop", function (e) {
+      e.preventDefault();
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+    });
 
     run.addEventListener("click", function () {
-      run.disabled = true; var label = run.textContent; run.textContent = "Working…";
-      outCol.innerHTML = ""; outCol.appendChild(el("div", "tool-idle", "Processing on your device…"));
-      var opts = {}; (cfg.opts || []).forEach(function (o) { var c = document.getElementById("opt-" + o.key); opts[o.key] = c && c.value; });
+      chosen.hidden = true;
+      working.hidden = false;
+      outCol.innerHTML = "";
+      var opts = {};
+      (cfg.opts || []).forEach(function (o) {
+        var c = document.getElementById("opt-" + o.key);
+        opts[o.key] = c && c.value;
+      });
       Promise.resolve().then(function () { return cfg.run(files, opts); }).then(function (outs) {
-        outCol.innerHTML = "";
+        working.hidden = true;
+        done.hidden = false;
+        outCol.appendChild(el("p", "tool-done-t", "Your file is ready."));
+        var first = outs.filter(function (o) { return !o.note; })[0];
         outs.forEach(function (o) {
           if (o.note) { outCol.appendChild(el("p", "tool-result-note", o.note)); return; }
-          var card = el("div", "tool-result");
-          card.appendChild(el("p", "tool-result-n", o.name));
-          card.appendChild(el("p", "tool-result-s", Math.max(1, Math.round(o.blob.size / 1024)) + " KB · done on this device"));
-          var a = el("a", "tool-result-dl", "Download"); a.href = URL.createObjectURL(o.blob); a.download = o.name; card.appendChild(a);
-          outCol.appendChild(card);
+          var a = el("a", "tool-result-dl", downloadLabel(o.name));
+          a.href = URL.createObjectURL(o.blob); a.download = o.name;
+          outCol.appendChild(a);
         });
+        var again = el("button", "tool-start-over", "Start over"); again.type = "button";
+        again.addEventListener("click", reset);
+        outCol.appendChild(again);
+        if (first) {
+          var tip = el("p", "tool-coffee");
+          tip.appendChild(document.createTextNode("Found this useful? "));
+          var a2 = el("a", "tool-coffee-a", "Buy us a coffee");
+          a2.href = "/donate";
+          tip.appendChild(a2);
+          outCol.appendChild(tip);
+        }
       }).catch(function (err) {
-        outCol.innerHTML = "";
+        working.hidden = true;
+        done.hidden = false;
         var reasons = err && Array.isArray(err.reasons) ? err.reasons : null;
-        if (!reasons) { outCol.appendChild(el("div", "tool-error", "Couldn't run that here. " + ((err && err.message) || ""))); }
-        else {
-          // A refused validated export has nothing to download yet, so the page says why and how to
-          // get the draft instead of pretending a file exists.
+        if (!reasons) {
+          outCol.appendChild(el("p", "tool-error", (err && err.message) || "This file could not be processed. Try another file."));
+          outCol.appendChild(el("p", "tool-error-hint", "Try another file"));
+        } else {
           var e3 = el("div", "tool-error");
-          e3.appendChild(el("p", "tool-error-t", "Couldn't run that here. " + ((err && err.message) || "")));
-          var ul = el("ul", "tool-error-list");
-          reasons.forEach(function (r) { ul.appendChild(el("li", null, r)); });
-          e3.appendChild(ul);
-          if (err.name === "ReviewRequiredError") e3.appendChild(el("p", "tool-error-hint", 'Choose "Unverified draft" to download anyway.'));
+          e3.appendChild(el("p", "tool-error-t", 'Some rows didn\'t add up, so we couldn\'t check this statement. Choose "Draft (not checked)" to download it anyway.'));
           outCol.appendChild(e3);
         }
-      }).then(function () { run.textContent = label; run.disabled = false; });
+        var again = el("button", "tool-start-over", "Try another file"); again.type = "button";
+        again.addEventListener("click", reset);
+        outCol.appendChild(again);
+      });
     });
   }
 
@@ -763,7 +883,7 @@
     var slug = host.getAttribute("data-tool");
     var name = host.getAttribute("data-name") || "this tool";
     var cfg = TOOLS[slug];
-    if (cfg) build(host, cfg, name); else fallback(host, name);
+    if (cfg) build(host, cfg, name, slug); else fallback(host, name);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
   else mount();

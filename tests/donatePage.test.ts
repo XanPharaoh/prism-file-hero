@@ -343,14 +343,14 @@ describe('the return states', () => {
 });
 
 describe('the page itself', () => {
-  it('states what a donation is and is not', () => {
+  it('says the one line the brief asks for, and no small print', () => {
     const p = boot();
     const text = p.text();
-    expect(text).toContain('A donation is optional and unlocks nothing.');
-    expect(text).toContain('PayPal processes your payment');
-    expect(text).toContain('does not receive or store your PayPal account');
-    expect(text).toMatch(/free and community-supported/i);
-    expect(text).not.toMatch(/premium|\bpro\b|charity|tax[- ]deductible|unlock (features|more|pro|premium)/i);
+    expect(text).toContain('Buy us a coffee');
+    expect(text).toContain('Prism File Hero is free. If it saves you time, a small donation helps keep it running.');
+    // The two small-print paragraphs are gone; what stays is the amounts, the button and the status line.
+    expect(text).not.toMatch(/does not receive or store|community-supported|tax[- ]deductible/i);
+    expect(text).toContain('Donate $5 with PayPal');
     p.w.close();
   });
 

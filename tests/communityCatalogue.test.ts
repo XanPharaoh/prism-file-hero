@@ -91,8 +91,7 @@ describe('the 36-tool community catalogue', () => {
   it('pdf-to-excel is generic', () => {
     const entry = catalogue().find((t) => t.slug === 'pdf-to-excel') as Entry;
     expect(entry.name).toBe('PDF to Excel');
-    expect(entry.tag).toBe('Turn text-based PDF tables into an editable Excel workbook.');
-    expect(`${entry.tag} ${entry.lede} ${entry.how.join(' ')}`).toContain('XLSX');
+    expect(entry.tag).toBe('Turn PDF tables into an Excel spreadsheet.');
     const banky = strings(entry).filter((s) => /bank|reconcil/i.test(s));
     expect(banky).toEqual([]);
   });
@@ -196,9 +195,9 @@ describe('one catalogue, generated pages, shared parity', () => {
     const out = mkdtempSync(join(tmpdir(), 'prism-features-'));
     const data = mkdtempSync(join(tmpdir(), 'prism-data-'));
     const dataFile = join(data, 'features.data.js');
-    const anchor = 'related: ["split-pdf", "extract-pages", "reorder-pages"]';
-    expect(dataSrc).toContain(anchor);
-    writeFileSync(dataFile, dataSrc.replace(anchor, 'related: ["nope"]'));
+    // A synthetic catalogue with one dangling related slug: the generator must refuse to write pages
+    // whose cross-links would 404. The shipping data carries no related lists any more.
+    writeFileSync(dataFile, 'globalThis.PRISM = { ALL: [{ slug: "a", name: "A", family: "Organize", group: "organize", tag: "t", seoTitle: "A PDF Online Free | Prism File Hero", seoDescription: "d", related: ["nope"] }], bySlug: function () {} };');
     const res = runGenerator(out, { PRISM_FEATURE_DATA: dataFile });
     try {
       expect(res.status).not.toBe(0);
@@ -236,7 +235,8 @@ describe('one catalogue, generated pages, shared parity', () => {
     // own any more. These guards are what keeps it that way: a second list is a list nobody checks.
     expect(siteSrc).not.toMatch(/var TOOLS = \[/);
     expect(siteSrc).not.toMatch(/var FINANCIAL = \[/);
-    expect(siteSrc).not.toMatch(/["']merge-pdf["']/);
+    // An icon per tool is keyed by slug; what must not appear is a second copy of the catalogue's copy.
+    expect(siteSrc).not.toMatch(/seoTitle|seoDescription|tag:\s*["']/);
     expect(siteSrc).toContain('window.PRISM && window.PRISM.ALL');
     expect(siteSrc).toContain('function mountHomeCatalogue');
   });

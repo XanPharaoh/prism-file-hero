@@ -1,6 +1,6 @@
 /* Prism File Hero: the donation page.
    The only script in this product that starts a payment, and the only thing it may start is a one-time
-   donation that unlocks nothing. It talks to this site's own Worker routes and to nothing else; PayPal is
+   An optional donation. It talks to this site's own Worker routes and to nothing else; PayPal is
    reached by following the approval link the Worker hands back, never by a script loaded from paypal.com.
 
    Two rules the states exist to enforce:
@@ -165,7 +165,7 @@
 
   relabel();
 
-  // The return flow, in the order the plan sets: read the parameters, remove them, then act once. A later
+  // The return flow, in the order the flow sets: read the parameters, remove them, then act once. A later
   // refresh sees a clean URL and shows the idle form — which is correct, because the confirmation was already
   // given once and a re-visited "thank you" is evidence of nothing.
   try {

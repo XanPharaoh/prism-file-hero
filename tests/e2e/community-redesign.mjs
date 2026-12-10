@@ -187,12 +187,12 @@ for (const [tag, viewport] of VIEWPORTS) {
   }
 }
 
-// keyboard: Tab must reach the nav, the search box and a tool link, with a visible focus ring
+// keyboard: Tab must reach the nav, a filter pill and a tool link, with a visible focus ring
 {
   const page = await browser.newPage({ viewport: VIEWPORTS[0][1] });
   await page.goto(url('/'), { waitUntil: 'load' });
-  await page.waitForFunction(() => document.querySelectorAll('[data-tile]').length === 36);
-  const seen = { nav: false, search: false, tool: false };
+  await page.waitForFunction(() => document.querySelectorAll('[data-tile]').length === 33);
+  const seen = { nav: false, pill: false, tool: false };
   const order = [];
   for (let i = 0; i < 60; i++) {
     await page.keyboard.press('Tab');
@@ -211,17 +211,17 @@ for (const [tag, viewport] of VIEWPORTS) {
     });
     if (!info) break;
     order.push(`${info.tag}#${info.id || info.label}`);
-    if (info.href === '/financial' || info.href === '/#tools' || info.href === '/support') seen.nav = true;
-    if (info.id === 'tool-search') seen.search = true;
+    if (info.href === '/#tools' || info.href === '/features/merge-pdf' || info.href === '/donate') seen.nav = true;
+    if (info.label === 'All') seen.pill = true;
     if (/^\/features\//.test(info.href)) seen.tool = true;
-    if (info.id === 'tool-search') {
-      check('focus-visible paints a ring on the search box', info.ring, JSON.stringify(info));
-      await page.screenshot({ path: join(OUT, 'focus-search-desktop.png'), clip: { x: 380, y: 300, width: 680, height: 220 } });
+    if (info.label === 'All') {
+      check('focus-visible paints a ring on a filter pill', info.ring, JSON.stringify(info));
+      await page.screenshot({ path: join(OUT, 'focus-pill-desktop.png'), clip: { x: 380, y: 300, width: 680, height: 220 } });
     }
-    if (seen.nav && seen.search && seen.tool) break;
+    if (seen.nav && seen.pill && seen.tool) break;
   }
   check('tab order reaches the nav', seen.nav, order.slice(0, 12).join(' → '));
-  check('tab order reaches the search box', seen.search, order.slice(0, 12).join(' → '));
+  check('tab order reaches a filter pill', seen.pill, order.slice(0, 12).join(' → '));
   check('tab order reaches a tool link', seen.tool, order.slice(0, 24).join(' → '));
 
   // the drawer at 390 px must be operable and must not trap focus
@@ -233,7 +233,7 @@ for (const [tag, viewport] of VIEWPORTS) {
     const btn = document.querySelector('.nav-menu-btn');
     return { open: !!d && !d.hasAttribute('hidden'), expanded: btn.getAttribute('aria-expanded'), links: d ? d.querySelectorAll('a').length : 0 };
   });
-  check('the mobile drawer opens with its destinations', opened.open && opened.expanded === 'true' && opened.links >= 3, JSON.stringify(opened));
+  check('the mobile drawer opens with its destinations', opened.open && opened.expanded === 'true' && opened.links === 5, JSON.stringify(opened));
   await small.keyboard.press('Escape');
   const closed = await small.evaluate(() => {
     const d = document.querySelector('.nav-drawer');
@@ -272,7 +272,7 @@ for (const [tag, viewport] of VIEWPORTS) {
     return Buffer.from(await d.save());
   };
   await page.goto(url('/features/merge-pdf'), { waitUntil: 'load' });
-  await page.waitForSelector('.tool-drop');
+  await page.waitForSelector('.tool-empty .tool-pick');
   await page.setInputFiles('#tool-mount input[type="file"]', [
     { name: 'front.pdf', mimeType: 'application/pdf', buffer: await fixture('FRONT', 2) },
     { name: 'back.pdf', mimeType: 'application/pdf', buffer: await fixture('BACK', 3) },
@@ -282,7 +282,7 @@ for (const [tag, viewport] of VIEWPORTS) {
   await page.waitForSelector('.tool-result-dl', { timeout: 30000 });
   const card = await page.evaluate(() => {
     const a = document.querySelector('.tool-result-dl');
-    const note = document.querySelector('.tool-result-s');
+    const note = document.querySelector('.tool-result-note');
     return { href: a ? a.getAttribute('href') : '', name: a ? a.getAttribute('download') : '', note: note ? note.textContent : '' };
   });
   check('the result card names the produced file', /\.pdf$/i.test(card.name || ''), JSON.stringify(card));

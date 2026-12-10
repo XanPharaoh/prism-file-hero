@@ -25,7 +25,7 @@ function dirnameOf(url: string) {
 
 const SITE = join(ROOT, 'site');
 const shell = readFileSync(join(SITE, 'assets', 'site.js'), 'utf8');
-const LINK_TEXT = 'Buy me a coffee';
+const LINK_TEXT = 'Donate';
 
 /** Boot the real shell and read the links it mounts. */
 function chrome() {
@@ -67,40 +67,34 @@ describe('the donation entry points', () => {
     c.close();
   });
 
-  it('carries one community section on the homepage, linking to the donation page', () => {
+  it('keeps the homepage free of a donation pitch, and keeps the anchor the retired pages land on', () => {
+    // The brief removes every homepage block below the grid: the donation ask lives on the tool page's
+    // finished state and on /donate. What must survive is the #free anchor the paid pages 301 to.
     const html = readFileSync(join(SITE, 'index.html'), 'utf8');
-    const sections = [...html.matchAll(/data-section="community"/g)];
-    expect(sections.length, 'the homepage must carry exactly one community section').toBe(1);
-    const dom = new JSDOM(html.replace(/<script\b[^>]*><\/script>/g, ''));
-    const section = dom.window.document.querySelector('[data-section="community"]');
-    expect(section, 'the community section is missing').toBeTruthy();
-    const hrefs = [...(section?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href'));
-    expect(hrefs).toContain('/donate');
-    const nearFree = html.indexOf('id="free"');
-    expect(nearFree, 'the homepage lost the free statement the retired billing pages redirect to').toBeGreaterThan(-1);
-    expect(html.indexOf('data-section="community"')).toBeGreaterThan(nearFree);
-    dom.window.close();
+    expect(html, 'the homepage lost the anchor the retired billing pages redirect to').toContain('id="free"');
+    expect(html, 'the homepage pitches a donation again').not.toMatch(/donate|coffee|donation/i);
   });
 
-  it('says it once, calmly, on the support page', () => {
+  it('keeps the support page to the form, with no donation ask', () => {
     const html = readFileSync(join(SITE, 'support.html'), 'utf8');
-    const hits = [...html.matchAll(/href="\/donate"/g)];
-    expect(hits.length, 'the support page must link the donation page exactly once').toBe(1);
-    expect(html).toContain(LINK_TEXT);
+    expect([...html.matchAll(/href="\/donate"/g)].length, 'the support page links the donation page').toBe(0);
   });
 
-  it('never asks for money inside a working tool', () => {
+  it('asks for money only after the download exists', () => {
+    // The brief puts "Found this useful? Buy us a coffee" in the finished state, never before it: the
+    // generated pages carry no donation text at all, and the one mention in tool.js sits after the
+    // "Your file is ready." line, in the done handler.
     const pages = readdirSync(join(SITE, 'features')).filter((f) => f.endsWith('.html'));
     expect(pages.length).toBe(36);
     for (const page of pages) {
       const html = readFileSync(join(SITE, 'features', page), 'utf8');
-      const mount = html.slice(html.indexOf('id="tool-mount"'), html.indexOf('How it works'));
-      expect(mount.length, `${page} lost its mount region`).toBeGreaterThan(0);
-      expect(mount, `${page} asks for a donation inside the tool`).not.toMatch(/donate|Buy me a coffee|donation/i);
-      expect(html, `${page} must not link the donation page from the working area`).not.toContain('href="/donate"');
+      expect(html, `${page} asks for a donation`).not.toMatch(/donate|coffee|donation/i);
     }
     const toolJs = readFileSync(join(SITE, 'assets', 'tool.js'), 'utf8');
-    expect(toolJs, 'the uploader script mentions donations').not.toMatch(/donat|Buy me a coffee/i);
+    const ready = toolJs.indexOf('Your file is ready.');
+    const coffee = toolJs.indexOf('Buy us a coffee');
+    expect(ready, 'tool.js lost its finished line').toBeGreaterThan(-1);
+    expect(coffee, 'tool.js lost the quiet donation link').toBeGreaterThan(ready);
   });
 
   it('keeps the sitemap at 40 URLs and out of it', () => {
