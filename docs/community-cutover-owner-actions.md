@@ -69,11 +69,11 @@ runs, so the "before" items below are still ahead of the cutover rather than ove
       are the paid product's webhook id, its four plan ids, its database key and its inference keys. A binding
       whose code is gone is not inert: it is a credential that can still leak, still be read by a future
       dependency, and still be pointed at a route this branch deleted.
-      **Do not delete these four.** `PAYPAL_CLIENT_ID` and `PAYPAL_SECRET` are what Plan D's donate button uses
+      **Do not delete these three.** `PAYPAL_CLIENT_ID` and `PAYPAL_SECRET` are what Plan D's donate button uses
       (step 3). `INTERNAL_ACTIVATION_CODE` backs `POST /api/internal/activate`, which this branch keeps — it is
       asserted as a surviving route in `tests/workerFreeCore.test.ts:140` and read at `worker/src/index.ts:206`.
-      `PAYPAL_ENV` stays until the configuration-placement defect in step 4 is fixed, because it is currently the
-      only one of the two intended `[vars]` that production is measured to hold at all.
+      `PAYPAL_ENV` is a fifth name and it is not deleted in this loop: the paid product's secret of that name
+      clashes with the `[vars]` line the configuration now delivers, and step 4 says when the owner deletes it.
       Staging's copies (`--env staging`) are separate bindings and are not covered by the loop above.
 
 ## Plan C — shipped in the tree, owner-side steps still due
@@ -124,28 +124,25 @@ in a commit, or in a log.
       `worker/wrangler.toml` — the *default* configuration is production (`name = "prism-worker"`), and the only
       named environments are `localtest` and `staging`. Passing `--env production` would create a fourth,
       unreferenced environment and leave production without credentials.
-- [ ] **4. Confirm the production configuration reaches the Worker, not just the file.** The intent is
-      `PAYPAL_ENV = "live"` and `FRONTEND_URL = "https://prismfilehero.com"` in the default configuration of
-      `worker/wrangler.toml` (the plan's draft called this `[env.production]`; the same correction as step 3
-      applies), and `tests/workerFreeCore.test.ts` fails if either line moves or a credential value is written
-      into the file. **Measured on 2026-12-09, that test does not prove the deploy.** Those two lines sit *after*
-      the `[[kv_namespaces]]` header at `worker/wrangler.toml:24`, so TOML attaches them to the KV namespace entry
-      instead of to `[vars]` — wrangler says so out loud (`Unexpected fields found in kv_namespaces[0] field:
-      "PAYPAL_ENV","FRONTEND_URL"`, printed by both `npx wrangler secret list` and a dry run), and
-      `npx wrangler deploy --dry-run --outdir /tmp/wr-dry` lists exactly three bindings for the default
-      environment: `KV`, `ALLOWED_ORIGIN_SUFFIXES`, `ALLOWED_ORIGINS`. What that costs: an unset `PAYPAL_ENV` is
-      refused before any request (`worker/src/donations/paypalOrders.ts:61-65`) and an unset or non-origin
-      `FRONTEND_URL` throws before an order is created (`:137-138`), so unless the dashboard supplies those values
-      out-of-band, a Worker deployed from this file as it stands cannot take a donation — which is fail-safe, not
-      fail-open, and is precisely why it can pass every check in the repository while live money stays dead. The
-      production secret list does carry a
-      `PAYPAL_ENV` entry (its value was not read here), so that name may resolve; `FRONTEND_URL` appears in no
-      list this repository can read, and only the Cloudflare dashboard can say whether a plain-text copy is set
-      there. Close it by moving both lines up into the `[vars]` table at `worker/wrangler.toml:16` and re-running
-      the dry run until its binding table names all of `KV`, `ALLOWED_ORIGINS`, `ALLOWED_ORIGIN_SUFFIXES`,
-      `PAYPAL_ENV` and `FRONTEND_URL` — **before** step 5, and check the two values in the dashboard while that
-      tab is open.
-- [ ] **5. Deploy through the normal `main` workflow.** `.github/workflows/deploy.yml` runs on push to `main`;
+- [ ] **4. Confirm the production configuration reaches the Worker, not just the file.**
+      `PAYPAL_ENV = "live"` and `FRONTEND_URL = "https://prismfilehero.com"` now sit in the top-level `[vars]`
+      block of `worker/wrangler.toml`, above every `[[...]]` table, and `[env.staging.vars]` restates its own
+      sandbox values. Measured with `npx wrangler deploy --dry-run` for the default environment and with
+      `--env staging`: both list `KV`, `ALLOWED_ORIGINS`, `ALLOWED_ORIGIN_SUFFIXES`, `PAYPAL_ENV` and
+      `FRONTEND_URL` — default `PAYPAL_ENV ("live")`, staging `PAYPAL_ENV ("sandbox")`.
+      `tests/workerFreeCore.test.ts` now walks the table headers, so a var line pushed back under
+      `[[kv_namespaces]]` fails the suite instead of deploying blind.
+      **One owner action before the merge deploy:** production still carries a *secret* named `PAYPAL_ENV` from
+      the paid product, and a secret plus a var of the same name are two sources of truth for the fail-closed
+      money gate — the secret wins, and nobody can read it back to find out what it says. Delete that one name,
+      nothing else, from `worker/` with no `--env`:
+      ```bash
+      cd worker
+      npx wrangler secret delete PAYPAL_ENV
+      npx wrangler secret list
+      ```
+      The list must still show `PAYPAL_CLIENT_ID` and `PAYPAL_SECRET`, and must no longer show `PAYPAL_ENV`.
+      - [ ] **5. Deploy through the normal `main` workflow.** `.github/workflows/deploy.yml` runs on push to `main`;
       it holds no payment credential, so it cannot be the step that turns money on — step 3 is.
 - [ ] **6. Make one real $3 donation** as a normal visitor, from the live site. Confirm the page shows
       `Thank you — PayPal confirmed your donation.` and that PayPal shows the payment in the Business account.
