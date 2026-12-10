@@ -4,16 +4,13 @@
  * browser-executable truly runs in the browser, and that app/Worker-only tools do not claim
  * browser execution. A tool with no implementation anywhere is reported, not excused.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { createRequire } from "node:module";
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { TOOL_CATALOG } from '../shared/catalog/toolCatalog';
 import { getToolById } from '../src/registry/toolRegistry';
-
-vi.mock('../services/geminiService', () => ({
-  processWithAI: vi.fn(async () => ({ data: [], coverage: { status: 'complete' } })),
-}));
 
 const handlerFor = (id: string) => getToolById(id as any)?.handler;
 
@@ -22,12 +19,15 @@ const featuresSrc = readFileSync(resolve(ROOT, 'site/assets/features.data.js'), 
 const toolJs = readFileSync(resolve(ROOT, 'site/assets/tool.js'), 'utf8');
 const registry = readFileSync(resolve(ROOT, 'src/registry/toolRegistry.ts'), 'utf8');
 
-const advertised = new Map<string, string[]>();
-for (const m of featuresSrc.matchAll(/\{\s*slug:\s*"([^"]+)".*?runs:\s*\[([^\]]*)\]/gs)) {
-  advertised.set(m[1], m[2].split(',').map(s => s.trim().replace(/"/g, '')).filter(Boolean));
-}
+// The catalogue module is the truth for what is advertised and how it runs; parsing the JS source
+// with a regex broke the moment the data stopped repeating `runs` inside every object literal.
+const catalogue: { slug: string; runs: string[] }[] = (() => {
+  const req = createRequire(import.meta.url);
+  req(ROOT + "/site/assets/features.data.js");
+  return (globalThis as any).PRISM.ALL;
+})();
+const advertised = new Map<string, string[]>(catalogue.map((t) => [t.slug, t.runs]));
 const siteRunners = new Set(Array.from(toolJs.matchAll(/^\s{4}"([a-z0-9-]+)":\s*\{/gm), m => m[1]));
-const siteAiAdapters = new Set(Array.from(toolJs.matchAll(/aiCall\("([a-z-]+)"/g), m => m[1]));
 const appIds = new Set(Array.from(registry.matchAll(/\bid:\s*'([a-z0-9-]+)'/g), m => m[1]));
 
 describe('catalog ↔ advertised ↔ runner consistency', () => {
@@ -37,11 +37,11 @@ describe('catalog ↔ advertised ↔ runner consistency', () => {
     expect([...advertised.keys()].filter(s => !covered.has(s))).toEqual([]);
   });
 
-  it('a tool advertised as browser-runnable has a real site runner or a site AI adapter', () => {
+  it('a tool advertised as browser-runnable has a real site runner', () => {
     const offenders = TOOL_CATALOG.filter(t => {
       const runs = advertised.get(t.siteSlug) || [];
       if (!runs.includes('browser')) return false;
-      return !(t.runner && siteRunners.has(t.runner)) && !siteAiAdapters.has(t.id);
+      return !(t.runner && siteRunners.has(t.runner));
     }).map(t => t.siteSlug);
     expect(offenders).toEqual([]);
   });
@@ -50,9 +50,9 @@ describe('catalog ↔ advertised ↔ runner consistency', () => {
     expect(TOOL_CATALOG.filter(t => t.runner && !siteRunners.has(t.runner)).map(t => `${t.id}->${t.runner}`)).toEqual([]);
   });
 
-  it('siteExecutable is accurate wherever it is declared: true only with a runner or adapter', () => {
+  it('siteExecutable is accurate wherever it is declared: true only with a runner', () => {
     for (const t of TOOL_CATALOG.filter(x => x.siteExecutable !== undefined)) {
-      const canRun = (!!t.runner && siteRunners.has(t.runner)) || siteAiAdapters.has(t.id);
+      const canRun = !!t.runner && siteRunners.has(t.runner);
       expect({ id: t.id, claimed: t.siteExecutable === true, actual: canRun })
         .toEqual({ id: t.id, claimed: canRun, actual: canRun });
     }
@@ -71,14 +71,15 @@ describe('catalog ↔ advertised ↔ runner consistency', () => {
       const t = TOOL_CATALOG.find(x => x.id === id)!;
       expect(advertised.get(t.siteSlug) || []).not.toContain('browser');
     }
-    // Genuinely unimplemented capabilities (no runner, no app id, no pipeline impl). portfolio-
-    // statements is wired to services/investmentExtractService, so only industry-templates remains.
+    // Genuinely unimplemented capabilities (no runner, no app id, no pipeline impl). None may exist:
+    // Plan A removed `industry-templates` from the catalogue instead of leaving an advertised feature
+    // with no implementation behind it.
     const unimplemented = TOOL_CATALOG.filter((t) => !t.runner && !t.appId && !t.impl).map((t) => t.id);
-    expect(unimplemented).toEqual(['industry-templates']);
+    expect(unimplemented).toEqual([]);
     // Whatever is marked available:false must be the SAME thing the unimplemented set reports —
     // the UI cannot present it as working while the catalog says it is not implemented.
     const unavailable = TOOL_CATALOG.filter((t) => t.available === false).map((t) => t.id);
-    expect(unavailable).toEqual(['industry-templates']);
+    expect(unavailable).toEqual([]);
     for (const id of unavailable) {
       const t = TOOL_CATALOG.find((x) => x.id === id)!;
       expect(advertised.get(t.siteSlug) || []).not.toContain('browser');

@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import ToolDashboard from '../../src/components/views/ToolDashboard';
+import { TOOL_CATALOG } from '../../shared/catalog/toolCatalog';
 
 describe('ToolDashboard Revamp', () => {
   it('renders Smallpdf-style headline and Popular Tools grid', () => {
@@ -12,7 +13,7 @@ describe('ToolDashboard Revamp', () => {
       screen.getByText(/All the tools you need to convert, compress, merge, and sign PDFs right in your browser/i)
     ).toBeDefined();
     expect(screen.getByRole('button', { name: /Try it Free/i })).toBeDefined();
-    expect(screen.getByRole('link', { name: /Explore All 37 Tools/i })).toBeDefined();
+    expect(screen.getByRole('link', { name: new RegExp(`Explore All ${TOOL_CATALOG.length} Tools`, 'i') })).toBeDefined();
     expect(screen.getByText(/Most Popular Document Tools/i)).toBeDefined();
   });
 
@@ -33,11 +34,11 @@ describe('ToolDashboard Revamp', () => {
     expect(screen.queryByText(/Everything you need to work with PDFs/i)).toBeNull();
   });
 
-  it('mounts PricingPreview with upgrade and free options', () => {
+  it('renders no pricing or upgrade offer because every tool is free', () => {
     render(<ToolDashboard onSelectTool={vi.fn()} />);
-    expect(screen.getByText(/Simple, Fair Pricing/i)).toBeDefined();
-    expect(screen.getByRole('button', { name: /Upgrade to Pro/i })).toBeDefined();
-    expect(screen.getByRole('button', { name: /Start Free/i })).toBeDefined();
+    expect(screen.queryByText(/Simple, Fair Pricing/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Upgrade to Pro/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Start Free/i })).toBeNull();
   });
 
   it('scrolls to the workbench without opening a file picker from Try it Free', () => {
@@ -60,6 +61,6 @@ describe('ToolDashboard Revamp', () => {
   it('sends the full tool directory to the Tools page instead of expanding on the homepage', () => {
     render(<ToolDashboard onSelectTool={vi.fn()} />);
     expect(screen.queryByLabelText('Search tools')).toBeNull();
-    expect(screen.getByRole('link', { name: /Explore All 37 Tools/i }).getAttribute('href')).toBe('/tools.html');
+    expect(screen.getByRole('link', { name: new RegExp(`Explore All ${TOOL_CATALOG.length} Tools`, 'i') }).getAttribute('href')).toBe('/tools.html');
   });
 });

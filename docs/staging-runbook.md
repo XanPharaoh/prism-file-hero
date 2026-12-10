@@ -1,10 +1,52 @@
 # Staging release runbook
 
+## Current staging procedure — the free product (2026-12-04)
+
+The product no longer has a database, an auth provider, a plan table, a usage ledger or a webhook, so
+staging is three steps, not eight. **Everything after this section is the historical paid-product record**,
+kept for provenance; read `AGENTS.md` §2 for the gates this tree actually runs.
+
+1. **Staging KV** (unchanged, still needed): `npx wrangler kv namespace create STAGING_KV --text`, then put the
+   id in `[[env.staging.kv_namespaces]]` in `worker/wrangler.toml`. It is bound as `KV` so the code is
+   identical, and it stays separate from production because the device records live there.
+2. **Staging secrets** — exactly two, both for the PayPal *sandbox* app:
+   ```bash
+   cd worker
+   npx wrangler secret put PAYPAL_CLIENT_ID --env staging
+   npx wrangler secret put PAYPAL_SECRET    --env staging
+   ```
+   No Supabase key, no Clerk key, no `PAYPAL_WEBHOOK_ID`, no `PAYPAL_PLAN_*`: nothing receives a webhook and
+   there is no plan to reference. `[env.staging.vars]` already pins `PAYPAL_ENV = "sandbox"`,
+   `FRONTEND_URL = "https://prism-file-hero-staging.pages.dev"` and the staging origin allowlist, because
+   wrangler does not inherit `[vars]` into `[env.*]`.
+3. **Deploy and verify:**
+   ```bash
+   npm ci && npm run release:build && npm run check:release
+   cd worker && npx wrangler deploy --env staging
+   node scripts/staging-probe.mjs
+   ```
+   `check:release` proves the artifact carries no PayPal SDK, no `paypalobjects`, no PayPal iframe or script
+   source, no `PAYPAL_` credential name in any static file, and no PayPal host in the CSP.
+
+**Optional, before production:** prove the sandbox credentials really open and capture an order —
+`node scripts/donation-sandbox-check.mjs`, approve the printed URL with a sandbox buyer, then
+`node scripts/donation-sandbox-check.mjs --capture <orderId>`. The script refuses to run against live, refuses
+to run without both credentials, never approves anything itself, and writes nothing to disk.
+
+<!-- Historical record — 2026-12-03 -->
+> **Historical record.** Everything below documents the paid product, and the staging evidence in it was
+> gathered while the product still billed users. The commands it names — `supabase start`,
+> `scripts/local-jwks.mjs`, `npm run tokens:local`, and the
+> `check:backend`/`check:privilege`/`check:quota`/`check:auth-isolation`/`check:checkout`/`check:paid-output`/
+> `check:schema-release` gates — were deleted with that product (Plan B, Task B5). For what the tree verifies
+> today, use the section above, `AGENTS.md` §2 and `docs/community-cutover-owner-actions.md`. The numbers below
+> are not re-runnable and must not be quoted as current.
+
 Isolated pre-production target: **staging Worker + staging Supabase project + staging Pages
 project**, PayPal **sandbox**, Clerk **development instance**, no paid AI provider keys.
 
-Production deployment, live PayPal processing and paid AI remain unauthorised. Nothing in steps
-4–7 should be run without that decision being made explicitly.
+Production deployment, live PayPal processing and paid AI remain unauthorised. Nothing in sections
+4–7 below should be run without that decision being made explicitly.
 
 ## What is already proven, locally, against the committed tree
 

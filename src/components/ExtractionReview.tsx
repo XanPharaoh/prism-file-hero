@@ -8,7 +8,6 @@ import { reconcileCanonical } from '../utils/reconcileCanonical';
 
 type Props = {
   transactions: CanonicalTransaction[];
-  isPremium?: boolean;
   onSave?: (rows: CanonicalTransaction[]) => void;
   exportAllowed?: boolean;
   onClearReview: () => void;

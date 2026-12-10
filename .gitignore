@@ -63,3 +63,16 @@ supabase/.local/
 # App OCR bundle (node scripts/vendor-ocr-assets.mjs --app): ~11.7 MB copied out of the installed
 # tesseract packages. Reproducible from node_modules, hashed in shared/ocr/app-assets.lock.json.
 /public/ocr/
+
+# Financial bundle (node site/tools/build-financial.mjs): everything in it is reachable from
+# site/tools/financial-entry.ts, so it is build output, not a source file.
+site/assets/generated/
+
+# Directories that are other projects' checkouts or a tool's local state, sitting inside this working
+# tree. None is a source file of this product, and `git add -A` would take all of them in.
+/Prism File Hero Desktop/
+/docling-hf-space/
+/.qoder/
+/test-results/
+# A stray tesseract language pack dropped at the repo root; the real copy is vendored under public/ocr.
+/eng.traineddata

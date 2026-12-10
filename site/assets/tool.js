@@ -49,8 +49,22 @@
   function jszip() { if (!zipP) zipP = window.JSZip ? Promise.resolve(window.JSZip) : loadScript(B + "assets/vendor/jszip.min.js").then(function () { return window.JSZip; }); return zipP; }
   var docxP = null;
   function docxLib() { if (!docxP) docxP = window.docx ? Promise.resolve(window.docx) : loadScript(B + "assets/vendor/docx.umd.min.js").then(function () { return window.docx; }); return docxP; }
-  var excelP = null;
-  function excelLib() { if (!excelP) excelP = window.ExcelJS ? Promise.resolve(window.ExcelJS) : loadScript(B + "assets/vendor/exceljs.min.js").then(function () { return window.ExcelJS; }); return excelP; }
+  var finP = null;
+  // The bank, portfolio and table-to-workbook jobs share one bundle (Task A3) holding the app's own
+  // parsers. Classic script, same origin, injected once; every later run reuses the same promise.
+  function financialTools() {
+    if (window.PrismFinancial) return Promise.resolve(window.PrismFinancial);
+    if (!finP) finP = loadScript(B + "assets/generated/financial-tools.js").then(function () {
+      if (!window.PrismFinancial) throw new Error("the financial bundle loaded without defining PrismFinancial");
+      return window.PrismFinancial;
+    });
+    return finP;
+  }
+  function finOut(result) {
+    var outs = [{ blob: result.blob, name: result.filename }];
+    if (result.review && result.review.required) outs.push({ note: "Draft (not checked). " + (result.review.reasons || []).join("; ") });
+    return outs;
+  }
   var encP = null;
   function pdfEncrypt() { if (!encP) encP = import(B + "assets/vendor/pdfencrypt/pdf-encrypt.mjs").then(function (m) { return m.encryptPDF; }); return encP; }
   var tessP = null;
@@ -374,7 +388,7 @@
         // If pdf-lib cannot bake the appearances, nothing here may delete the widgets. An unsigned
         // /Sig field alone makes flatten() throw, and the old code swallowed that and stripped
         // /AcroForm and every /Widget anyway — filled values gone, file handed back as a success.
-        // The app engine shares a real appearance baker; this one refuses.
+        // The app side shares a real appearance baker; this one refuses.
         try { d.getForm().flatten(); } catch (e) {
           throw new Error("This form has fields that cannot be baked into the page (often an unsigned signature field). Flattening it here would erase the filled values, so the file was left unchanged.");
         }
@@ -493,18 +507,7 @@
             return D.Packer.toBlob(new D.Document({ sections: [{ properties: {}, children: children }] })); }).then(function (blob) { return [{ blob: blob, name: "document.docx" }]; });
         }); }); } },
     "pdf-to-excel": { accept: ".pdf,application/pdf", multi: false, min: 1,
-      run: function (f) { return Promise.all([pdfJs(), excelLib()]).then(function (r) { var js = r[0], E = r[1];
-        return bytes(f[0]).then(function (b) { return js.getDocument({ data: b }).promise; }).then(function (doc) {
-          var wb = new E.Workbook(), any = false, n = 1;
-          function page() { if (n > doc.numPages) return Promise.resolve(); var i = n++, ws = wb.addWorksheet("Page " + i);
-            return doc.getPage(i).then(function (p) { return p.getTextContent(); }).then(function (tc) {
-              var items = (tc.items || []).filter(function (it) { return it && typeof it.str === "string" && it.str.trim(); });
-              if (items.length) { var byLine = {}; items.forEach(function (it) { var y = Math.round(it.transform ? it.transform[5] : 0); (byLine[y] = byLine[y] || []).push(it); });
-                Object.keys(byLine).map(Number).sort(function (a, b) { return b - a; }).forEach(function (y) { ws.addRow(byLine[y].sort(function (a, b) { return a.transform[4] - b.transform[4]; }).map(function (it) { return it.str.trim(); })); any = true; }); }
-              return page(); }); }
-          return page().then(function () { if (!any) throw new Error("No text found - scanned pages need OCR in the app"); return wb.xlsx.writeBuffer(); })
-            .then(function (buf) { return [{ blob: new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name: "table.xlsx" }]; });
-        }); }); } },
+      run: function (f) { return financialTools().then(function (P) { return P.genericPdfToXlsx(f[0]).then(finOut); }); } },
     "protect-pdf": { accept: ".pdf,application/pdf", multi: false, min: 1,
       opts: [{ key: "password", label: "Password", type: "password", def: "", hint: "used to open the file" }],
       run: function (f, o) { var pw = o.password || ""; if (!pw) throw new Error("Enter a password first");
@@ -513,7 +516,7 @@
             var u8 = out instanceof Uint8Array ? out : new Uint8Array(out); return [{ blob: new Blob([u8], { type: "application/pdf" }), name: "protected.pdf" }]; }); }); } }
   });
 
-  // Seventh wave: real redaction and the deterministic Ledger Guard, ported from
+  // Seventh wave: real redaction and the ledger checks, ported from
   // services/reconciliationService.ts + ledgerGuard.ts. Both are pure arithmetic;
   // no libraries beyond pdf.js/pdf-lib and no backend.
   function parseMoney(str) {
@@ -605,7 +608,18 @@
         if (Math.abs(expected - lastBal) > 0.05) issues.push("Flow conservation: opening(" + opening.toFixed(2) + ") + sum(" + sum.toFixed(2) + ") = " + expected.toFixed(2) + " but reported closing is " + lastBal.toFixed(2) + ". Diff " + Math.abs(expected - lastBal).toFixed(2));
         var status = "OK"; if (issues.length) { status = "WARN"; var txn = rec.filter(function (r) { return !isOpeningRow(r) && !isClosingRow(r) && !isInfoRow(r); }).length; if (txn > 0 && badRows / txn > 0.3) status = "BLOCKED"; }
         var report = "PRISM LEDGER GUARD\n===================\nStatus: " + status + "\nRows checked: " + rec.length + "\nOpening balance: " + opening.toFixed(2) + "\nSum of movements: " + sum.toFixed(2) + "\nExpected closing: " + expected.toFixed(2) + "\nReported closing: " + lastBal.toFixed(2) + "\nBad rows: " + badRows + "\n\nIssues:\n" + (issues.length ? issues.map(function (i) { return "- " + i; }).join("\n") : "- none, the ledger balances from opening to closing") + "\n";
-        return [{ blob: new Blob([report], { type: "text/plain" }), name: "ledger-report.txt" }, { blob: new Blob([toCSV(rec)], { type: "text/csv" }), name: "ledger-annotated.csv" }]; }); } }
+        // A BLOCKED ledger has more unproven rows than proven ones, so the annotated CSV would be a
+        // spreadsheet of invented amounts. Only the report goes out; the rows stay where they are.
+        var outs = [{ blob: new Blob([report], { type: "text/plain" }), name: "ledger-report.txt" }];
+        if (status !== "BLOCKED") outs.push({ blob: new Blob([toCSV(rec)], { type: "text/csv" }), name: "ledger-annotated.csv" });
+        return outs; }); } },
+    "bank-statement-to-xlsx": { accept: ".pdf,application/pdf", multi: false, min: 1,
+      opts: [{ key: "opening", label: "Opening balance (optional)", type: "text", def: "", hint: "only if the statement does not state it" },
+        { key: "mode", label: "Export mode", type: "select", def: "validated", choices: [["validated", "Checked spreadsheet"], ["draft", "Draft (not checked)"]] }],
+      run: function (f, o) { return financialTools().then(function (P) {
+        return P.bankStatementToXlsx(f[0], { openingBalance: o.opening || undefined, mode: o.mode || "validated" }).then(finOut); }); } },
+    "portfolio-statements": { accept: ".pdf,application/pdf", multi: false, min: 1,
+      run: function (f) { return financialTools().then(function (P) { return P.portfolioStatementsToXlsx(f[0]).then(finOut); }); } }
   });
 
   var tessP = null;
@@ -652,131 +666,214 @@
         }); }); } }
   });
 
-  // Tenth wave: the four AI tools. They render pages to JPEG, then POST to the
-  // Cloudflare Worker /api/ai (same contract as services/geminiService.ts) with a
-  // Clerk session JWT. Premium-gated server-side; we surface sign-in/upgrade/limits.
-  function blobB64(blob) { return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(String(fr.result).split(",")[1]); }; fr.readAsDataURL(blob); }); }
-  function pageImgsB64(f, maxPages) { return pdfJs().then(function (js) { return bytes(f).then(function (b) { return js.getDocument({ data: b }).promise; }).then(function (doc) {
-    var arr = [], n = 1;
-    function p() { if (n > doc.numPages || arr.length >= maxPages) return Promise.resolve(); return doc.getPage(n++).then(function (pg) { return canvasJpeg(pg, 1.4, 0.85).then(blobB64).then(function (s) { arr.push(s); return p(); }); }); }
-    return p().then(function () { return arr; }); }); }); }
-  var AI_SYS = {
-    "compare": "Compare the two provided documents thoroughly and list all differences, additions, and deletions.",
-    "grammar-check": "Perform a comprehensive grammar, spelling, and style check. Return corrected text with brief explanations.",
-    "pdf-qa": "You are an expert document assistant. Answer the question with absolute fidelity based solely on the provided document images. Be concise and cite pages.",
-    "pdf-summary": "Provide a comprehensive, highly structured executive summary. Include key takeaways, main topics, critical dates/numbers, and action items."
-  };
-  function aiUserText(toolId, o) { o = o || {}; if (toolId === "pdf-qa") return "User Question: " + (o.qaQuestion || "Summarize the key points.") + "\nAnswer based on these pages."; if (toolId === "pdf-summary") { var s = "Generate a document summary."; if (o.summaryLength) s += " Summary length: " + o.summaryLength + "."; if (o.summaryFocus) s += " Focus area: " + o.summaryFocus + "."; return s; } return "Process the images according to the system prompt."; }
-  function aiCall(toolId, imgs, options) {
-    var worker = (window.PRISM && window.PRISM.WORKER) || "";
-    if (!worker) return Promise.reject(new Error("AI endpoint not configured"));
-    if (!window.PRFAuth) return Promise.reject(new Error("Please open the site normally and sign in at account.html"));
-    return window.PRFAuth.getToken().then(function (tok) {
-      if (!tok) throw new Error("Please sign in to use this AI tool.");
-      var content = imgs.map(function (b) { return { type: "image_url", image_url: { url: "data:image/jpeg;base64," + b } }; });
-      content.push({ type: "text", text: aiUserText(toolId, options) });
-      var payload = { toolId: toolId, messages: [{ role: "system", content: AI_SYS[toolId] || "Extract data accurately." }, { role: "user", content: content }], options: options || {} };
-      return fetch(worker + "/api/ai", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify(payload) });
-    }).then(function (r) {
-      if (r.status === 401) throw new Error("Please sign in again to use AI.");
-      if (r.status === 402) throw new Error("This AI tool is a Premium feature.");
-      if (r.status === 429) throw new Error("AI rate limit reached - try again shortly.");
-      if (!r.ok) return r.json().catch(function () { return {}; }).then(function (e) { throw new Error((e && e.error) || ("AI request failed " + r.status)); });
-      return r.json();
-    }).then(function (d) { return (d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || (d && d.data) || (typeof d === "string" ? d : "(no response)"); });
-  }
-  function aiOut(text, name, mime) { return [{ blob: new Blob([text], { type: mime || "text/plain" }), name: name }]; }
-  Object.assign(TOOLS, {
-    "compare-pdf": { accept: ".pdf,application/pdf", multi: true, min: 2,
-      run: function (f) { return Promise.all([pageImgsB64(f[0], 1), pageImgsB64(f[1], 1)]).then(function (a) { var imgs = a[0].concat(a[1]); if (imgs.length < 2) throw new Error("Need two readable PDFs"); return aiCall("compare", imgs.slice(0, 2), {}); }).then(function (t) { return aiOut("Scope: this browser preview compares the FIRST page of each document only. The desktop app compares full page ranges.\n\n" + t, "comparison.txt"); }); } },
-    "grammar-and-spell-check": { accept: ".pdf,application/pdf", multi: false, min: 1,
-      run: function (f) { return pageImgsB64(f[0], 2).then(function (imgs) { if (!imgs.length) throw new Error("No readable pages"); return aiCall("grammar-check", imgs, {}); }).then(function (t) { return aiOut(t, "grammar-check.txt"); }); } },
-    "pdf-qa-assistant": { accept: ".pdf,application/pdf", multi: false, min: 1,
-      opts: [{ key: "q", label: "Question", type: "text", def: "", hint: "Ask anything about the document" }],
-      run: function (f, o) { if (!o.q || !o.q.trim()) throw new Error("Type a question first"); return pageImgsB64(f[0], 2).then(function (imgs) { return aiCall("pdf-qa", imgs, { qaQuestion: o.q }); }).then(function (t) { return aiOut(t, "answer.txt"); }); } },
-    "pdf-summary": { accept: ".pdf,application/pdf", multi: false, min: 1,
-      opts: [{ key: "len", label: "Length", type: "select", def: "medium", choices: [["short", "Short"], ["medium", "Medium"], ["long", "Detailed"]] }, { key: "focus", label: "Focus (optional)", type: "text", def: "" }],
-      run: function (f, o) { return pageImgsB64(f[0], 2).then(function (imgs) { return aiCall("pdf-summary", imgs, { summaryLength: o.len, summaryFocus: o.focus }); }).then(function (t) { return aiOut(t, "summary.md", "text/markdown"); }); } }
-  });
 
-  function fallback(host, name, slug) {
+  function fallback(host, name) {
     host.innerHTML = "";
-    var desktopOnly = { "vat-ready-workbooks": 1, "per-client-rules-engine": 1, "industry-templates": 1 };
     var card = el("div", "tool-fallback");
-    card.appendChild(el("p", "tool-fb-title", name + " runs on the cloud engine"));
-    card.appendChild(el("p", "tool-fb-body", desktopOnly[slug]
-      ? "This is a batch pipeline job - it runs against your own files and needs the plan that covers it, so it isn't available as a browser preview."
-      : "This tool uses the AI models, which run server-side behind sign-in. It isn't wired to that backend on this preview page yet, so it can't run here in the browser."));
-    var a = el("a", "tool-fb-btn", "Upgrade to Pro");
-    a.href = B + "upgrade.html?plan=pro&cycle=annual"; card.appendChild(a);
+    card.appendChild(el("p", "tool-fb-title", name + " is not ready yet"));
+    card.appendChild(el("p", "tool-fb-body", "This tool has no working version right now."));
     host.appendChild(card);
   }
 
-  function build(host, cfg, name) {
+  function fileLabel(slug, cfg) {
+    if (slug === "jpg-to-pdf") return "Select images";
+    return cfg.multi ? "Select PDF files" : "Select PDF file";
+  }
+
+  function downloadLabel(name) {
+    var n = String(name || "").toLowerCase();
+    if (/\.xlsx?$/.test(n)) return "Download Excel file";
+    if (/\.docx$/.test(n)) return "Download Word file";
+    if (/\.csv$/.test(n)) return "Download CSV file";
+    if (/\.zip$/.test(n)) return "Download ZIP file";
+    if (/\.(jpe?g|png)$/.test(n)) return "Download image";
+    if (/\.txt$/.test(n)) return "Download text file";
+    if (/\.md$/.test(n)) return "Download Markdown file";
+    return "Download PDF";
+  }
+
+  function pageCount(file) {
+    // Page count needs the PDF itself; an image or a non-PDF shows nothing rather than a wrong number.
+    if (!/\.pdf$/i.test(file.name)) return Promise.resolve(null);
+    return pdfJs().then(function (p) {
+      return file.arrayBuffer().then(function (buf) { return p.getDocument({ data: new Uint8Array(buf) }).promise; }).then(function (doc) {
+        var n = doc.numPages; doc.destroy(); return n;
+      });
+    }).catch(function () { return null; });
+  }
+
+  function build(host, cfg, name, slug) {
     host.innerHTML = "";
+    var action = host.getAttribute("data-action") || name;
     var wrap = el("div", "tool");
-    var inCol = el("div", "tool-in");
-    var outCol = el("div", "tool-out");
 
-    var dz = el("div", "tool-drop");
+    // 1. Empty: one big button, the drop line, nothing else.
+    var dz = el("div", "tool-empty");
     dz.setAttribute("role", "button"); dz.tabIndex = 0;
-    dz.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>' +
-      '<p class="tool-drop-t">Drop ' + (cfg.multi ? "files" : "a file") + ' here</p><p class="tool-drop-s">or click to choose &middot; ' + cfg.accept.split(",")[0].replace(/[.*]/g, "").toUpperCase() + '</p>';
+    var pick = el("button", "tool-pick", fileLabel(slug, cfg)); pick.type = "button";
+    dz.appendChild(pick);
+    dz.appendChild(el("p", "tool-drop-hint", "or drop files here"));
     var input = el("input"); input.type = "file"; input.accept = cfg.accept; if (cfg.multi) input.multiple = true; input.className = "hidden"; input.tabIndex = -1;
-    var list = el("div", "tool-files");
-    inCol.appendChild(dz); inCol.appendChild(input); inCol.appendChild(list);
+    dz.appendChild(input);
+    wrap.appendChild(dz);
 
+    // 2. File chosen: file cards, the tool's options, the run button.
+    var chosen = el("div", "tool-chosen"); chosen.hidden = true;
+    var list = el("div", "tool-files");
+    var addMore = el("button", "tool-add-more", "+ Add more files"); addMore.type = "button"; addMore.hidden = !cfg.multi;
+    chosen.appendChild(list);
+    chosen.appendChild(addMore);
     var optWrap = el("div", "tool-opts");
     (cfg.opts || []).forEach(function (o) {
       var row = el("label", "tool-opt");
       row.appendChild(el("span", "tool-opt-l", o.label));
       var ctl;
-      if (o.type === "select") { ctl = el("select", "tool-select"); o.choices.forEach(function (c) { var op = el("option", null, c[1]); op.value = c[0]; if (c[0] === o.def) op.selected = true; ctl.appendChild(op); }); }
-      else { ctl = el("input", "tool-text"); ctl.type = o.type === "password" ? "password" : "text"; ctl.value = o.def || ""; }
+      if (o.type === "select") {
+        ctl = el("select", "tool-select");
+        o.choices.forEach(function (c) {
+          var op = el("option", null, c[1]);
+          op.value = c[0]; if (c[0] === o.def) op.selected = true; ctl.appendChild(op);
+        });
+      } else {
+        ctl = el("input", "tool-text");
+        ctl.type = o.type === "password" ? "password" : "text";
+        ctl.value = o.def || "";
+      }
       ctl.id = "opt-" + o.key; row.appendChild(ctl);
       if (o.hint) row.appendChild(el("span", "tool-opt-h", o.hint));
       optWrap.appendChild(row);
     });
-    if ((cfg.opts || []).length) inCol.appendChild(optWrap);
+    if ((cfg.opts || []).length) chosen.appendChild(optWrap);
+    if (slug === "bank-statement-to-xlsx") {
+      chosen.appendChild(el("p", "tool-warning",
+        'Some rows didn\'t add up, so we couldn\'t check this statement. Choose "Draft (not checked)" to download it anyway.'));
+    }
+    var run = el("button", "tool-run", action); run.type = "button"; run.disabled = true;
+    chosen.appendChild(run);
+    wrap.appendChild(chosen);
 
-    var run = el("button", "tool-run", "Run " + name.toLowerCase()); run.type = "button"; run.disabled = true;
-    inCol.appendChild(run);
+    // 3. Working: a progress bar replaces the button.
+    var working = el("div", "tool-working"); working.hidden = true;
+    working.appendChild(el("p", "tool-working-t", "Working on your file\u2026"));
+    var bar = el("div", "tool-progress"); bar.appendChild(el("div", "tool-progress-fill"));
+    working.appendChild(bar);
+    wrap.appendChild(working);
 
-    var outIdle = el("div", "tool-idle", "Your result appears here, on this device.");
-    outCol.appendChild(outIdle);
+    // 4. Done: one line, the download, a quiet start over and the coffee link.
+    var done = el("div", "tool-done"); done.hidden = true;
+    var outCol = el("div", "tool-out");
+    done.appendChild(outCol);
+    wrap.appendChild(done);
 
-    wrap.appendChild(inCol); wrap.appendChild(outCol); host.appendChild(wrap);
+    host.appendChild(wrap);
 
     var files = [];
     function refresh() {
       run.disabled = files.length < (cfg.min || 1);
       list.innerHTML = "";
-      files.forEach(function (f) { var r = el("div", "tool-file"); r.appendChild(el("span", "tool-file-n", f.name)); r.appendChild(el("span", "tool-file-s", Math.max(1, Math.round(f.size / 1024)) + " KB")); list.appendChild(r); });
+      files.forEach(function (f, i) {
+        var r = el("div", "tool-file");
+        r.setAttribute("draggable", cfg.multi ? "true" : "false");
+        r.setAttribute("data-i", String(i));
+        r.appendChild(el("span", "tool-file-n", f.name));
+        var metaP = el("span", "tool-file-s");
+        metaP.textContent = "\u00b7";
+        r.appendChild(metaP);
+        pageCount(f).then(function (n) {
+          metaP.textContent = n ? n + (n === 1 ? " page" : " pages") : Math.max(1, Math.round(f.size / 1024)) + " KB";
+        });
+        var x = el("button", "tool-file-x", "\u00d7"); x.type = "button"; x.setAttribute("aria-label", "Remove file");
+        x.addEventListener("click", function () { files.splice(i, 1); refresh(); });
+        r.appendChild(x);
+        if (cfg.multi) {
+          r.addEventListener("dragstart", function (e) { e.dataTransfer.setData("text/plain", String(i)); });
+          r.addEventListener("dragover", function (e) { e.preventDefault(); });
+          r.addEventListener("drop", function (e) {
+            e.preventDefault();
+            var from = parseInt(e.dataTransfer.getData("text/plain"), 10);
+            if (isNaN(from) || from === i) return;
+            var moved = files.splice(from, 1)[0];
+            files.splice(i, 0, moved);
+            refresh();
+          });
+        }
+        list.appendChild(r);
+      });
     }
-    function addFiles(fl) { var arr = Array.prototype.slice.call(fl || []); if (!arr.length) return; files = cfg.multi ? files.concat(arr).slice(0, 20) : [arr[0]]; refresh(); }
-    dz.addEventListener("click", function () { input.click(); });
+    function addFiles(fl) {
+      var arr = Array.prototype.slice.call(fl || []);
+      if (!arr.length) return;
+      files = cfg.multi ? files.concat(arr).slice(0, 20) : [arr[0]];
+      dz.hidden = true;
+      chosen.hidden = false;
+      working.hidden = true; done.hidden = true;
+      refresh();
+    }
+    function reset() {
+      files = [];
+      dz.hidden = false; chosen.hidden = true; working.hidden = true; done.hidden = true;
+      outCol.innerHTML = "";
+    }
+
+    pick.addEventListener("click", function () { input.click(); });
+    addMore.addEventListener("click", function () { input.click(); });
+    dz.addEventListener("click", function (e) { if (e.target === pick) return; input.click(); });
     dz.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
-    dz.addEventListener("dragover", function (e) { e.preventDefault(); dz.classList.add("is-drop"); });
-    dz.addEventListener("dragleave", function () { dz.classList.remove("is-drop"); });
-    dz.addEventListener("drop", function (e) { e.preventDefault(); dz.classList.remove("is-drop"); addFiles(e.dataTransfer && e.dataTransfer.files); });
     input.addEventListener("change", function () { addFiles(input.files); input.value = ""; });
+    // The whole visible page area accepts a drop, not just the empty state.
+    document.addEventListener("dragover", function (e) { e.preventDefault(); });
+    document.addEventListener("drop", function (e) {
+      e.preventDefault();
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+    });
 
     run.addEventListener("click", function () {
-      run.disabled = true; var label = run.textContent; run.textContent = "Working…";
-      outCol.innerHTML = ""; outCol.appendChild(el("div", "tool-idle", "Processing on your device…"));
-      var opts = {}; (cfg.opts || []).forEach(function (o) { var c = document.getElementById("opt-" + o.key); opts[o.key] = c && c.value; });
+      chosen.hidden = true;
+      working.hidden = false;
+      outCol.innerHTML = "";
+      var opts = {};
+      (cfg.opts || []).forEach(function (o) {
+        var c = document.getElementById("opt-" + o.key);
+        opts[o.key] = c && c.value;
+      });
       Promise.resolve().then(function () { return cfg.run(files, opts); }).then(function (outs) {
-        outCol.innerHTML = "";
+        working.hidden = true;
+        done.hidden = false;
+        outCol.appendChild(el("p", "tool-done-t", "Your file is ready."));
+        var first = outs.filter(function (o) { return !o.note; })[0];
         outs.forEach(function (o) {
-          var card = el("div", "tool-result");
-          card.appendChild(el("p", "tool-result-n", o.name));
-          card.appendChild(el("p", "tool-result-s", Math.max(1, Math.round(o.blob.size / 1024)) + " KB · done on this device"));
-          var a = el("a", "tool-result-dl", "Download"); a.href = URL.createObjectURL(o.blob); a.download = o.name; card.appendChild(a);
-          outCol.appendChild(card);
+          if (o.note) { outCol.appendChild(el("p", "tool-result-note", o.note)); return; }
+          var a = el("a", "tool-result-dl", downloadLabel(o.name));
+          a.href = URL.createObjectURL(o.blob); a.download = o.name;
+          outCol.appendChild(a);
         });
+        var again = el("button", "tool-start-over", "Start over"); again.type = "button";
+        again.addEventListener("click", reset);
+        outCol.appendChild(again);
+        if (first) {
+          var tip = el("p", "tool-coffee");
+          tip.appendChild(document.createTextNode("Found this useful? "));
+          var a2 = el("a", "tool-coffee-a", "Buy us a coffee");
+          a2.href = "/donate";
+          tip.appendChild(a2);
+          outCol.appendChild(tip);
+        }
       }).catch(function (err) {
-        outCol.innerHTML = ""; var e2 = el("div", "tool-error", "Couldn't run that here. " + ((err && err.message) || "") + " Try the app for this file."); outCol.appendChild(e2);
-      }).then(function () { run.textContent = label; run.disabled = false; });
+        working.hidden = true;
+        done.hidden = false;
+        var reasons = err && Array.isArray(err.reasons) ? err.reasons : null;
+        if (!reasons) {
+          outCol.appendChild(el("p", "tool-error", (err && err.message) || "This file could not be processed. Try another file."));
+          outCol.appendChild(el("p", "tool-error-hint", "Try another file"));
+        } else {
+          var e3 = el("div", "tool-error");
+          e3.appendChild(el("p", "tool-error-t", 'Some rows didn\'t add up, so we couldn\'t check this statement. Choose "Draft (not checked)" to download it anyway.'));
+          outCol.appendChild(e3);
+        }
+        var again = el("button", "tool-start-over", "Try another file"); again.type = "button";
+        again.addEventListener("click", reset);
+        outCol.appendChild(again);
+      });
     });
   }
 
@@ -786,7 +883,7 @@
     var slug = host.getAttribute("data-tool");
     var name = host.getAttribute("data-name") || "this tool";
     var cfg = TOOLS[slug];
-    if (cfg) build(host, cfg, name); else fallback(host, name, slug);
+    if (cfg) build(host, cfg, name, slug); else fallback(host, name);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
   else mount();

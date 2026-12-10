@@ -1,5 +1,11 @@
 # OmniRoute free-model selection for Prism File Hero
 
+<!-- Superseded 2026-12-03 -->
+> **Superseded 2026-12-03 by the community pivot.** Prism File Hero is now a free,
+> browser-only project: the cloud AI features it chose models for were deleted by Plan A. Nothing here is to be implemented from. The current design is
+> `docs/superpowers/specs/2026-12-03-community-edition-design.md` and the work is plans A–D under
+> `docs/superpowers/plans/community/`. Kept because the reasoning is still worth reading.
+
 Measured 2026-10-19 against the operator's OmniRoute gateway. Nothing in this file is a benchmark
 quote, a model card, or a guess: every row is an HTTP response recorded in
 `survey-*.jsonl`, produced by `scripts/feature-audit/omniroute-survey.mjs` sending the **Worker's own

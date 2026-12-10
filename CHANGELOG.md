@@ -7,6 +7,131 @@ refuses instead of producing output, that is listed as a behaviour change, not h
 Numbers come from the gates named in `AGENTS.md`; the audit trail for each is
 `docs/audit/baseline.md` and `docs/superpowers/plans/2026-10-19-feature-remediation.md`.
 
+## 2026-12-04 — the site becomes warm, task-first, and honestly indexed; donations arrive (plans C and D)
+
+Plans C and D landed on `community/b-free` → `community/d-donations`. Every claim below is carried by a named
+gate; the audit trail is the 2026-12-04 entries in `docs/audit/baseline.md`.
+
+### Changed — one light theme, everywhere
+
+- The abandoned dark palette is gone from every shipped page. One `:root` block owns 19 tokens (canvas
+  `#FFF9F2`, surface, ink, muted, two line weights, the coral accent and its darker step, the on-accent and
+  credit greens, six pale group tints, and the four marks that are not already the accent or the credit — 20
+  colour values in total), `color-scheme: light`, and no `prefers-color-scheme`, no `data-theme` and no gradient anywhere in
+  the design system. `tests/communityVisualSystem.test.ts` (16) pins the values, the WCAG floors, the borders and
+  the shell.
+- The homepage **is** the catalogue: 36 tiles rendered from `PRISM.ALL` by `mountHomeCatalogue()`, five chapters
+  plus the financial band, a labelled search box, and a `No tool matches “{query}”.` empty state written through
+  `textContent`. The hero demo window, `#pdf-input`, the job buttons, the GSAP entrance, the financial hero
+  photograph and the tools doorway are deleted, together with ~200 lines of demo JS and their CSS.
+- Every tool page is upload-first: breadcrumb, name, one-line promise, `Free · Runs in your browser` badge, then
+  the working uploader, then the explainer. Measured at 390×844, `#tool-mount` sits at y=272 (merge-pdf) and
+  y=298 (pdf-to-excel), both above the first `h2`.
+- Brand assets are generated from one file. `site/assets/img/brand/favicon.svg` is a coral tile with a real
+  `PDF` text node; `scripts/build-brand-assets.mjs` rasterises it to the 16/32 tab icons, the 180/192/512
+  platform icons, a 16+32+48 PNG-compressed ICO and a 1200×630 social card. Rebuilds are byte-identical, so a
+  committed binary cannot drift from the SVG.
+
+### Changed — the SEO contract
+
+- Canonicals, sitemap URLs and internal links are extensionless, because Cloudflare Pages answers `/x.html` with
+  a 308 to `/x`. The sitemap lists exactly 40 URLs; `tools.html` is deleted and 301s to `/#tools` alongside the
+  five retired paid paths — seven logical redirects, fourteen keys, one table in `scripts/build-release.mjs` that
+  both the router and the tests read.
+- All 36 tools carry unique `seoTitle` (≤ 65 characters) and `seoDescription` (120–165 characters) that name the
+  task, the input, the output and the word free. No superlative, ranking, rating, "unlimited" or AI claim appears
+  in any of the 72 strings — and a description must also carry ≥ 12 distinct meaningful words, because three
+  passed every length rule while reading like filler.
+- The homepage declares a truthful `WebApplication` with `offers.price = "0"` and no `aggregateRating` or
+  `review`; each tool page declares a `BreadcrumbList` whose last crumb is its own `h1`.
+- Two privacy statements were corrected rather than kept: the libraries are vendored same-origin (no jsDelivr
+  fetch happens any more), and the site stores nothing in the browser (no cookie, no saved preference, no theme
+  choice — the switch was removed). The financial page also no longer promises a "first statement run free",
+  because nothing meters a run any more.
+
+### Added — optional community donations
+
+- `/donate.html` (noindex, never in the sitemap) offers exactly three presets — $3, $5 (default), $10 — and
+  nothing else: no free-form amount field. Entry points are the nav, the footer, one homepage community section
+  and one support-page sentence, all labelled `Buy me a coffee` and pointing at `/donate`. No donation prompt
+  appears inside a tool.
+- Two anonymous Worker routes: `POST /api/donations/paypal/orders` and
+  `POST /api/donations/paypal/orders/:id/capture`. No credential is read, no record is written, nothing is
+  unlocked. A fixed 600-second KV window keyed by a hash of the edge IP allows 10 creates and 20 captures per IP
+  and 5 captures per order, answering 429 with `Retry-After`.
+- The PayPal client refuses in both directions: an approval link is accepted only when it is https on
+  `www.paypal.com` (or the sandbox host, in sandbox mode) — `endsWith` would take `paypal.com.evil.example` —
+  and an order is captured only after it is read back and matched against our marker, USD and a preset amount.
+  **The capture status, never the order status, decides what the page says**, because an order can be COMPLETED
+  while its capture is PENDING.
+- Five honest page states: confirmed, still-processing, cancelled, not-confirmed, and *unknown* for a network
+  error or 5xx — which explicitly does **not** claim nothing was captured. The token is stripped from the URL
+  before anything else, so a refresh shows the idle form instead of a stale thank-you.
+- No PayPal script, SDK, iframe or merchant-hosted button ships: `release-artifact-check` scans every static
+  file for `paypal.com/sdk`, `paypalobjects`, PayPal script/iframe sources and any `PAYPAL_` credential name, and
+  asserts the CSP grants PayPal no host in `script-src`, `frame-src`, `connect-src`, `img-src` or `worker-src`.
+  `scripts/donation-sandbox-check.mjs` exists so the owner can prove sandbox create-and-capture by hand; it
+  refuses to run against live and never approves anything itself.
+
+### Behaviour changes worth knowing
+
+- A visitor who searches the homepage for something that does not exist gets one sentence and no tiles; clearing
+  the box restores all 36.
+- `/tools.html` and the five retired paid paths answer 301, in both spellings. `/404.html` says
+  `This page may have been removed.` and is noindexed without a canonical of its own.
+- A donation that cannot be confirmed is reported as unconfirmed or unknown — the page never guesses.
+
+## 2026-12-03 — Prism File Hero becomes a free, browser-only project (plans A and B)
+
+The product stopped being a SaaS. Nothing signs a user in, nothing meters a run, nothing charges anyone, and
+every tool works on the user's own bytes inside their browser. The claims below are the ones the gates in
+`AGENTS.md` §2 make; the audit trail for this release is the 2026-12-03 entries in `docs/audit/baseline.md`.
+
+### Changed — no accounts, no plans, no cloud AI
+
+- The tool catalogue is one list of 33 local handlers in `src/registry/toolRegistry.ts`. The six tools whose
+  only implementation was a provider call are gone, and the three that used to escalate to a provider —
+  PDF→Excel, Redact, OCR — now do the work in the browser or say plainly that a scan needs OCR first. Enforced
+  by running those handlers with `fetch` rigged to throw (`tests/noCloudAI.test.ts`).
+- The five paid pages (`pricing`, `account`, `usage`, `receipts`, `upgrade`) and `/download` are deleted; each
+  path, in both spellings, 301s to the site root through the one `REDIRECTS` table in
+  `scripts/build-release.mjs`, which the release gate reads rather than restates.
+- The Worker keeps only its anonymous core: health, CORS, a request-size limit, coarse throttling, and the
+  KV-backed desktop device activation. Every billing, usage, and execute route answers 404 — with a token and
+  without one — instead of the 401 that used to imply a login stood behind it.
+- Sign-in is gone from the client: no `@clerk`, no session, no `requiresAuth` gate anywhere in the app source
+  (`tests/appAnonymousCore.test.tsx`, `tests/siteAuthNav.test.ts`).
+
+### Removed — the billing machinery
+
+- Twenty paid-era gate scripts and seventeen npm commands (`check:backend`, `check:privilege`, `check:quota`,
+  `check:auth-isolation`, `check:schema-release`, the PayPal and Clerk checks, `tokens:local`,
+  `local-jwks.mjs`) were deleted with the product they guarded. The CI pipeline now needs no database, no auth
+  secret, and no payment credential.
+- `supabase/migrations/20261203000010_retire_billing_and_usage.sql` retires the ledger as a **forward**
+  migration: 11 functions and 9 tables, dropped in that order, with no `CASCADE` and nothing created.
+  **It has not been applied to production** — that is an owner action after a verified backup, listed in the new
+  `docs/community-cutover-owner-actions.md`.
+
+### Added — verification
+
+- `tests/releaseArtifactFree.test.ts` (21 cases) asserts from source that the release gate, the staging probe,
+  the builder, and CI describe a free product and depend on no session or database.
+- `tests/communitySchemaRetirement.test.ts` (15 cases) pins the migration's drop set, order, and bans, and
+  `node scripts/schema-retirement-probe.mjs` proves against a throwaway Postgres that fresh install, upgrade in
+  place, and dump/restore all end with **zero** retired objects. A wrong signature was measured to fail it:
+  `refresh_user_coverage(uuid)` leaves `function|refresh_user_coverage(text)` in the catalog.
+- Whole suite as measured: **94 files, 1002 passed / 0 failed / 5 skipped (1007)**, `npm run check:counts`
+  reconciling every file; `npm run check:release` 71/0 against a real Worker with no database; `check:worker`
+  30/0; `check:asset-integrity` 42 pages / 204 fingerprints / 168 SRI pins; `check:secrets` 609 files clean.
+
+### Not in this release
+
+Donations arrive with Plan D, so the site currently asks for no money at all. The visual redesign and the SEO
+consolidation are Plans C and D. Not run for this entry: `node scripts/staging-probe.mjs`, because staging was
+never redeployed from this branch. Whether internal device activation stays, the wording of the donation
+`unknown` state, and `--line-strong: #8A8178` in the palette are open owner decisions.
+
 ## 2026-10-26 — the app's OCR stops needing the network (remediation D1)
 
 The site's OCR has been genuinely offline since the vendored Tesseract bundle landed; the app was the

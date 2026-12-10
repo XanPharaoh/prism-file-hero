@@ -36,7 +36,6 @@ export default defineConfig(({ command, mode }) => {
         'react-dom',
         'react-dom/client',
         'react-router-dom',
-        '@clerk/react',
         'pdf-lib',
         'pdfjs-dist',
         'docx',

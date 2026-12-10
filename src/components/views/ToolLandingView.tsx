@@ -17,7 +17,7 @@ import {
   HelpCircle,
   Check,
 } from 'lucide-react';
-import { getToolById } from '../../registry/toolRegistry';
+import { getToolById, TOOL_REGISTRY } from '../../registry/toolRegistry';
 import { intakeFiles } from '../../../services/fileIntake';
 import type { ToolID } from '../../types';
 import { SEOHelmet } from '../seo/SEOHelmet';
@@ -39,9 +39,10 @@ const SLUG_TO_TOOL_MAP: Record<string, SlugInfo> = {
   'merge-pdf': { toolId: 'merge' },
   'split-pdf': { toolId: 'split' },
   'compress-pdf': { toolId: 'compress' },
-  'pdf-to-word': { toolId: 'pdf-to-word' },
+  'pdf-to-word': { toolId: 'pdf-to-docx' },
   'pdf-to-excel': { toolId: 'pdf-to-excel' },
-  'bank-statement-to-excel': { toolId: 'pdf-to-excel', isBankStatement: true },
+  'bank-statement-to-excel': { toolId: 'bank-statement-to-xlsx', isBankStatement: true },
+  'bank-statement-to-xlsx': { toolId: 'bank-statement-to-xlsx', isBankStatement: true },
   'jpg-to-pdf': { toolId: 'jpg-to-pdf' },
   'pdf-to-jpg': { toolId: 'pdf-to-jpg' },
   'redact-pdf': { toolId: 'redact' },
@@ -54,20 +55,19 @@ interface RelatedToolItem {
   name: string;
   desc: string;
   icon: React.ComponentType<{ className?: string }>;
-  isPro?: boolean;
 }
 
 const ALL_TOP_TOOLS: RelatedToolItem[] = [
-  { slug: 'bank-statement-to-excel', id: 'pdf-to-excel', name: 'Bank Statement to Excel', desc: 'Reconciled SA & global statements', icon: FileSpreadsheet, isPro: true },
+  { slug: 'bank-statement-to-excel', id: 'bank-statement-to-xlsx', name: 'Bank Statement to Excel', desc: 'Reconciled SA & global statements', icon: FileSpreadsheet },
   { slug: 'merge-pdf', id: 'merge', name: 'Merge PDF', desc: 'Combine multiple PDFs into one unified file', icon: Layers },
   { slug: 'split-pdf', id: 'split', name: 'Split PDF', desc: 'Separate or extract PDF pages cleanly', icon: Scissors },
   { slug: 'compress-pdf', id: 'compress', name: 'Compress PDF', desc: 'Reduce file size without quality loss', icon: Zap },
-  { slug: 'pdf-to-word', id: 'pdf-to-word', name: 'PDF to Word', desc: 'Convert PDFs to editable documents', icon: FileType2 },
-  { slug: 'pdf-to-excel', id: 'pdf-to-excel', name: 'Bank Statement Extraction', desc: 'Extract statements into reconciled spreadsheets', icon: Table },
+  { slug: 'pdf-to-word', id: 'pdf-to-docx', name: 'PDF to Word', desc: 'Convert PDFs to editable documents', icon: FileType2 },
+  { slug: 'pdf-to-excel', id: 'pdf-to-excel', name: 'PDF to Excel', desc: 'Turn the tables a PDF carries into an editable workbook', icon: Table },
   { slug: 'jpg-to-pdf', id: 'jpg-to-pdf', name: 'JPG to PDF', desc: 'Convert image files to PDF', icon: FileType2 },
   { slug: 'pdf-to-jpg', id: 'pdf-to-jpg', name: 'PDF to JPG', desc: 'Extract PDF pages as high-res images', icon: FileType2 },
-  { slug: 'redact-pdf', id: 'redact', name: 'Redact PDF', desc: 'Permanently remove sensitive confidential data', icon: ShieldCheck, isPro: true },
-  { slug: 'ocr-pdf', id: 'ocr', name: 'OCR PDF', desc: 'Make scanned documents selectable and searchable', icon: FileText, isPro: true },
+  { slug: 'redact-pdf', id: 'redact', name: 'Redact PDF', desc: 'Permanently remove sensitive confidential data', icon: ShieldCheck },
+  { slug: 'ocr-pdf', id: 'ocr', name: 'OCR PDF', desc: 'Make scanned documents selectable and searchable', icon: FileText },
 ];
 
 export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
@@ -134,7 +134,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
     ? `${origin}/${top10Slug}`
     : `${origin}/tools/${params.toolId || tool.id}`;
 
-  const toolDisplayName = tool.id === 'pdf-to-word' ? 'PDF to Word' : tool.name;
+  const toolDisplayName = tool.id === 'pdf-to-docx' ? 'PDF to Word' : tool.name;
 
   const displayTitle = isBankStatement
     ? 'Bank Statement to Excel Converter'
@@ -145,15 +145,15 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
     : `Free Online ${toolDisplayName}`;
 
   const displayDesc = isBankStatement
-    ? 'Convert PDF bank statements to reconciled Excel (.xlsx) and CSV spreadsheets with local-first extraction and opt-in cloud AI.'
-    : tool.id === 'pdf-to-word'
+    ? 'Convert PDF bank statements to reconciled Excel (.xlsx) and CSV spreadsheets, read entirely in your browser.'
+    : tool.id === 'pdf-to-docx'
     ? 'Convert PDF documents to editable Microsoft Word and Markdown formats with layout preserved. Fast, secure, and 100% free right in your browser.'
     : `${tool.description} Fast, secure, and 100% free right in your browser.`;
 
   const handleFiles = async (files: File[]) => {
     if (!files.length) return;
     setSelectedTool(tool.id);
-    // The workspace bills AI work against totalSelectedPages, so an upload that enters from
+    // The workspace measures a run against totalSelectedPages, so an upload that enters from
     // this page has to run the same intake as the workspace dropzone: a raw addFiles() left
     // the batch showing 0 pages and under-reported the usage the server charges for.
     // Intake reports unreadable documents instead of counting them as 0 pages. Unlock PDF alone
@@ -207,7 +207,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
         },
         {
           q: 'Are my financial statements secure and private?',
-          a: 'Core processing runs locally in your browser. If you enable cloud AI, only the pages or extracted data needed for that operation are sent to the configured provider. Prism does not retain original documents.',
+          a: 'Processing runs locally in your browser on the copy of the file already on your device. Prism does not retain original documents.',
         },
         {
           q: 'Can I test this without signing up?',
@@ -231,7 +231,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
       },
       {
         q: 'Is this tool free to use?',
-        a: 'Yes. Every user gets 1 free guest task with zero sign-up, and 3 free tasks per day when signed in.',
+        a: 'Yes. Every tool is free — no sign-up, no plans, and no usage caps. The work happens in your browser.',
       },
     ];
   };
@@ -263,7 +263,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
             {
               '@type': 'HowToStep',
               name: 'Configure & process',
-              text: 'The in-browser engine prepares your document locally; cloud AI is opt-in.',
+              text: 'The in-browser engine prepares your document on your own device.',
             },
             {
               '@type': 'HowToStep',
@@ -358,7 +358,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
                 </p>
 
                 <p className="mt-4 font-mono text-[11px] tracking-wide text-muted">
-                  up to 50 MB · local-first · cloud AI opt-in
+                  up to 50 MB · local-first
                 </p>
 
                 {isBankStatement && (
@@ -469,7 +469,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
                 to="/"
                 className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1"
               >
-                <span>View all 37 tools</span>
+                <span>View all {TOOL_REGISTRY.length} tools</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -488,11 +488,6 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
                         <div className="w-9 h-9 rounded-xl bg-sunken border border-hairline text-accent flex items-center justify-center group-hover:scale-105 transition-transform">
                           <IconComp className="w-4 h-4" />
                         </div>
-                        {rel.isPro && (
-                          <span className="text-[10px] font-bold uppercase tracking-wider bg-brand-50 dark:bg-brand-950 text-brand-600 dark:text-brand-400 border border-brand-200 dark:border-brand-900 px-2 py-0.5 rounded-md">
-                            Pro
-                          </span>
-                        )}
                       </div>
                       <h3 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors">
                         {rel.name}
@@ -585,7 +580,7 @@ export const ToolLandingView: React.FC<ToolLandingViewProps> = (props) => {
         <footer className="mt-auto border-t border-slate-200 dark:border-slate-800 bg-surface py-8 text-center text-xs text-slate-500 dark:text-slate-400">
           <div className="max-w-6xl mx-auto px-4 space-y-2">
             <p>&copy; {new Date().getFullYear()} Prism File Hero. All rights reserved.</p>
-            <p>Local-first document processing • Opt-in cloud AI</p>
+            <p>Local-first document processing</p>
           </div>
         </footer>
       </div>

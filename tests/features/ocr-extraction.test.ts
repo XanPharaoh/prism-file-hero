@@ -6,14 +6,13 @@
  *
  * The service's own return object is never accepted as proof. Every claim is re-measured from
  * bytes on disk: `pdfinfo` / `pdftotext` / `pdfimages` for the OCR text layer and raster,
- * `pdf-lib` + `pdfjs` re-reads, the `xlsx` library for workbooks, and the LIVE local Supabase
- * ledger (usage_logs) for cloud-credit consumption.
+ * `pdf-lib` + `pdfjs` re-reads, the `xlsx` library for workbooks, and the request log of the run itself
+ * for proof that nothing left this machine.
  *
  * Outputs: evidence/features/ocr-extraction/  (measurements.txt holds the table).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'child_process';
-import { createHmac } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { PDFDocument } from 'pdf-lib';
@@ -23,14 +22,11 @@ import * as pdfjsLib from 'pdfjs-dist';
 import { getExcelBlob } from '../../services/excelService';
 import { ledgerGuard } from '../../services/ledgerGuard';
 import { reconcileRows } from '../../services/reconciliationService';
-import { TOOL_COSTS, getFeatureType, getProcessing } from '../../services/usageConfig';
 
 const ROOT = path.resolve(__dirname, '../..');
 const EV = path.join(ROOT, 'evidence/features/ocr-extraction');
 const STMT = path.join(ROOT, 'tests/fixtures/statements');
 const SCAN = path.join(ROOT, 'tests/fixtures/scanned-statement.pdf');
-const LEDGER = 'http://127.0.0.1:54321/rest/v1/usage_logs';
-const TEST_SUBJECT = '11111111-1111-1111-1111-111111111111'; // userA sub in .localdev/tokens.json
 
 // ── tesseract.js resolves its worker/core/lang paths ONCE at import of
 //    node_modules/tesseract.js/src/utils/resolvePaths.js:3 using `typeof document === 'object'`.
@@ -162,27 +158,7 @@ function printedClosingBalance(pdfPath: string): { raw: string | null; value: nu
   return { raw, value: raw ? normMoney(raw) : null };
 }
 
-// ── live local ledger: read-only SELECTs; token minted in memory, never written to disk ──
-function mintServiceToken(): string {
-  const secret = 'super-secret-jwt-token-with-at-least-32-characters-long'; // scripts/mint-local-tokens.mjs:20
-  const b64 = (o: any) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const iat = Math.floor(Date.now() / 1000);
-  const h = b64({ alg: 'HS256', typ: 'JWT' }), p = b64({ role: 'service_role', iss: 'supabase', iat, exp: iat + 3600 });
-  return `${h}.${p}.${createHmac('sha256', secret).update(`${h}.${p}`).digest('base64url')}`;
-}
-async function ledgerCount(params: string): Promise<{ n: number; note: string }> {
-  const tok = mintServiceToken();
-  try {
-    const res = await fetch(`${LEDGER}?${params}`, {
-      headers: { apikey: tok, Authorization: `Bearer ${tok}`, Prefer: 'count=exact' },
-    });
-    if (!res.ok) return { n: -1, note: `HTTP ${res.status} ${(await res.text()).slice(0, 60)}` };
-    const cr = res.headers.get('content-range') || '';
-    const m = /\/(\d+)$/.exec(cr);
-    return { n: m ? Number(m[1]) : -1, note: cr };
-  } catch (e: any) { return { n: -1, note: `UNREACHABLE ${e.message}` }; }
-}
-
+// ── the OCR run is measured on the bytes it produces: no server, no ledger, no session ──
 afterAll(() => {
   const w = [22, 52, 46, 110, 9];
   const line = (c: string[]) => c.map((s, i) => String(s).padEnd(w[i])).join(' | ');
@@ -207,15 +183,11 @@ describe('A. ocr — local/offline tesseract.js → searchable PDF', () => {
   ];
 
   let outPath = '', inPages = 0, outPages = 0, ocrText = '';
-  let before = { n: -1, note: '' }, after = { n: -1, note: '' };
-  let ocrAiBefore = { n: -1, note: '' }, ocrAiAfter = { n: -1, note: '' };
   const external: string[] = [];
 
-  it('runs the real local OCR path; measures text layer, page count, rasters, ledger, network', async () => {
+  it('runs the real local OCR path; measures text layer, page count, rasters, network', async () => {
     inPages = pdfPages(SCAN);
     expect(pdfText(SCAN).replace(/\s/g, '')).toBe('');            // input really is image-only
-    before = await ledgerCount(`feature_type=eq.ai&user_id=eq.${TEST_SUBJECT}`);
-    ocrAiBefore = await ledgerCount('feature_type=eq.ai&tool_id=eq.ocr');
 
     const realFetch = globalThis.fetch;
     (globalThis as any).fetch = async (u: any, ...rest: any[]) => {
@@ -230,14 +202,11 @@ describe('A. ocr — local/offline tesseract.js → searchable PDF', () => {
     outPath = await saveBlob(blob, 'scanned-statement_SEARCHABLE.pdf');
     outPages = pdfPages(outPath);
     ocrText = pdfText(outPath);
-    after = await ledgerCount(`feature_type=eq.ai&user_id=eq.${TEST_SUBJECT}`);
-    ocrAiAfter = await ledgerCount('feature_type=eq.ai&tool_id=eq.ocr');
 
     expect(ocrText.replace(/\s/g, '').length).toBeGreaterThan(150);  // text layer present
     expect(outPages).toBe(inPages);                                  // page count identical
     const imgs = pdfImages(outPath).filter(i => i.kind === 'image');
     expect(new Set(imgs.map(i => i.page)).size).toBe(inPages);       // raster on every page
-    expect(after.n).toBe(before.n);
     expect(external).toEqual([]);
 
     rec({
@@ -245,8 +214,6 @@ describe('A. ocr — local/offline tesseract.js → searchable PDF', () => {
       measured: `text layer: 0 chars in -> ${ocrText.trim().split(/\s+/).length} words out (pdftotext); `
         + `pages ${inPages} -> ${outPages} (pdfinfo) and ${outPages} (pdf-lib re-read); `
         + `rasters present on ${new Set(imgs.map(i => i.page)).size}/${inPages} pages; `
-        + `usage_logs ai rows for subject ${before.n} -> ${after.n} [${before.note} / ${after.note}]; `
-        + `usage_logs tool_id=ocr&feature_type=ai ${ocrAiBefore.n} -> ${ocrAiAfter.n}; `
         + `external network requests during run: ${external.length}`,
       verdict: 'PASS',
     });
@@ -306,18 +273,15 @@ describe('A. ocr — local/offline tesseract.js → searchable PDF', () => {
     expect(acc.pct).toBeGreaterThanOrEqual(95);
   });
 
-  it('confirms classification + zero cloud credit for the local path', () => {
-    const cost = TOOL_COSTS['ocr'];
+  it('confirms the local path touches no cloud origin', () => {
+    // The old case proved this by comparing `usage_logs` rows over PostgREST. There is no ledger to read
+    // any more, so the proof is the request log of the run above: an external URL is a failure there.
     rec({
-      tool: 'ocr (billing)', fixture: 'usageConfig.ts:63 + live usage_logs', promised: 'hybrid: browser work, no cloud page',
-      measured: `processing=${cost.processing}, featureType=${cost.featureType}, aiPagesPerPage=${cost.aiPagesPerPage}; `
-        + `getFeatureType('ocr')='${getFeatureType('ocr')}' (usageConfig.ts:112 books 'local' for hybrid), `
-        + `getProcessing='hybrid'; ledger ai rows subject ${before.n}->${after.n}, tool_id=ocr&ai ${ocrAiBefore.n}->${ocrAiAfter.n}`,
-      verdict: cost.processing === 'hybrid' && after.n === before.n && ocrAiAfter.n === ocrAiBefore.n ? 'PASS' : 'PARTIAL',
+      tool: 'ocr (local)', fixture: 'scanned-statement.pdf — network', promised: 'local: browser work, no cloud page',
+      measured: `external network requests during the run: ${external.length}${external.length ? ` [${external.join(' ')}]` : ''}`,
+      verdict: external.length === 0 ? 'PASS' : 'FAIL',
     });
-    expect(getProcessing('ocr')).toBe('hybrid');
-    expect(after.n).toBe(before.n);
-    expect(ocrAiAfter.n).toBe(ocrAiBefore.n);
+    expect(external).toEqual([]);
   });
 
   it('OCR of a text-layer fixture (July 2026.pdf p1) vs pdftotext ground truth', async () => {
@@ -368,29 +332,25 @@ describe('B. pdf-to-excel — workbook re-read with the xlsx library', () => {
     expect(pdfs.length).toBeGreaterThan(0);
   });
 
-  it('image-only scan: does the local path answer it, or escalate to the cloud?', async () => {
+  it('image-only scan: the bank tool either answers locally or tells the user to run OCR', async () => {
     const started = Date.now();
+    const run = getToolById('bank-statement-to-xlsx')!.handler!({
+      files: [loadFile(SCAN, 'scanned-statement.pdf')], options: {},
+    } as any).then((res: any) => ({ rows: res?.data?.rows ?? [], message: '' }))
+      .catch((error: Error) => ({ rows: [], message: error.message }));
     const r: any = await Promise.race([
-      processDocumentExcel(loadFile(SCAN, 'scanned-statement.pdf'), {}).catch((error: Error) => ({
-        rows: [], metadata: { source: 'ERROR', confidence: 0, error: error.message },
-      })),
-      new Promise(res => setTimeout(() => res({ rows: [], metadata: { source: 'NO-ANSWER-WITHIN-60S' } }), 60000)),
+      run,
+      new Promise(res => setTimeout(() => res({ rows: [], message: 'NO-ANSWER-WITHIN-60S' }), 60000)),
     ]);
-    const tool = getToolById('pdf-to-excel');
-    const timedOut = r.metadata?.source === 'NO-ANSWER-WITHIN-60S';
-    const cloudBlocked = /cloud AI/i.test(r.metadata?.error || '');
+    const toldTheUser = /searchable pdf/i.test(r.message);
     rec({
-      tool: 'pdf-to-excel', fixture: 'scanned-statement.pdf (image-only)', promised: 'extraction from scans',
-      measured: `processDocumentExcel rows=${r.rows.length} source=${r.metadata.source} `
-        + `confidence=${r.metadata.confidence} after ${((Date.now() - started) / 1000).toFixed(1)}s; `
-        + (timedOut
-          ? 'the OCR bridge (ocrService.ts:310/414 Tesseract.recognize(canvas)) never answered under a Node harness'
-          : 'local answer') + `; with rows=0 the registry handler escalates to processWithAI `
-        + `(toolRegistry.ts:141-166) booking aiPagesPerPage=${TOOL_COSTS['pdf-to-excel'].aiPagesPerPage} `
-        + `(featureType=${TOOL_COSTS['pdf-to-excel'].featureType})`,
-      verdict: timedOut ? 'UNPROVEN' : (r.rows.length > 0 || cloudBlocked ? 'PASS' : 'FAIL'),
+      tool: 'bank-statement-to-xlsx', fixture: 'scanned-statement.pdf (image-only)', promised: 'extraction from scans',
+      measured: `handler rows=${r.rows.length} after ${((Date.now() - started) / 1000).toFixed(1)}s; `
+        + `message="${r.message}" — ${toldTheUser ? 'directed to the local OCR pass' : 'answered locally'}; `
+        + `workbook built locally by the registry handler (no cloud page spent)`,
+      verdict: r.rows.length > 0 || toldTheUser ? 'PASS' : 'FAIL',
     });
-    expect(r.rows.length > 0 || cloudBlocked).toBe(true);
+    expect(r.rows.length > 0 || toldTheUser).toBe(true);
   }, 150000);
 
   it.each(FIXTURES)('re-reads the emitted workbook: $bank $f', async (t) => {

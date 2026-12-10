@@ -1,3 +1,9 @@
+<!-- Superseded 2026-12-03 -->
+> **Superseded 2026-12-03 by the community pivot.** Prism File Hero is now a free,
+> browser-only project: the usage-tracking system it specifies — quotas, credits, and the ledger tables — was dropped by supabase/migrations/20261203000010_retire_billing_and_usage.sql. Nothing here is to be implemented from. The current design is
+> `docs/superpowers/specs/2026-12-03-community-edition-design.md` and the work is plans A–D under
+> `docs/superpowers/plans/community/`. Kept because the reasoning is still worth reading.
+
 build the universal usage tracking system for Prism File Hero. 
 
 ## 1. Usage Configuration (`services/usageConfig.ts`)

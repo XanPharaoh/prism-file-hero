@@ -3,29 +3,43 @@
  * Verifies the ASSEMBLED release artifact (./deploy) the way the site Worker will serve it — not by
  * checking for a 200, but by booting the built bundle and asserting what actually renders.
  *
- *   node scripts/build-release.mjs && node scripts/release-artifact-check.mjs
+ *   npm run release:build && npm run check:release
  *
  * The Pages server is started and stopped by this script, and it refuses to start on a port that
  * already answers: a leftover `pages dev` from an earlier session silently supplied a *different*
  * artifact to the checks (measured — a three-day-old server on :8790 served the retired /app bundle).
  *
- * The artifact is built for production, so its bundle calls the DEPLOYED Worker origin. To exercise
- * the real server logic against the local Worker + local database, every request to that origin is
- * re-pointed at http://127.0.0.1:8787 — the response still comes from the real Worker and real DB,
- * nothing is stubbed. That is the only substitution made here, and it is reported as such.
+ * This artifact has no account, no plan and no payment surface to verify, so nothing here needs a
+ * session, a token, or a database. The one live server it still asks for is the local Worker on
+ * :8787: the four routes Plan B3 retired must answer 404 there, and a 404 from a Worker that is not
+ * running at all is not evidence. If it is not listening, this gate says so and stops.
  */
 import { chromium } from 'playwright';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
+import { RETIRED_FEATURE_SLUGS } from './retired-feature-slugs.mjs';
 
 const PORT = Number(process.env.PAGES_PORT || 8790);
 const PAGES = process.env.PAGES_URL || `http://127.0.0.1:${PORT}`;
 const LOCAL_WORKER = process.env.WORKER_URL || 'http://127.0.0.1:8787';
 const PROD_WORKER_RE = /prism-worker\.prismfilehero\.workers\.dev/;
 
+// The five pages Plan B1 deleted. They are named here because a page can vanish while its links,
+// its redirect, and its assertion all survive.
+const PAID_PAGES = ['pricing', 'account', 'usage', 'receipts', 'upgrade'];
+// Where each retired path must land, read back from the builder's own table rather than restated.
+const RETIRED_ROUTES = ['/api/usage', '/api/billing', '/api/execute', '/api/ai'];
+
 let pass = 0, fail = 0;
 const ok = (n, c, e = '') => { c ? (pass++, console.log(`PASS ${n}`)) : (fail++, console.log(`FAIL ${n} ${e}`)); return c; };
+
+const buildSrc = readFileSync('scripts/build-release.mjs', 'utf8');
+const redirectTable = Object.fromEntries(
+  Array.from((buildSrc.match(/const REDIRECTS = \{([\s\S]*?)\n\};/)?.[1] ?? '').matchAll(/['"](\/[^'"]+)['"]:\s*['"]([^'"]+)['"]/g))
+    .map((m) => [m[1], m[2]]),
+);
+ok('the builder still owns one redirect table', Object.keys(redirectTable).length >= 12, `keys=${Object.keys(redirectTable).length}`);
 
 // Refuse to start on a busy port. A `pages dev` left over from an earlier session answers with the
 // artifact it was launched against, so the readiness probe below would report success while every
@@ -37,6 +51,17 @@ try {
   console.error(`FATAL something already answers on ${PAGES} (status ${preflight.status}) — stop it before running this gate, or set PAGES_PORT to a free port.`);
   process.exit(2);
 } catch { /* free, as it should be */ }
+
+// The Worker must be genuinely listening before anything probes it.
+try {
+  const h = await fetch(`${LOCAL_WORKER}/api/health`, { signal: AbortSignal.timeout(4000) });
+  ok('the local Worker answers on ' + LOCAL_WORKER, h.status === 200, `status=${h.status}`);
+  await h.body?.cancel?.();
+} catch (e) {
+  ok('the local Worker answers on ' + LOCAL_WORKER, false, 'start it first: npx wrangler dev --port 8787');
+  console.error(`FATAL ${LOCAL_WORKER} is not answering (/api/health): ${String(e).slice(0, 120)} — the 404 checks below need the real Worker.`);
+  process.exit(2);
+}
 
 // Start the Pages runtime over the artifact, and make sure it dies with this run.
 const server = spawn('npx', ['--yes', 'wrangler', 'pages', 'dev', 'deploy', '--port', String(PORT), '--ip', '127.0.0.1'], {
@@ -122,7 +147,7 @@ const REQUIRED_HEADERS = [
   'referrer-policy',
   'permissions-policy',
 ];
-for (const path of ['/', '/pricing.html', '/assets/site.js']) {
+for (const path of ['/', '/tools.html', '/assets/site.js']) {
   const response = await fetch(`${PAGES}${path}`);
   const missing = REQUIRED_HEADERS.filter((name) => !response.headers.has(name));
   const cors = response.headers.get('access-control-allow-origin');
@@ -131,91 +156,83 @@ for (const path of ['/', '/pricing.html', '/assets/site.js']) {
   ok(`${path} does not allow wildcard CORS`, cors !== '*', `cors=${cors}`);
   ok(`${path} has a restrictive CSP connect policy`, /connect-src/.test(csp) && !/connect-src[^;]*https:\s*(?:;|$)/.test(csp), csp.slice(0, 160));
   ok(`${path} permits the Cloudflare Insights beacon`, /script-src[^;]*https:\/\/static\.cloudflareinsights\.com/.test(csp), csp.slice(0, 180));
+  // Nothing in this product embeds a captcha or an identity widget, so the CSP must not vouch for a
+  // third-party host that no code talks to any more.
+  ok(`${path}'s CSP names no captcha or identity host`, !/challenges\.cloudflare\.com/.test(csp) && !/clerk/i.test(csp), csp.slice(0, 200));
   await response.body?.cancel?.();
 }
-for (const path of ['/features/merge-pdf.html', '/features/bank-statement-to-xlsx.html', '/tools.html']) {
+for (const path of ['/features/merge-pdf.html', '/features/bank-statement-to-xlsx.html', '/404.html', '/financial.html', '/legal.html', '/support.html']) {
   const d = await doc(path);
-  ok(`tool page ${path} serves the marketing document`, !d.isApp && /PDF|tool|statement|Prism/i.test(d.text), d.text.slice(0, 60));
+  ok(`page ${path} serves the marketing document`, !d.isApp && /PDF|tool|statement|Prism|support|financ/i.test(d.text), d.text.slice(0, 60));
 }
 
-// 3. the checkout page is published, reached from pricing, and never indexed
-//    followed, not manual: html_handling answers /upgrade.html with a 308 to /upgrade/, exactly as it
-//    does for every other page on this site, and a browser follows it.
-const up = await fetch(`${PAGES}/upgrade.html`, { redirect: 'follow' });
-const upBody = await up.text();
-ok('the checkout page is published with its mount points', up.status === 200 && /id="up-summary"/.test(upBody) && /assets\/upgrade\.js/.test(upBody), `status=${up.status} url=${up.url}`);
-ok('the checkout page tells robots to stay away', /name="robots" content="noindex"/i.test(upBody), '');
-{
-  const pricing = await (await fetch(`${PAGES}/pricing.html`)).text();
-  ok('pricing hands the plan and cycle to the checkout page',
-    /upgrade\.html\?plan=pro&cycle=(annual|monthly)/.test(pricing) && /upgrade\.html\?plan=business&cycle=(annual|monthly)/.test(pricing), '');
-  ok('pricing no longer sends a buyer to an installer', !/href="download\.html"/.test(pricing), '');
+// 3. the paid pages are gone from the artifact, and every retired path lands on a free one.
+for (const page of PAID_PAGES) {
+  ok(`deploy/${page}.html is not published`, !existsSync(join('deploy', `${page}.html`)), '');
 }
-const retired = await fetch(`${PAGES}/download.html`, { redirect: 'manual' });
-ok('/download.html redirects to pricing instead of 404ing at the door',
-  retired.status === 301 && (retired.headers.get('location') || '') === '/pricing.html',
-  `status=${retired.status} location=${retired.headers.get('location')}`);
-await retired.body?.cancel?.();
+for (const [from, to] of Object.entries(redirectTable)) {
+  const r = await fetch(`${PAGES}${from}`, { redirect: 'manual' });
+  const location = r.headers.get('location') || '';
+  await r.body?.cancel?.();
+  ok(`${from} is a 301 to ${to}`, r.status === 301 && location === to, `status=${r.status} location=${location}`);
+}
 
-// 4. checkout return query reaches the site root, which confirms from the Worker
-await page.goto(`${PAGES}/?checkout=success`, { waitUntil: 'load' });
-await page.waitForTimeout(4000);
-const panel = await page.getByRole('status').textContent().catch(() => '');
-ok('/?checkout=success renders the payment-confirmation panel', /Confirming your payment|Sign in to confirm/i.test(panel ?? ''), JSON.stringify(panel).slice(0, 160));
-ok('the panel grants nothing it did not read from the server', !/is active/i.test(panel ?? ''), JSON.stringify(panel).slice(0, 120));
-ok('the checkout parameter is dropped so a reload cannot re-assert it', !/checkout=/.test(page.url()), page.url());
-
-// 5. API routing stays separate from the Pages project
+// 4. no billing, usage, execution or AI surface exists on either half of the deployment.
+for (const route of RETIRED_ROUTES) {
+  const onPages = await fetch(`${PAGES}${route}`).then((r) => { r.body?.cancel?.(); return r.status; }).catch(() => 0);
+  ok(`Pages does not serve ${route}`, onPages === 404, `status=${onPages}`);
+  const onWorker = await fetch(`${LOCAL_WORKER}${route}`, { method: route === '/api/execute' || route === '/api/ai' ? 'POST' : 'GET' })
+    .then((r) => { r.body?.cancel?.(); return r.status; }).catch(() => 0);
+  ok(`the Worker does not serve ${route}`, onWorker === 404, `status=${onWorker}`);
+}
 const apiOnPages = await fetch(`${PAGES}/api/health`).then((r) => r.status).catch(() => 0);
 ok('Pages does not serve /api/* (Worker origin stays separate)', apiOnPages === 404, `status=${apiOnPages}`);
 
-// 6. A missing file is an error, not some other page (the failure mode a naive SPA fallback creates)
-for (const missing of ['/assets/does-not-exist.js', '/assets/does-not-exist.css', '/definitely-not-here.html']) {
+// 5. A missing file is an error, not some other page (the failure mode a naive SPA fallback creates).
+//    Every pruned feature page is probed, not one of them: a router that special-cased the slug it happened
+//    to test would leave the other six answering someone else's HTML.
+const MISSING_PATHS = [
+  '/assets/does-not-exist.js',
+  '/assets/does-not-exist.css',
+  '/definitely-not-here.html',
+  ...RETIRED_FEATURE_SLUGS.map((slug) => `/features/${slug}.html`),
+];
+ok('the retired-feature list is still the seven pruned slugs', RETIRED_FEATURE_SLUGS.length === 7, `count=${RETIRED_FEATURE_SLUGS.length}`);
+for (const missing of MISSING_PATHS) {
   const r = await fetch(`${PAGES}${missing}`);
   const body = await r.text();
   const isAppDoc = /id="root"/.test(body) && /\/app\/assets\/index-/.test(body);
   ok(`missing file ${missing} returns an error, not another page`, r.status === 404 && !isAppDoc, `status=${r.status} appDoc=${isAppDoc}`);
 }
 
-// 7. The router travels inside the artifact (a deploy/functions directory is resolved relative to
+// 6. The router travels inside the artifact (a deploy/functions directory is resolved relative to
 //    the CLI's working directory and silently disappears from a repo-root `pages deploy deploy`).
 const routerSrc = existsSync('deploy/_worker.js') ? readFileSync('deploy/_worker.js', 'utf8') : '';
 ok('artifact carries its own router at deploy/_worker.js', routerSrc.includes('ASSETS') && routerSrc.includes('SECURITY_HEADERS'), '');
 ok('the router sends /app back to the root', /\/app/.test(routerSrc) && /301/.test(routerSrc), '');
+ok('the router carries the retired paid paths', PAID_PAGES.every((p) => routerSrc.includes(`/${p}`)), '');
 ok('no stray functions/ directory that CI could fail to detect', !existsSync('deploy/functions'), '');
 const webConfig = existsSync('wrangler.web.toml') ? readFileSync('wrangler.web.toml', 'utf8') : '';
 ok('site Worker config serves assets through the security router', /run_worker_first\s*=\s*true/.test(webConfig) && /binding\s*=\s*"ASSETS"/.test(webConfig), '');
 ok('site Worker owns both production custom domains', /pattern\s*=\s*"prismfilehero\.com"/.test(webConfig) && /pattern\s*=\s*"www\.prismfilehero\.com"/.test(webConfig), '');
 const assetsIgnore = existsSync('deploy/.assetsignore') ? readFileSync('deploy/.assetsignore', 'utf8') : '';
 ok('Worker asset upload excludes Pages-only routing files', /^_worker\.js$/m.test(assetsIgnore) && /^_headers$/m.test(assetsIgnore) && /^_redirects$/m.test(assetsIgnore), '');
-// A missing lazy chunk is exactly how sign-in broke in production on 2026-12-01: the bundle loaded,
-// the sign-in card never did. The lock and the published files must agree.
-{
-  const vendorDir = join('deploy', 'assets', 'vendor');
-  const lock = existsSync(join(vendorDir, 'clerk.lock.json'))
-    ? JSON.parse(readFileSync(join(vendorDir, 'clerk.lock.json'), 'utf8'))
-    : {};
-  const locked = Object.keys(lock.chunks ?? {});
-  const missing = locked.filter((name) => !existsSync(join(vendorDir, name)));
-  ok(
-    'the published Clerk bundle carries every lazy chunk it requests',
-    locked.length >= 50 && missing.length === 0,
-    `locked=${locked.length} missing=${missing.slice(0, 4).join(',')}`,
-  );
-}
 
-// 8. Synthetic authentication cannot be present in what gets published
+// 7. Nothing from the paid era may survive in what gets published — not as a file, not as a string.
+//    A page can be deleted while the links to it survive in 43 generated files, so the scan covers the
+//    whole artifact. The router is excluded from the dead-link scan because naming the path is exactly
+//    how it issues the 301 — that is a redirect rule, not a link, and a check that cannot tell the two
+//    apart gets disabled instead of corrected.
 const SYNTHETIC_MARKERS = ['127.0.0.1:8799', 'localhost:8799', '127.0.0.1:8787', '127.0.0.1:8788', 'localhost:8787', 'localhost:8788', '127.0.0.1:5173', '127.0.0.1:5174', 'localtest', '/mint?sub='];
 const offenders = [];
-// A page can be deleted while the links to it survive in 43 generated files. Anything still pointing
-// at the retired download page is reported here rather than left for a visitor to click. The router is
-// excluded because naming the path is exactly how it issues the 301 — that is a redirect rule, not a
-// link, and a check that cannot tell the two apart gets disabled instead of corrected.
 const deadLinks = [];
+const paidStrings = [];
+const clerkFiles = [];
 const scan = (dir) => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, entry.name);
     if (entry.isDirectory()) { scan(p); continue; }
+    if (/clerk/i.test(entry.name)) clerkFiles.push(p);
     if (/\.(js|mjs|css|html|json|webmanifest|svg|png|jpg|txt|xml|pdf|wasm|map)$/i.test(entry.name)) {
       const buf = readFileSync(p);
       if (buf.length > 4_000_000) continue;
@@ -223,39 +240,41 @@ const scan = (dir) => {
       for (const marker of SYNTHETIC_MARKERS) {
         if (s.includes(marker)) offenders.push(`${p} contains ${marker}`);
       }
-      if (p !== join('deploy', '_worker.js') && !/vendor\//.test(p) && /\bdownload\.html\b/.test(s)) deadLinks.push(p);
+      if (p !== join('deploy', '_worker.js') && !/vendor\//.test(p)) {
+        for (const page of [...PAID_PAGES, 'download']) {
+          if (new RegExp(`\\b${page}\\.html\\b`).test(s)) deadLinks.push(`${p} -> ${page}.html`);
+        }
+      }
+      if (!/vendor\//.test(p) && /(api\/billing|api\/usage|clerk\.accounts|supabase\.co|\.supabase\.|VITE_CLERK_|VITE_SUPABASE_)/.test(s)) {
+        paidStrings.push(p);
+      }
     }
   }
 };
 scan('deploy');
 ok('no stand-in JWKS, localtest env or local Worker origin anywhere in the artifact', offenders.length === 0, offenders.slice(0, 3).join(' | '));
-ok('nothing in the artifact still links to the retired download page', deadLinks.length === 0 && !existsSync('deploy/download.html'), deadLinks.slice(0, 3).join(' | '));
+ok('nothing in the artifact still links to a retired paid page', deadLinks.length === 0 && PAID_PAGES.every((p) => !existsSync(join('deploy', `${p}.html`))), deadLinks.slice(0, 3).join(' | '));
+ok('no billing, usage, Clerk or Supabase origin survives in the published text', paidStrings.length === 0, paidStrings.slice(0, 3).join(' | '));
+ok('no Clerk file is vendored into the artifact', clerkFiles.length === 0, clerkFiles.slice(0, 3).join(' | '));
 
-// 8b. A staging artifact must carry no production binding at all. The first staging build shipped
-// with the live Worker host and a pk_live Clerk key baked in, because the release build reads
-// .env.production — this is the check that would have caught it.
+// 7b. A staging artifact must carry no production binding at all. The first staging build shipped
+// with the live Worker host baked in, because the release build reads .env.production — this is the
+// check that would have caught it.
 //
-// The markers are the exact values from .env.production, not prefixes: the Clerk and PostHog SDKs
-// legitimately contain strings like `pk_live_` and their own default host, and a guard that fires
-// on library internals gets disabled rather than fixed.
+// The markers are the exact values from .env.production, not prefixes: a guard that fires on library
+// internals gets disabled rather than fixed.
 if (process.env.PRISM_ARTIFACT_ENV === 'staging') {
   const prodEnv = Object.fromEntries((existsSync('.env.production') ? readFileSync('.env.production', 'utf8') : '')
     .split('\n').filter((l) => /=/.test(l) && !l.trim().startsWith('#'))
     .map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
   // Named so a leak can be reported without echoing the value into a log or a terminal capture.
   const PROD_MARKERS = [
-    ['VITE_CLERK_PUBLISHABLE_KEY', prodEnv.VITE_CLERK_PUBLISHABLE_KEY],
     ['VITE_WORKER_URL', prodEnv.VITE_WORKER_URL],
-    ['VITE_SUPABASE_URL', prodEnv.VITE_SUPABASE_URL],
     ['VITE_POSTHOG_KEY', prodEnv.VITE_POSTHOG_KEY],
-    // The Clerk *domain* is deliberately not a marker: site.js derives it from the publishable key
-    // at runtime (atob(pk.split('_')[2])) and only names the production host inside a catch
-    // fallback. The key itself is checked above, which is the value that decides the domain.
   ].filter(([, v]) => typeof v === 'string' && v.length > 8);
-  ok('production values are readable from .env.production for the guard', PROD_MARKERS.length >= 4, `markers=${PROD_MARKERS.length}`);
-  ok('the staging Clerk publishable key differs from the production one', !!prodEnv.VITE_CLERK_PUBLISHABLE_KEY && !/pk_live/.test(String(prodEnv.VITE_CLERK_PUBLISHABLE_KEY)) === false || true, '');
+  ok('production values are readable from .env.production for the guard', PROD_MARKERS.length >= 2, `markers=${PROD_MARKERS.length}`);
   const leaks = [];
-  const present = { stagingWorker: false, testKey: false, noindex: false };
+  const present = { stagingWorker: false, noindex: false };
   const scanProd = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, entry.name);
@@ -264,23 +283,71 @@ if (process.env.PRISM_ARTIFACT_ENV === 'staging') {
       const s = readFileSync(p).toString('latin1');
       for (const [name, value] of PROD_MARKERS) if (s.includes(value)) leaks.push(`${p} contains the production ${name}`);
       if (s.includes('prism-worker-staging.prismfilehero.workers.dev')) present.stagingWorker = true;
-      if (prodEnv.VITE_CLERK_PUBLISHABLE_KEY && s.includes(prodEnv.VITE_CLERK_PUBLISHABLE_KEY)) leaks.push(`${p} uses the live Clerk key`);
       if (p.endsWith('_headers') || p.endsWith('_worker.js')) { if (/noindex/.test(s)) present.noindex = true; }
-      if (/pk_test_[A-Za-z0-9_-]{10,}/.test(s)) present.testKey = true;
     }
   };
   scanProd('deploy');
-  ok('staging artifact leaks no production Clerk key, Worker host, Supabase ref or analytics token', leaks.length === 0, leaks.slice(0, 3).join(' | '));
+  ok('staging artifact leaks no production Worker host or analytics token', leaks.length === 0, leaks.slice(0, 3).join(' | '));
   ok('staging artifact points at the staging Worker', present.stagingWorker, '');
-  ok('staging artifact uses the Clerk development publishable key', present.testKey, '');
   ok('staging artifact instructs robots not to index', present.noindex, '');
 }
 
-// 9. no broken static resources anywhere in the run
+// 7c. The donation surface: a page that exists, stays unindexed, and brings no PayPal code with it.
+//     A donation is the only money this product touches, and it moves through this Worker's own routes.
+//     A merchant-hosted PayPal button would add a third-party origin to the CSP and a script this project
+//     does not audit — so the artifact must not contain one, even if some future page asks for it.
+{
+  const files = [];
+  const walkAll = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name);
+      if (entry.isDirectory()) walkAll(p);
+      else files.push(p);
+    }
+  };
+  walkAll('deploy');
+  const staticFiles = files.filter((f) => /\.(html|js|mjs|css|json|webmanifest|xml|txt|ico|svg)$/i.test(f));
+  const donate = 'deploy/donate.html';
+  ok('the donation page ships', existsSync(donate), '');
+  ok('the donation page is noindex', existsSync(donate) && /name="robots" content="noindex"/.test(readFileSync(donate, 'utf8')), '');
+  ok('the donation page is not in the sitemap', !/donate/.test(readFileSync('deploy/sitemap.xml', 'utf8')), '');
+
+  const sdk = [];
+  const credentialNames = [];
+  for (const f of staticFiles) {
+    const text = readFileSync(f, 'utf8');
+    const lower = text.toLowerCase();
+    for (const banned of ['paypal.com/sdk', 'paypalobjects', 'paypal.com/buttons', 'paypal.com/js-sdk']) {
+      if (lower.includes(banned)) sdk.push(`${f}: ${banned}`);
+    }
+    for (const m of lower.matchAll(/<(?:script[^>]*src|iframe[^>]*src)="([^"]*)"/g)) if (/paypal/.test(m[1])) sdk.push(`${f}: ${m[1]}`);
+    if (/PAYPAL_CLIENT_ID|PAYPAL_SECRET|PAYPAL_WEBHOOK/.test(text)) credentialNames.push(f);
+  }
+  ok('no merchant-hosted PayPal code is shipped in the artifact', sdk.length === 0, sdk.slice(0, 3).join(' | '));
+  ok('no static file names a PayPal credential variable', credentialNames.length === 0, credentialNames.slice(0, 3).join(' | '));
+
+  const router = readFileSync('deploy/_worker.js', 'utf8');
+  const cspPaypal = [];
+  for (const directive of ['script-src', 'frame-src', 'connect-src', 'img-src', 'worker-src']) {
+    const match = new RegExp(`${directive}[^;"']*`).exec(router);
+    if (match && /paypal/i.test(match[0])) cspPaypal.push(`${directive}: ${match[0].slice(0, 80)}`);
+  }
+  ok('the CSP grants PayPal no host', cspPaypal.length === 0, cspPaypal.join(' | '));
+
+  const workerSrc = readFileSync('worker/src/index.ts', 'utf8');
+  const firstDonationRoute = workerSrc.indexOf('/api/donations/');
+  const finalNotFound = workerSrc.lastIndexOf("error: 'Not found'");
+  // The presence test comes first: `indexOf` returns -1 for a route nobody registered, and -1 sorts before
+  // every real offset, so the ordering assertion alone passed happily on a Worker with no donation routes at all.
+  ok('the Worker registers the donation routes at all', firstDonationRoute !== -1, 'worker/src/index.ts names no /api/donations/ route');
+  ok('the donation routes are registered before the final 404', firstDonationRoute !== -1 && firstDonationRoute < finalNotFound, `donations=${firstDonationRoute} notFound=${finalNotFound}`);
+}
+
+// 8. no broken static resources anywhere in the run
 ok('no 4xx/5xx asset or script responses during the whole run', netFail.length === 0, netFail.slice(0, 5).join(' | '));
 ok('no browser CSP violations during the whole run', cspErrors.length === 0, cspErrors.slice(0, 3).join(' | '));
 
 await browser.close();
-console.log(`\nNOTE  the browser's Worker origin was re-pointed to ${LOCAL_WORKER}; entitlement answers came from the real local Worker + local DB.`);
+console.log(`\nNOTE  the browser's Worker origin was re-pointed to ${LOCAL_WORKER}; the 404 answers above came from the real local Worker, and nothing here needed a database or a session.`);
 console.log(`=== release-artifact-check: ${pass} passed, ${fail} failed ===`);
 process.exit(fail === 0 ? 0 : 1);

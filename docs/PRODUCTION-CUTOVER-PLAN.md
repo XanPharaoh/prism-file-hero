@@ -1,5 +1,11 @@
 # Prism File Hero — Production Cutover Plan
 
+<!-- Superseded 2026-12-03 -->
+> **Superseded 2026-12-03 by the community pivot.** Prism File Hero is now a free,
+> browser-only project: its billing, auth, and ledger cutover items were reversed; Clerk and the paid ledger are being retired. Nothing here is to be implemented from. The current design is
+> `docs/superpowers/specs/2026-12-03-community-edition-design.md` and the work is plans A–D under
+> `docs/superpowers/plans/community/`. Kept because the reasoning is still worth reading.
+
 Approved by the product owner on 2026-10-14. Executed from commit `bcb8607` on `main`.
 
 This document is the executable contract. The commands below are the ones that actually run against

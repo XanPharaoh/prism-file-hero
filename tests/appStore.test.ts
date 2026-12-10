@@ -10,11 +10,6 @@ beforeEach(() => {
     searchQuery: '',
     batch: [],
     isProcessing: false,
-    user: null,
-    isPremium: false,
-    showAuthModal: false,
-    showUpgradeCTA: false,
-    showHistory: false,
     isDragging: false,
     isMobileMenuOpen: false,
     extractedTransactions: [],
@@ -41,11 +36,6 @@ describe('App Store', () => {
     expect(state.searchQuery).toBe('');
     expect(state.batch).toEqual([]);
     expect(state.isProcessing).toBe(false);
-    expect(state.user).toBeNull();
-    expect(state.isPremium).toBe(false);
-    expect(state.showAuthModal).toBe(false);
-    expect(state.showUpgradeCTA).toBe(false);
-    expect(state.showHistory).toBe(false);
     expect(state.isDragging).toBe(false);
     expect(state.isMobileMenuOpen).toBe(false);
     expect(state.extractedTransactions).toEqual([]);
@@ -134,40 +124,7 @@ describe('App Store', () => {
     });
   });
 
-  describe('Auth state', () => {
-    it('should set user', () => {
-      const mockUser = { id: 'test-user-id', email: 'test@example.com' } as any;
-      useAppStore.getState().setUser(mockUser);
-      expect(useAppStore.getState().user).toEqual(mockUser);
-    });
-
-    it('should set user to null', () => {
-      useAppStore.getState().setUser(null);
-      expect(useAppStore.getState().user).toBeNull();
-    });
-
-    it('should set isPremium', () => {
-      useAppStore.getState().setIsPremium(true);
-      expect(useAppStore.getState().isPremium).toBe(true);
-    });
-  });
-
   describe('UI state', () => {
-    it('should set showAuthModal', () => {
-      useAppStore.getState().setShowAuthModal(true);
-      expect(useAppStore.getState().showAuthModal).toBe(true);
-    });
-
-    it('should set showUpgradeCTA', () => {
-      useAppStore.getState().setShowUpgradeCTA(true);
-      expect(useAppStore.getState().showUpgradeCTA).toBe(true);
-    });
-
-    it('should set showHistory', () => {
-      useAppStore.getState().setShowHistory(true);
-      expect(useAppStore.getState().showHistory).toBe(true);
-    });
-
     it('should set isDragging', () => {
       useAppStore.getState().setIsDragging(true);
       expect(useAppStore.getState().isDragging).toBe(true);

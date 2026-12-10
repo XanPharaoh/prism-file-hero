@@ -10,12 +10,12 @@
  *   - every advertised slug appears here (nothing advertised is silently dropped),
  *   - `siteSlug` (when declared) exists as a real runner in tool.js,
  *   - `appId` (when declared) exists as a real handler in toolRegistry,
- *   - any tool that claims browser/web-ai execution HAS a site runner.
+ *   - any tool that claims browser execution HAS a site runner.
  * An entry whose `appId` is null is an EXPLICIT "no app handler yet" — a declared gap,
  * never a dangling reference to a handler that does not exist.
  */
 
-export type Exec = 'browser' | 'desktop' | 'offline' | 'web-ai' | 'android';
+export type Exec = 'browser' | 'desktop' | 'offline' | 'android';
 
 export interface CatalogTool {
   id: string;          // canonical id
@@ -24,14 +24,12 @@ export interface CatalogTool {
   appId: string | null;    // toolRegistry id, or null if there is no app handler yet
   family: string;
   exec: Exec[];
-  /** Real implementation location when not a registry handler (pipeline module / AI). */
+  /** Real implementation location when not a registry handler (pipeline module). */
   impl?: string;
-  /** Site AI adapter present in tool.js (calls the Worker /api/ai for this slug). */
-  siteAi?: boolean;
   /**
-   * Accurate site availability: a tool is browser-executable on the site only if it has a live
-   * runner OR a site AI adapter. Recorded so the UI/tests never overclaim. A tool that is app-
-   * or Worker-only must NOT carry a `browser` claim.
+   * Accurate site availability: a tool is browser-executable on the site only when it has a live
+   * runner. Recorded so the UI/tests never overclaim. A tool that is app- or Worker-only must NOT
+   * carry a `browser` claim.
    */
   siteExecutable?: boolean;
   /**
@@ -55,14 +53,13 @@ export const TOOL_CATALOG: CatalogTool[] = [
   { id: 'header-footer', siteSlug: 'header-and-footer', runner: 'header-and-footer', appId: 'header-footer', family: 'Organize', exec: ['desktop', 'offline'] },
   { id: 'n-up', siteSlug: 'multi-page-layout', runner: 'multi-page-layout', appId: 'n-up', family: 'Organize', exec: ['desktop', 'offline'] },
   { id: 'stamp', siteSlug: 'add-stamp-badge', runner: 'add-stamp-badge', appId: 'stamp', family: 'Organize', exec: ['desktop', 'offline'] },
-  { id: 'remove-blank-pages', siteSlug: 'remove-blank-pages', runner: 'remove-blank-pages', appId: 'remove-blank-pages', family: 'Organize', exec: ['desktop', 'offline'] },
+  { id: 'remove-blank-pages', siteSlug: 'remove-blank-pages', runner: 'remove-blank-pages', appId: 'remove-blank-pages', family: 'Optimize', exec: ['desktop', 'offline'] },
 
   // Convert
-  { id: 'pdf-to-excel', siteSlug: 'pdf-to-excel', runner: 'pdf-to-excel', appId: 'pdf-to-excel', family: 'Convert', exec: ['desktop', 'web-ai'] },
-  { id: 'pdf-to-word', siteSlug: 'pdf-to-word', runner: 'pdf-to-word', appId: 'pdf-to-word', family: 'Convert', exec: ['desktop', 'web-ai'] },
-  { id: 'pdf-to-docx', siteSlug: 'pdf-to-word', runner: null, appId: 'pdf-to-docx', family: 'Convert', exec: ['desktop'] },
+  { id: 'pdf-to-excel', siteSlug: 'pdf-to-excel', runner: 'pdf-to-excel', appId: 'pdf-to-excel', family: 'Convert', exec: ['browser', 'desktop'] },
+  { id: 'pdf-to-word', siteSlug: 'pdf-to-word', runner: 'pdf-to-word', appId: 'pdf-to-docx', family: 'Convert', exec: ['browser', 'desktop'] },
   { id: 'pdf-to-text', siteSlug: 'pdf-to-plain-text', runner: 'pdf-to-plain-text', appId: 'pdf-to-text', family: 'Convert', exec: ['browser', 'desktop', 'offline'] },
-  { id: 'pdf-to-md', siteSlug: 'pdf-to-markdown', runner: 'pdf-to-markdown', appId: 'ocr-to-md', family: 'Convert', exec: ['web-ai', 'desktop'] },
+  { id: 'pdf-to-md', siteSlug: 'pdf-to-markdown', runner: 'pdf-to-markdown', appId: null, family: 'Convert', exec: ['browser', 'desktop'] },
   { id: 'pdf-to-jpg', siteSlug: 'pdf-to-jpg', runner: 'pdf-to-jpg', appId: 'pdf-to-jpg', family: 'Convert', exec: ['browser', 'desktop', 'offline'] },
   { id: 'jpg-to-pdf', siteSlug: 'jpg-to-pdf', runner: 'jpg-to-pdf', appId: 'jpg-to-pdf', family: 'Convert', exec: ['browser', 'desktop', 'android', 'offline'] },
   { id: 'extract-images', siteSlug: 'extract-images', runner: 'extract-images', appId: 'extract-images', family: 'Convert', exec: ['desktop', 'offline'] },
@@ -73,37 +70,27 @@ export const TOOL_CATALOG: CatalogTool[] = [
   { id: 'crop-resize', siteSlug: 'crop-and-resize', runner: 'crop-and-resize', appId: 'crop-resize', family: 'Optimize', exec: ['desktop', 'offline'] },
   { id: 'scan-effect', siteSlug: 'scanner-paper-look', runner: 'scanner-paper-look', appId: 'scan-effect', family: 'Optimize', exec: ['desktop', 'android', 'offline'] },
   { id: 'invert-colors', siteSlug: 'invert-colors', runner: 'invert-colors', appId: 'invert-colors', family: 'Optimize', exec: ['desktop', 'offline'] },
-  { id: 'flatten', siteSlug: 'flatten-pdf', runner: 'flatten-pdf', appId: 'flatten-pdf', family: 'Optimize', exec: ['desktop', 'offline'] },
+  { id: 'flatten', siteSlug: 'flatten-pdf', runner: 'flatten-pdf', appId: 'flatten-pdf', family: 'Security', exec: ['desktop', 'offline'] },
 
   // Security
   { id: 'protect', siteSlug: 'protect-pdf', runner: 'protect-pdf', appId: 'protect', family: 'Security', exec: ['desktop', 'offline'] },
   { id: 'unlock', siteSlug: 'unlock-pdf', runner: 'unlock-pdf', appId: 'unlock-pdf', family: 'Security', exec: ['desktop', 'offline'] },
-  { id: 'redact', siteSlug: 'redact-pdf', runner: 'redact-pdf', appId: 'redact', family: 'Security', exec: ['desktop', 'web-ai'] },
+  { id: 'redact', siteSlug: 'redact-pdf', runner: 'redact-pdf', appId: 'redact', family: 'Security', exec: ['browser', 'desktop'] },
   { id: 'watermark', siteSlug: 'watermark', runner: 'watermark', appId: 'watermark', family: 'Security', exec: ['desktop', 'offline'] },
   { id: 'metadata-edit', siteSlug: 'edit-metadata', runner: 'edit-metadata', appId: 'metadata-edit', family: 'Security', exec: ['browser', 'desktop', 'offline'] },
   { id: 'sanitize', siteSlug: 'sanitize-pdf', runner: 'sanitize-pdf', appId: 'sanitize', family: 'Security', exec: ['desktop', 'offline'] },
 
-  // OCR / AI Labs
-  { id: 'ocr-searchable', siteSlug: 'ocr-to-searchable-pdf', runner: 'ocr-to-searchable-pdf', appId: null, family: 'OCR', exec: ['desktop', 'web-ai', 'offline'] },
-  { id: 'ocr-to-md', siteSlug: 'ocr-to-markdown', runner: 'ocr-to-markdown', appId: 'ocr-to-md', family: 'OCR', exec: ['web-ai', 'desktop'] },
-  { id: 'ocr', siteSlug: 'ocr-to-markdown', runner: null, appId: 'ocr', family: 'OCR', exec: ['desktop'] },
-  // AI Labs — these four have a real site AI adapter (tool.js aiCall) + app handler.
-  { id: 'compare', siteSlug: 'compare-pdf', runner: 'compare-pdf', appId: 'compare', family: 'AI Labs', exec: ['web-ai', 'desktop'], siteAi: true, siteExecutable: true },
-  { id: 'grammar-check', siteSlug: 'grammar-and-spell-check', runner: 'grammar-and-spell-check', appId: 'grammar-check', family: 'AI Labs', exec: ['web-ai'], siteAi: true, siteExecutable: true },
-  { id: 'pdf-qa', siteSlug: 'pdf-qa-assistant', runner: 'pdf-qa-assistant', appId: 'pdf-qa', family: 'AI Labs', exec: ['web-ai'], siteAi: true, siteExecutable: true },
-  { id: 'pdf-summary', siteSlug: 'pdf-summary', runner: 'pdf-summary', appId: 'pdf-summary', family: 'AI Labs', exec: ['web-ai'], siteAi: true, siteExecutable: true },
+  // OCR
+  { id: 'ocr-searchable', siteSlug: 'ocr-to-searchable-pdf', runner: 'ocr-to-searchable-pdf', appId: 'ocr', family: 'OCR', exec: ['browser', 'desktop', 'offline'] },
+  { id: 'ocr-to-md', siteSlug: 'ocr-to-markdown', runner: 'ocr-to-markdown', appId: null, family: 'OCR', exec: ['browser', 'desktop'] },
 
-  // Finance — availability recorded HONESTLY. `siteExecutable:false` + no runner/adapter means
-  // the SITE cannot run them today (they open the desktop app). `impl` is where the capability
-  // actually lives; a null impl means it is NOT implemented anywhere (an advertised-but-missing
-  // capability the UI must not present as working).
-  { id: 'ledger-guard', siteSlug: 'ledger-guard', runner: 'ledger-guard', appId: null, family: 'Finance', exec: ['desktop', 'web-ai'], impl: 'services/ledgerGuard + reconciliationService', siteExecutable: true },
-  { id: 'bank-statement-to-xlsx', siteSlug: 'bank-statement-to-xlsx', runner: null, appId: 'pdf-to-excel', family: 'Finance', exec: ['desktop', 'web-ai'], impl: 'services/documentService (app only)', siteExecutable: false },
-  { id: 'vat-ready-workbooks', siteSlug: 'vat-ready-workbooks', runner: null, appId: null, family: 'Finance', exec: ['desktop', 'web-ai'], impl: 'pipeline/workbookPreProcessor.mjs (CLI; not a UI handler)', siteExecutable: false },
-  { id: 'per-client-rules-engine', siteSlug: 'per-client-rules-engine', runner: null, appId: null, family: 'Finance', exec: ['desktop'], impl: 'pipeline/clientRulesEngine.mjs (CLI; not a UI handler)', siteExecutable: false },
+  // Finance — `impl` is where the capability lives and `runner` is the local browser
+  // implementation shipped in Tasks A3/A4. `appId` is null where the app has no route of its
+  // own; the site runs these from the financial bundle either way.
+  { id: 'ledger-guard', siteSlug: 'ledger-guard', runner: 'ledger-guard', appId: null, family: 'Finance', exec: ['browser', 'desktop'], impl: 'services/ledgerGuard + reconciliationService', siteExecutable: true },
+  { id: 'bank-statement-to-xlsx', siteSlug: 'bank-statement-to-xlsx', runner: 'bank-statement-to-xlsx', appId: 'bank-statement-to-xlsx', family: 'Finance', exec: ['browser', 'desktop'], impl: 'services/documentService', siteExecutable: true },
   // NOT implemented anywhere — the site/app must present this as unavailable, not as a feature.
-  { id: 'industry-templates', siteSlug: 'industry-templates', runner: null, appId: null, family: 'Finance', exec: ['desktop'], impl: null, siteExecutable: false, available: false },
-  { id: 'portfolio-statements', siteSlug: 'portfolio-statements', runner: null, appId: 'portfolio-statements', family: 'Finance', exec: ['desktop', 'web-ai'], impl: 'services/investmentExtractService (app handler)', siteExecutable: false },
+  { id: 'portfolio-statements', siteSlug: 'portfolio-statements', runner: 'portfolio-statements', appId: 'portfolio-statements', family: 'Finance', exec: ['browser', 'desktop'], impl: 'services/investmentExtractService', siteExecutable: true },
 ];
 
 export const CATALOG_BY_SLUG: Record<string, CatalogTool> = (() => {

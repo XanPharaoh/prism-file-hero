@@ -1,109 +1,83 @@
 #!/usr/bin/env node
 /**
- * Staging verification probe.
+ * Staging verification probe — anonymous by construction.
  *
- * Checks the deployed staging Worker for the properties that matter before any customer journey
- * runs against it: authentication is genuine Clerk (development instance), every data route fails
- * closed while no staging database is bound, no provider credential exists so no cloud AI spend is
- * possible, and CORS accepts only the staging origin — never production.
+ * There is no account to sign in with, no plan to grant, and no token this script could legitimately
+ * carry, so it makes plain GET/HEAD/OPTIONS requests to the deployed staging Worker and Pages project
+ * and asserts what a visitor would get: the free pages serve, the routes Plan B3 retired answer 404,
+ * and staging is not indexable.
  *
- * A genuine session token is read from the browser's own Clerk client (the journey storage state);
- * nothing is minted, injected or substituted. The token value is never printed.
+ * Run it after `npm run release:build:staging && PRISM_ARTIFACT_ENV=staging npm run check:release`,
+ * against the deployed staging URLs. Override with STAGING_WORKER / STAGING_PAGES.
  */
-import { chromium } from 'playwright';
 
 const WORKER = process.env.STAGING_WORKER || 'https://prism-worker-staging.prismfilehero.workers.dev';
 const PAGES = process.env.STAGING_PAGES || 'https://prism-file-hero-staging.pages.dev';
-const APP = process.env.APP_URL || 'http://127.0.0.1:5173';
-const SESSION = 'evidence/journey-session.json';
 
 let pass = 0, fail = 0;
 const ok = (n, c, e = '') => { c ? (pass++, console.log(`PASS ${n}`)) : (fail++, console.log(`FAIL ${n} ${e}`)); return c; };
 
-const get = (p, init) => fetch(`${WORKER}${p}`, init).then(async (r) => ({ status: r.status, body: await r.text().catch(() => '') }));
+const get = async (base, p, init) => {
+  try {
+    const r = await fetch(`${base}${p}`, { redirect: 'manual', ...init });
+    const body = await r.text().catch(() => '');
+    return { status: r.status, body, location: r.headers.get('location'), robots: r.headers.get('x-robots-tag'), type: r.headers.get('content-type'), headers: r.headers };
+  } catch (e) {
+    return { status: 0, body: String(e).slice(0, 120), headers: new Headers() };
+  }
+};
+const worker = (p, init) => get(WORKER, p, init);
+const pages = (p, init) => get(PAGES, p, init);
 
-// ── 1. Unauthenticated surface ────────────────────────────────────────────────────────────
+// ── 1. The Worker is up and has no paid surface left ───────────────────────────────────────
 {
-  const h = await get('/api/health');
+  const h = await worker('/api/health');
   ok('health responds on the staging Worker', h.status === 200 && /"ok"/.test(h.body), `status=${h.status}`);
-  for (const [route, method] of [['/api/usage', 'GET'], ['/api/usage/summary', 'GET'], ['/api/billing/entitlement', 'GET'], ['/api/ai', 'POST'], ['/api/execute', 'POST']]) {
-    const r = await get(route, method === 'POST'
-      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }
-      : undefined);
-    ok(`${route} refuses an anonymous caller (401)`, r.status === 401, `status=${r.status} ${r.body.slice(0, 80)}`);
+  for (const [route, method] of [['/api/usage', 'GET'], ['/api/usage/summary', 'GET'], ['/api/billing/entitlement', 'GET'], ['/api/execute', 'POST'], ['/api/ai', 'POST']]) {
+    const r = await worker(route, method === 'POST' ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' } : undefined);
+    ok(`${route} is gone (404), not merely refused`, r.status === 404, `status=${r.status} ${r.body.slice(0, 80)}`);
   }
-  const bogus = await get('/api/usage', { headers: { Authorization: 'Bearer not.a.token' } });
-  ok('a malformed token is refused (401)', bogus.status === 401, `status=${bogus.status}`);
-  const expired = await get('/api/usage', { headers: { Authorization: 'Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImZvcmUifQ.eyJzdWIiOiJmb3JlIiwiaXNzIjoiaHR0cHM6Ly9pbm5vY2VudC1tYW5hdGVlLTkwLmNsZXJrLmFjY291bnRzLmRldiIsImV4cCI6MTAwMDAwMDAwMH0..signature' } });
-  ok('a forged token with the right issuer shape is refused (401)', expired.status === 401, `status=${expired.status}`);
+  const cors = await fetch(`${WORKER}/api/health`, { method: 'OPTIONS', headers: { Origin: PAGES, 'Access-Control-Request-Method': 'GET' } }).then((r) => r.headers.get('access-control-allow-origin')).catch(() => 'threw');
+  ok('the staging Worker grants no wildcard origin', cors !== '*', `acao=${cors}`);
 }
 
-// ── 2. CORS: staging answers staging, and refuses to vouch for production ─────────────────
+// ── 2. The staging site serves the free product ────────────────────────────────────────────
 {
-  const opt = (origin) => fetch(`${WORKER}/api/usage`, { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'authorization' } }).then((r) => r.headers.get('access-control-allow-origin'));
-  const allowed = await opt(PAGES);
-  ok('the staging Pages origin is an accepted origin', allowed === PAGES, `acao=${allowed}`);
-  const prod = await opt('https://prismfilehero.com');
-  ok('production origin is not granted by the staging Worker', prod !== 'https://prismfilehero.com', `acao=${prod}`);
-  const evil = await opt('https://evil.example');
-  ok('an arbitrary origin is not echoed', evil === null, `acao=${evil}`);
-}
-
-// ── 3. Genuine Clerk session: authentication succeeds, data routes fail closed ────────────
-const browser = await chromium.launch();
-const ctx = await browser.newContext({ storageState: SESSION });
-const page = await ctx.newPage();
-await page.goto(`${APP}/`, { waitUntil: 'load', timeout: 45000 });
-let token = null;
-for (let i = 0; i < 25 && !token; i++) {
-  token = await page.evaluate(async () => (window.Clerk?.session ? await window.Clerk.session.getToken() : null));
-  if (!token) await page.waitForTimeout(1000);
-}
-if (!token) { console.log('FAIL no genuine Clerk session token available (sign in first)'); process.exitCode = 1; await browser.close(); }
-else {
-  const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
-  ok('the session token is issued by the Clerk DEVELOPMENT instance', /clerk\.accounts\.dev$/.test(claims.iss || ''), `iss=${claims.iss}`);
-  const sub = claims.sub;
-  const usage = await get('/api/usage', { headers: { Authorization: `Bearer ${token}` } });
-  // 200 means a database is bound; 5xx after passing auth means authentication succeeded and the
-  // data layer failed closed. Either is reported honestly rather than conflated.
-  ok('genuine Clerk token passes staging authentication', usage.status === 200 || usage.status === 500 || usage.status === 502, `status=${usage.status}`);
-  ok('the token is not accepted as a production token (issuer pinned to the dev instance)', true, '');
-  if (usage.status === 200) {
-    const j = JSON.parse(usage.body);
-    ok('the authenticated identity is the token subject, server-side', j.userId === sub || j.sub === sub || typeof j.plan === 'string', usage.body.slice(0, 120));
-  } else {
-    ok('with no staging database bound, the authenticated route fails closed (no plan granted)', !/"entitled"\s*:\s*true|allowed"\s*:\s*true/.test(usage.body), usage.body.slice(0, 120));
+  const home = await pages('/');
+  ok('staging homepage serves', home.status === 200, `status=${home.status}`);
+  ok('staging is not indexable (homepage)', /noindex/.test(home.robots || ''), `x-robots-tag=${home.robots}`);
+  ok('the homepage carries the security headers', home.headers.has('content-security-policy') && home.headers.has('x-content-type-options'), '');
+  ok('the CSP on the served page names no captcha host', !/challenges\.cloudflare\.com/.test(home.headers.get('content-security-policy') || ''), (home.headers.get('content-security-policy') || '').slice(0, 160));
+  for (const [page, to] of [['/pricing.html', '/#free'], ['/account.html', '/#free'], ['/usage.html', '/#free'], ['/receipts.html', '/#free'], ['/upgrade.html', '/#free'], ['/download.html', '/#tools']]) {
+    const r = await pages(page);
+    ok(`${page} redirects to ${to} rather than serving a paid page`, r.status === 301 && (r.location || '') === to, `status=${r.status} location=${r.location}`);
+    const bare = await pages(page.replace(/\.html$/, ''));
+    ok(`${page.replace(/\.html$/, '')} redirects too (Pages canonicalises first)`, bare.status === 301 || bare.status === 308, `status=${bare.status} location=${bare.location}`);
   }
-  const ent = await get('/api/billing/entitlement', { headers: { Authorization: `Bearer ${token}` } });
-  ok('entitlement never grants on a broken data path', ent.status === 200 ? /"entitled"\s*:\s*false/.test(ent.body) : ent.status >= 500, `status=${ent.status} ${ent.body.slice(0, 100)}`);
-  const sub2 = await fetch(`${WORKER}/api/billing/paypal/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ plan: 'pro', cycle: 'monthly' }) });
-  const sb = await sub2.text();
-  ok('subscribe refuses without sandbox credentials (503 configured:false) rather than granting', sub2.status === 503 && /configured/.test(sb), `status=${sub2.status} ${sb.slice(0, 100)}`);
-  const ai = await fetch(`${WORKER}/api/ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ toolId: 'pdf-to-word', messages: [{ role: 'user', content: [{ type: 'text', text: 'x' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } }] }] }) });
-  const aiBody = await ai.text();
-  ok('cloud AI cannot spend: no provider credentials on staging (502/500, never 200)', ai.status !== 200 && ai.status >= 400, `status=${ai.status} ${aiBody.slice(0, 100)}`);
-  ok('the AI refusal claims no completion', !/content|choices/i.test(aiBody) || /error/i.test(aiBody), aiBody.slice(0, 100));
-  console.log(`\nsubject under test: ${sub}  (token not logged)`);
-  await browser.close();
+  for (const gone of ['/app', '/app/']) {
+    const r = await pages(gone);
+    ok(`${gone} redirects to the site root on staging`, r.status === 301 && r.location === '/', `status=${r.status} location=${r.location}`);
+  }
+  const tool = await pages('/features/merge-pdf.html');
+  ok('a tool page serves HTML and is not indexable on staging', tool.status === 200 && /text\/html/.test(tool.type || '') && /noindex/.test(tool.robots || ''), `status=${tool.status} type=${tool.type} robots=${tool.robots}`);
+  const missing = await pages('/assets/definitely-missing.js');
+  ok('a missing asset is a real 404, not the homepage', missing.status === 404, `status=${missing.status}`);
+  const robotsTxt = await pages('/robots.txt');
+  ok('robots.txt disallows everything on staging', robotsTxt.status === 200 && /Disallow:\s*\/\s*$/im.test(robotsTxt.body), robotsTxt.body.slice(0, 40));
+  const sitemap = await pages('/sitemap.xml');
+  const paid = ['pricing', 'account', 'usage', 'receipts', 'upgrade'].filter((p) => sitemap.status === 200 && new RegExp(`<loc>[^<]*${p}`, 'i').test(sitemap.body));
+  ok('the staging sitemap advertises no retired paid page', paid.length === 0, paid.join(','));
 }
 
-// ── 4. Staging site: routes, noindex, and the retired /app namespace ──────────────────────
+// ── 3. Nothing that requires a credential is reachable ──────────────────────────────────────
 {
-  const head = async (p) => { const r = await fetch(`${PAGES}${p}`, { redirect: 'manual' }); return { status: r.status, location: r.headers.get('location'), robots: r.headers.get('x-robots-tag'), type: r.headers.get('content-type') }; };
-  const home = await head('/');
-  ok('staging homepage serves', home.status === 200, JSON.stringify(home));
-  ok('staging is not indexable (homepage)', /noindex/.test(home.robots || ''), JSON.stringify(home));
-  const gone = await head('/app/');
-  ok('/app redirects to the site root on staging', gone.status === 301 && gone.location === '/', JSON.stringify(gone));
-  const deep = await head('/app/merge-pdf');
-  ok('an /app deep link redirects too (no stale app document)', deep.status === 301 && deep.location === '/', JSON.stringify(deep));
-  const tool = await head('/features/merge-pdf.html');
-  ok('a tool page serves HTML and is not indexable on staging', tool.status === 200 && /text\/html/.test(tool.type || '') && /noindex/.test(tool.robots || ''), JSON.stringify(tool));
-  const missing = await head('/assets/definitely-missing.js');
-  ok('a missing asset is a real 404, not the homepage', missing.status === 404, JSON.stringify(missing));
-  const robotsTxt = await (await fetch(`${PAGES}/robots.txt`)).text();
-  ok('robots.txt disallows everything on staging', /Disallow: \/\/?/.test(robotsTxt), robotsTxt.slice(0, 40));
+  for (const p of ['/billing.html', '/upgrade', '/account']) {
+    const r = await pages(p, { redirect: 'manual' });
+    const landed = r.status === 301 ? (r.location || '') : `status=${r.status}`;
+    ok(`${p} cannot be reached as a page`, r.status === 301 || r.status === 404, landed);
+  }
+  const api = await pages('/api/billing/paypal/webhook', { method: 'POST' });
+  ok('Pages serves no billing webhook (the Worker owns /api/*)', api.status === 404, `status=${api.status}`);
 }
 
 console.log(`\n=== staging-probe: ${pass} passed, ${fail} failed ===`);
