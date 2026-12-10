@@ -88,12 +88,16 @@
     t.related = [];
   });
 
+  // The donate flow addresses the Worker through this one constant; the staging build re-points
+  // it in the copied artifact, which is why it must stay a plain assignment.
+  var WORKER = "https://prism-worker.prismfilehero.workers.dev";
+
   var by = {};
   TOOLS.forEach(function (t) { by[t.slug] = t; });
 
   g.PRISM = {
+    WORKER: WORKER,
     ALL: TOOLS,
-    bySlug: function (s) { return by[s]; },
-    groups: ["organize", "convert", "optimize", "security", "ocr", "financial"]
+    bySlug: function (s) { return by[s]; }
   };
 })(typeof window !== "undefined" ? window : globalThis);
