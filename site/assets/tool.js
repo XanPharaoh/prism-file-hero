@@ -696,7 +696,7 @@
     // Page count needs the PDF itself; an image or a non-PDF shows nothing rather than a wrong number.
     if (!/\.pdf$/i.test(file.name)) return Promise.resolve(null);
     return pdfJs().then(function (p) {
-      return p.getDocument({ data: file.arrayBuffer() }).promise.then(function (doc) {
+      return file.arrayBuffer().then(function (buf) { return p.getDocument({ data: new Uint8Array(buf) }).promise; }).then(function (doc) {
         var n = doc.numPages; doc.destroy(); return n;
       });
     }).catch(function () { return null; });
