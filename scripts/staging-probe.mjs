@@ -58,8 +58,11 @@ const pages = (p, init) => get(PAGES, p, init);
     const r = await pages(gone);
     ok(`${gone} redirects to the site root on staging`, r.status === 301 && r.location === '/', `status=${r.status} location=${r.location}`);
   }
-  const tool = await pages('/features/merge-pdf.html');
-  ok('a tool page serves HTML and is not indexable on staging', tool.status === 200 && /text\/html/.test(tool.type || '') && /noindex/.test(tool.robots || ''), `status=${tool.status} type=${tool.type} robots=${tool.robots}`);
+  // Pages canonicalises .html to the extensionless URL with a 308 (the product's own redirect ruling), so
+  // the page under test is the one a visitor lands on.
+  const toolHtml = await pages('/features/merge-pdf.html');
+  const tool = toolHtml.status === 308 ? await pages(toolHtml.location || '/features/merge-pdf') : toolHtml;
+  ok('a tool page serves HTML and is not indexable on staging', tool.status === 200 && /text\/html/.test(tool.type || '') && /noindex/.test(tool.robots || ''), `status=${toolHtml.status}->${tool.status} type=${tool.type} robots=${tool.robots}`);
   const missing = await pages('/assets/definitely-missing.js');
   ok('a missing asset is a real 404, not the homepage', missing.status === 404, `status=${missing.status}`);
   const robotsTxt = await pages('/robots.txt');
@@ -77,7 +80,9 @@ const pages = (p, init) => get(PAGES, p, init);
     ok(`${p} cannot be reached as a page`, r.status === 301 || r.status === 404, landed);
   }
   const api = await pages('/api/billing/paypal/webhook', { method: 'POST' });
-  ok('Pages serves no billing webhook (the Worker owns /api/*)', api.status === 404, `status=${api.status}`);
+  // A POST to a static path is 405 on Pages and 404 where the path has no asset: both mean no handler
+  // answers here, which is the property this check is about.
+  ok('Pages serves no billing webhook (the Worker owns /api/*)', api.status === 405 || api.status === 404, `status=${api.status}`);
 }
 
 console.log(`\n=== staging-probe: ${pass} passed, ${fail} failed ===`);

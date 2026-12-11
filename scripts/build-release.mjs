@@ -37,15 +37,21 @@ const REDIRECTS = {
   '/download.html': '/#tools', '/download': '/#tools',
   '/tools.html': '/#tools', '/tools': '/#tools',
 };
+// Staging must never be indexed; the router has to carry the header itself because responses it
+// produces (the /app redirect) bypass _headers.
+const NOINDEX = process.argv.includes('--noindex');
+// One Worker host per build: a staging artifact must not name the production Worker, and a production
+// artifact has no reason to name the staging one. The site reaches the Worker through PRISM.WORKER, which
+// the staging build re-points at the same host.
+const WORKER_HOST = NOINDEX ? 'https://prism-worker-staging.prismfilehero.workers.dev' : 'https://prism-worker.prismfilehero.workers.dev';
+// The origin the built site serves its own responses to. Was `ROBOTS ? "*" : apex`, which gave staging the
+// wildcard: production was never affected (its branch was the apex), but neither build may serve one now.
+const CORS_ORIGIN = NOINDEX ? 'https://prism-file-hero-staging.pages.dev' : 'https://prismfilehero.com';
 // 'unsafe-eval' stays for one measured reason: the vendored OCR worker (site/assets/vendor/tesseract/
 // tesseract-worker.min.js) calls `new Function`, and 'wasm-unsafe-eval' does not cover that. Nothing in
 // this artifact embeds a captcha or an identity widget, so no third-party script host is permitted and
 // frame-src has nothing left to allow.
-const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://prism-worker.prismfilehero.workers.dev https://prism-worker-staging.prismfilehero.workers.dev https://*.cloudflare.com https://app.posthog.com https://formspree.io; frame-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://formspree.io";
-// Staging must never be indexed; the router has to carry the header itself because responses it
-// produces (the /app redirect) bypass _headers.
-const NOINDEX = process.argv.includes('--noindex');
-
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' " + WORKER_HOST + " https://*.cloudflare.com https://app.posthog.com https://formspree.io; frame-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://formspree.io";
 const count = (dir) => { let n = 0, bytes = 0; const walk = (d) => { for (const f of readdirSync(d, { withFileTypes: true })) { const p = join(d, f.name); if (f.isDirectory()) walk(p); else { n++; bytes += statSync(p).size; } } }; walk(dir); return { n, bytes }; };
 
 if (!existsSync(join(ROOT, 'site', 'index.html'))) { console.error('site/index.html missing — refusing to publish a site with no marketing root.'); process.exit(1); }
@@ -67,7 +73,7 @@ writeFileSync(join(DEPLOY, '_worker.js'), [
   '// Prism File Hero release router: the marketing/tools site at /, /app retired to a redirect.',
   'const ROBOTS = ' + String(NOINDEX) + '; // set at build time by --noindex (staging)',
   'const REDIRECTS = ' + JSON.stringify(REDIRECTS) + ';',
-  'const CORS_ORIGIN = ROBOTS ? "*" : "https://prismfilehero.com";',
+  'const CORS_ORIGIN = ' + JSON.stringify(CORS_ORIGIN) + ';',
   'const SECURITY_HEADERS = {',
   '  "access-control-allow-origin": CORS_ORIGIN,',
   '  "content-security-policy": ' + JSON.stringify(CSP) + ',',
@@ -137,7 +143,7 @@ if (NOINDEX) {
 // Browser hardening applies to production and staging. Staging adds noindex on top.
 writeFileSync(join(DEPLOY, '_headers'), [
   '/*',
-  ...(NOINDEX ? ['  Access-Control-Allow-Origin: *'] : ['  Access-Control-Allow-Origin: https://prismfilehero.com']),
+  '  Access-Control-Allow-Origin: ' + CORS_ORIGIN,
   `  Content-Security-Policy: ${CSP}`,
   '  X-Content-Type-Options: nosniff',
   '  Referrer-Policy: strict-origin-when-cross-origin',
