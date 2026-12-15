@@ -132,6 +132,9 @@ details[open] .faq-plus{transform:rotate(45deg);}
 
 #support-form select{box-sizing:border-box;width:100%;min-height:40px;background:var(--surface);border:1px solid var(--line-strong);border-radius:.6rem;padding:.55rem .7rem;color:var(--ink);font-family:'Outfit',ui-sans-serif,sans-serif;font-size:15px;}
 
+.donate-cta{display:inline-flex;align-items:center;gap:.55rem;}
+.paypal-mark{width:18px;height:18px;flex-shrink:0;}
+
 /* donation page: one form, five honest states */
 .donate-group{border:0;margin:0;padding:0;}
 .donate-group legend{font-family:'Outfit',ui-sans-serif,sans-serif;font-weight:600;font-size:15px;color:var(--ink);padding:0;margin-bottom:.6rem;}

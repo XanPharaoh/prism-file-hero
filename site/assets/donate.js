@@ -34,6 +34,7 @@
   var customRadio = document.getElementById("donate-custom-radio");
   var customInput = document.getElementById("donate-custom-amount");
   var customWrap = document.querySelector(".donate-custom");
+  var labelEl = document.getElementById("donate-label");
   if (!form || !button || !status) return;
 
   var params = new URLSearchParams(window.location.search);
@@ -73,14 +74,18 @@
     return picked && PRESETS[picked.value] ? picked.value : "5.00";
   }
 
+  function setLabel(text) {
+    (labelEl || button).textContent = text;
+  }
+
   function relabel() {
     if (customWrap) customWrap.hidden = !(customRadio && customRadio.checked);
     if (customRadio && customRadio.checked) {
       var custom = customAmount();
-      button.textContent = custom ? "Donate $" + custom.label + " with PayPal" : "Donate with PayPal";
+      setLabel(custom ? "Donate $" + custom.label + " with PayPal" : "Donate with PayPal");
       return;
     }
-    button.textContent = "Donate " + PRESETS[chosenAmount() || "5.00"] + " with PayPal";
+    setLabel("Donate " + PRESETS[chosenAmount() || "5.00"] + " with PayPal");
   }
 
   /** Only an https link on PayPal's own approval host may be followed, whatever any response said. */
