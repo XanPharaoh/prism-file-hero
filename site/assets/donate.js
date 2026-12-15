@@ -24,12 +24,15 @@
     unconfirmed: "PayPal did not confirm this donation. No donation was captured.",
     unknown: "We couldn’t confirm this donation right now. Check your PayPal activity before trying again.",
     failedStart: "Couldn’t start PayPal. Please try again.",
+    badAmount: "Enter an amount between $1 and $500.",
     didntOpen: "PayPal didn’t open. If you’re in an in-app browser, open this page in your phone’s browser.",
   };
 
   var form = document.getElementById("donate-form");
   var button = document.getElementById("donate-submit");
   var status = document.getElementById("donate-status");
+  var customRadio = document.getElementById("donate-custom-radio");
+  var customInput = document.getElementById("donate-custom-amount");
   if (!form || !button || !status) return;
 
   var params = new URLSearchParams(window.location.search);
@@ -48,13 +51,34 @@
     return worker + "/api/donations/paypal" + path;
   }
 
+  // Mirrors the Worker's rule (donationPolicy.ts): $1.00 to $500.00, canonical two decimals. The Worker is
+  // the authority; this only keeps an obviously invalid amount from starting a request.
+  function customAmount() {
+    if (!customRadio || !customRadio.checked) return null;
+    var raw = String((customInput && customInput.value) || "").trim();
+    var match = /^(\d{1,4})(?:\.(\d{1,2}))?$/.exec(raw);
+    if (!match) return null;
+    var cents = parseInt(match[1], 10) * 100 + (match[2] ? parseInt((match[2] + "00").slice(0, 2), 10) : 0);
+    if (cents < 100 || cents > 50000) return null;
+    return { value: (cents / 100).toFixed(2), label: cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2) };
+  }
+
   function chosenAmount() {
+    if (customRadio && customRadio.checked) {
+      var custom = customAmount();
+      return custom ? custom.value : null;
+    }
     var picked = form.querySelector('input[name="amount"]:checked');
     return picked && PRESETS[picked.value] ? picked.value : "5.00";
   }
 
   function relabel() {
-    button.textContent = "Donate " + PRESETS[chosenAmount()] + " with PayPal";
+    if (customRadio && customRadio.checked) {
+      var custom = customAmount();
+      button.textContent = custom ? "Donate $" + custom.label + " with PayPal" : "Donate with PayPal";
+      return;
+    }
+    button.textContent = "Donate " + PRESETS[chosenAmount() || "5.00"] + " with PayPal";
   }
 
   /** Only an https link on PayPal's own approval host may be followed, whatever any response said. */
@@ -71,13 +95,18 @@
   }
 
   function startDonation() {
+    var amount = chosenAmount();
+    if (!amount) {
+      say(COPY.badAmount);
+      return;
+    }
     createStarted = true;
     button.disabled = true;
     say("");
     fetch(api("/orders"), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ amount: chosenAmount() }),
+      body: JSON.stringify({ amount: amount }),
     })
       .then(function (response) {
         if (!response.ok) throw new Error("create refused");
@@ -137,10 +166,25 @@
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     if (createStarted || captureStarted) return;
+    if (!chosenAmount()) {
+      say(COPY.badAmount);
+      return;
+    }
     startDonation();
   });
 
   form.addEventListener("change", relabel);
+  if (customInput) {
+    customInput.addEventListener("input", function () {
+      if (customInput.value.trim() && customRadio && !customRadio.checked) customRadio.checked = true;
+      relabel();
+    });
+  }
+  if (customRadio) {
+    customRadio.addEventListener("change", function () {
+      if (customRadio.checked && customInput) customInput.focus();
+    });
+  }
 
   // A hidden page is not "still here": the navigation happened, or the tab is being frozen into the
   // back/forward cache. Either way the 8-second sentence is a claim this page can no longer make.

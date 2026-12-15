@@ -111,10 +111,47 @@ describe('the donation form', () => {
     const group = p.w.document.querySelector('#donate-amounts');
     expect(group?.tagName).toBe('FIELDSET');
     expect(group?.querySelector('legend')?.textContent?.trim()).toBe('Choose an amount');
-    const labels = [...group.querySelectorAll('label')].map((l: any) => l.textContent.trim());
-    expect(labels).toEqual(['$3', '$5', '$10']);
+    const labels = [...group.querySelectorAll('.donate-option')].map((l: any) => l.textContent.trim());
+    expect(labels).toEqual(['$3', '$5', '$10', 'Custom']);
     expect((p.w.document.querySelector('input[value="5.00"]') as HTMLInputElement).checked).toBe(true);
     expect(p.w.document.querySelector('input[value="10.00"]')).toBeTruthy();
+    p.w.close();
+  });
+
+  it('takes a custom amount: typing selects Custom, relabels the button, and sends it to the cent', async () => {
+    const p = boot('', () => Response.json({ orderId: '5O190127TN364715T', approvalUrl: 'https://www.paypal.com/checkoutnow?token=5O190127TN364715T' }));
+    const input = p.w.document.querySelector('#donate-custom-amount') as HTMLInputElement;
+    const radio = p.w.document.querySelector('#donate-custom-radio') as HTMLInputElement;
+    input.value = '7.50';
+    input.dispatchEvent(new p.w.Event('input', { bubbles: true }));
+    expect(radio.checked, 'typing an amount selects Custom').toBe(true);
+    expect(p.button().textContent?.trim()).toBe('Donate $7.50 with PayPal');
+    p.button().click();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(p.bodies[0]).toEqual({ amount: '7.50' });
+    p.w.close();
+  });
+
+  it('rounds a whole custom amount to two decimals and refuses anything outside $1-$500', async () => {
+    const p = boot('', () => Response.json({ orderId: '5O190127TN364715T', approvalUrl: 'https://www.paypal.com/checkoutnow?token=5O190127TN364715T' }));
+    const input = p.w.document.querySelector('#donate-custom-amount') as HTMLInputElement;
+    const radio = p.w.document.querySelector('#donate-custom-radio') as HTMLInputElement;
+    radio.checked = true;
+    radio.dispatchEvent(new p.w.Event('change', { bubbles: true }));
+    for (const bad of ['', '0.50', '501', 'abc']) {
+      input.value = bad;
+      input.dispatchEvent(new p.w.Event('input', { bubbles: true }));
+      p.button().click();
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(p.urls, 'an invalid custom amount must not start a request').toEqual([]);
+    expect(p.status()).toBe('Enter an amount between $1 and $500.');
+    input.value = '12';
+    input.dispatchEvent(new p.w.Event('input', { bubbles: true }));
+    expect(p.button().textContent?.trim()).toBe('Donate $12 with PayPal');
+    p.button().click();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(p.bodies[0]).toEqual({ amount: '12.00' });
     p.w.close();
   });
 

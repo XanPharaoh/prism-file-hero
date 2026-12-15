@@ -264,7 +264,7 @@ export default {
           if (!(await allowDonationCreate(counter, hashedIp))) return tooSoon();
           const parsed = DonationCreateSchema.safeParse(await readBoundedJson(request, 1024));
           if (!parsed.success || !isDonationAmount(parsed.data.amount)) {
-            return Response.json({ error: 'Choose one of the donation amounts' }, { status: 400, headers: cors });
+            return Response.json({ error: 'Choose a donation amount between $1 and $500' }, { status: 400, headers: cors });
           }
           try {
             const order = await createDonationOrder(env, parsed.data.amount, crypto.randomUUID());

@@ -25,22 +25,25 @@ describe('the donation policy', () => {
     expect(DONATION_MARKER).toBe('prism-community-donation-v1');
   });
 
-  it('accepts only a preset string', () => {
+  it('accepts the three presets and any canonical custom amount from $1.00 to $500.00', () => {
     for (const value of ['3.00', '5.00', '10.00']) {
       expect(isDonationAmount(value), `${value} is a preset`).toBe(true);
     }
+    for (const value of ['1.00', '1.01', '7.50', '25.00', '250.00', '499.99', '500.00']) {
+      expect(isDonationAmount(value), `${value} is a valid custom amount`).toBe(true);
+    }
   });
 
-  it('refuses every amount that is not exactly a preset string', () => {
-    for (const value of [5, '5', '5.00 ', '0.01', '1.00', '$5', {}, null, ['5.00'], undefined, '5,00', '10.0']) {
+  it('refuses anything that is not canonical or is outside the custom bounds', () => {
+    const bad = [5, '5', '5.00 ', '0.99', '0.01', '$5', {}, null, ['5.00'], undefined, '5,00', '10.0', '7.5',
+      '05.00', '007.00', '500.01', '500.1', '1000.00', '1.001', '-5.00', '+5.00', '1 000.00', '.50', '5.', ''];
+    for (const value of bad) {
       expect(isDonationAmount(value), `${JSON.stringify(value)} must not be a donation amount`).toBe(false);
     }
   });
 
   it('keeps a preset and its guard in step', () => {
     for (const value of DONATION_PRESETS) expect(isDonationAmount(value)).toBe(true);
-    // a client-supplied free amount is the failure mode the closed set exists to prevent
-    expect(isDonationAmount('250.00')).toBe(false);
   });
 
   it('recognises a PayPal Orders v2 id and nothing else', () => {

@@ -117,6 +117,16 @@ describe('POST /api/donations/paypal/orders', () => {
     expect(providerCalls.some((c) => c.endsWith(ORDER_ENDPOINT))).toBe(true);
   });
 
+  it('creates an order for a custom amount in the allowed range, to the cent', async () => {
+    stubPayPal();
+    const response = await post(CREATE_PATH, JSON.stringify({ amount: '7.50' }), env());
+    expect(response.status).toBe(200);
+    const call = (globalThis.fetch as any).mock.calls.find((c: any[]) => String(c[0]).endsWith(ORDER_ENDPOINT));
+    expect(call, 'no order request reached PayPal').toBeTruthy();
+    const sent = JSON.parse(String(call[1].body));
+    expect(sent.purchase_units[0].amount).toEqual({ currency_code: 'USD', value: '7.50' });
+  });
+
   it('refuses an unknown origin before touching the provider', async () => {
     stubPayPal();
     const response = await workerHandler.fetch(
@@ -135,7 +145,10 @@ describe('POST /api/donations/paypal/orders', () => {
 
   it('refuses every body that is not exactly one preset amount', async () => {
     const bad = [
-      '{"amount":"1.00"}',
+      '{"amount":"0.50"}',
+      '{"amount":"500.01"}',
+      '{"amount":"05.00"}',
+      '{"amount":"7.5"}',
       '{"amount":5}',
       '{"amount":"5.00","x":1}',
       'not json at all',
@@ -171,7 +184,7 @@ describe('POST /api/donations/paypal/orders', () => {
         new Request(`https://worker.example${CREATE_PATH}`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ amount: '1.00' }),
+          body: JSON.stringify({ amount: '0.50' }),
           // @ts-expect-error undici streaming body
           duplex: 'half',
         }),

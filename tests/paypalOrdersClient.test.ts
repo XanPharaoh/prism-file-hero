@@ -323,7 +323,7 @@ describe('captureDonationOrder', () => {
       { intent: 'AUTHORIZE' },
       { customId: 'wrong' },
       { currency: 'EUR' },
-      { value: '1.00' },
+      { value: '0.50' },
       { twoUnits: true },
       { status: 'PAYER_ACTION_REQUIRED' },
       { status: 'CREATED' },

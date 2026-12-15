@@ -140,7 +140,7 @@ function frontendBase(env: DonationEnv): string {
 }
 
 /**
- * Create a one-time donation order. The amount must already be one of the presets — a caller that forwards a
+ * Create a one-time donation order. The amount must already pass isDonationAmount — a caller that forwards a
  * free-form value would be asking this module to build a payment form, which is not what this product ships.
  */
 export async function createDonationOrder(
@@ -148,7 +148,7 @@ export async function createDonationOrder(
   amount: DonationAmount,
   requestId: string,
 ): Promise<{ orderId: string; approvalUrl: string }> {
-  if (!isDonationAmount(amount)) throw new DonationNotCapturableError('amount is not a donation preset');
+  if (!isDonationAmount(amount)) throw new DonationNotCapturableError('amount is not an allowed donation amount');
   const base = frontendBase(env);
   const id = requestId || crypto.randomUUID();
 
@@ -233,7 +233,7 @@ export async function captureDonationOrder(
   if (units.length !== 1) throw new DonationNotCapturableError('order does not hold exactly one purchase unit');
   if (unit.custom_id !== DONATION_MARKER) throw new DonationNotCapturableError('order is not a Prism community donation');
   if (amount.currency_code !== DONATION_CURRENCY) throw new DonationNotCapturableError('order currency is not USD');
-  if (!isDonationAmount(amount.value)) throw new DonationNotCapturableError('order amount is not a donation preset');
+  if (!isDonationAmount(amount.value)) throw new DonationNotCapturableError('order amount is not an allowed donation amount');
 
   if (order.status === 'APPROVED') {
     const { response, payload } = await call(
