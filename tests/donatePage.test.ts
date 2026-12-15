@@ -118,6 +118,14 @@ describe('the donation form', () => {
     p.w.close();
   });
 
+  it('offers a quiet way to the contact page when something is not working as intended', () => {
+    const p = boot();
+    const cta = p.w.document.querySelector('a.home-cta-quiet[href="/support"]') as HTMLAnchorElement;
+    expect(cta, 'the donate page lost its contact CTA').toBeTruthy();
+    expect(cta.textContent?.trim()).toBe('Something not working as intended? Contact us');
+    p.w.close();
+  });
+
   it('shows the custom amount field only while Custom is the chosen option', () => {
     const p = boot();
     const wrap = p.w.document.querySelector('.donate-custom') as HTMLElement;
