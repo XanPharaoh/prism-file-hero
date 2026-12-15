@@ -195,7 +195,7 @@ export async function validatePDF(file: File): Promise<PDFValidationResult> {
     // - If text layer found → can extract (FNB/generic path)
     // - If no text layer but pages not blank → can extract (OCR path)
     // - If no text layer AND all pages blank → only block if rendering succeeded AND not compression-related
-    // - If render failed OR blank due to compression → allow fallback to AI/Docling paths
+    // - If render failed OR blank due to compression → the local OCR and normalize paths still get a turn
     const renderIssues = renderFailed || blankLikelyDueToCompression;
     const definitelyEmpty = !hasTextLayer && allPagesBlank && !renderIssues;
     const canExtract = !definitelyEmpty;

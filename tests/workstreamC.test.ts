@@ -40,11 +40,7 @@ describe('Workstream C - Types, Store, Tool Registry & Page Preview Integration'
         metaProducer: '',
         stripMetadata: false,
         targetSize: 10,
-        ocrEngine: 'tesseract',
         unlockPassword: '',
-        qaQuestion: '',
-        summaryLength: 'medium',
-        summaryFocus: '',
         docxQuality: 'standard',
         blankPageThreshold: 0.05,
       },
@@ -66,11 +62,9 @@ describe('Workstream C - Types, Store, Tool Registry & Page Preview Integration'
       'remove-blank-pages',
       'flatten-pdf',
       'pdf-to-docx',
-      'pdf-qa',
-      'pdf-summary',
     ];
 
-    it('should have all 15 new tools registered in TOOL_REGISTRY', () => {
+    it('should have all 13 new tools registered in TOOL_REGISTRY', () => {
       for (const toolId of requiredNewTools) {
         const handler = getToolById(toolId);
         expect(handler, `Tool ${toolId} must be registered`).toBeDefined();
@@ -92,8 +86,8 @@ describe('Workstream C - Types, Store, Tool Registry & Page Preview Integration'
       expect(getToolById('flatten-pdf')?.category).toBe('Security');
       expect(getToolById('pdf-to-text')?.category).toBe('Convert');
       expect(getToolById('pdf-to-docx')?.category).toBe('Convert');
-      expect(getToolById('pdf-qa')?.category).toBe('AI Labs');
-      expect(getToolById('pdf-summary')?.category).toBe('AI Labs');
+      expect(getToolById('rotate')?.category).toBe('Organize');
+      expect(getToolById('protect')?.category).toBe('Security');
     });
   });
 
@@ -140,13 +134,11 @@ describe('Workstream C - Types, Store, Tool Registry & Page Preview Integration'
         metaSubject: 'Audited Statement',
         stripMetadata: true,
         targetSize: 20,
-        ocrEngine: 'gemini',
         deletePages: '1, 3-5',
         extractPages: '2, 4',
         reorderPages: '3, 1, 2',
         unlockPassword: 'SecretPassword123',
-        qaQuestion: 'What was total revenue in Q4?',
-        summaryLength: 'detailed',
+        docxQuality: 'high',
       });
 
       const updated = useAppStore.getState().toolOptions;
@@ -160,13 +152,11 @@ describe('Workstream C - Types, Store, Tool Registry & Page Preview Integration'
       expect(updated.metaSubject).toBe('Audited Statement');
       expect(updated.stripMetadata).toBe(true);
       expect(updated.targetSize).toBe(20);
-      expect(updated.ocrEngine).toBe('gemini');
       expect(updated.deletePages).toBe('1, 3-5');
       expect(updated.extractPages).toBe('2, 4');
       expect(updated.reorderPages).toBe('3, 1, 2');
       expect(updated.unlockPassword).toBe('SecretPassword123');
-      expect(updated.qaQuestion).toBe('What was total revenue in Q4?');
-      expect(updated.summaryLength).toBe('detailed');
+      expect(updated.docxQuality).toBe('high');
     });
   });
 });

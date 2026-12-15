@@ -254,8 +254,8 @@ describe('Robbie Accountants FNB Gold PDF (real fixture)', () => {
   });
 
   it('exports the real Robbie statement without spatial fallback data loss', async () => {
-    const tool = getToolById('pdf-to-excel');
-    if (!tool) throw new Error('pdf-to-excel tool missing');
+    const tool = getToolById('bank-statement-to-xlsx');
+    if (!tool) throw new Error('bank-statement-to-xlsx tool missing');
 
     const output = await tool.handler({ files: [loadRobbieFile()], options: {}, onProgress: vi.fn() });
     const reviewRows = (output.data as { rows: Record<string, unknown>[] }).rows;
@@ -313,8 +313,8 @@ describe('root Test.pdf FNB native text regression', () => {
       throw new Error(`Test.pdf missing at ${ROOT_TEST_PDF}`);
     }
 
-    const tool = getToolById('pdf-to-excel');
-    if (!tool) throw new Error('pdf-to-excel tool missing');
+    const tool = getToolById('bank-statement-to-xlsx');
+    if (!tool) throw new Error('bank-statement-to-xlsx tool missing');
 
     const file = new File([fs.readFileSync(ROOT_TEST_PDF)], 'Test.pdf', { type: 'application/pdf' });
     const output = await tool.handler({ files: [file], options: {}, onProgress: vi.fn() });

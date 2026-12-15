@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import PopularToolsGrid from '../../src/components/home/PopularToolsGrid';
+import { TOOL_REGISTRY } from '../../src/registry/toolRegistry';
 
 describe('PopularToolsGrid', () => {
   it('renders all 6 top tools with descriptions', () => {
@@ -13,7 +14,7 @@ describe('PopularToolsGrid', () => {
     expect(screen.getByText('Compress PDF')).toBeDefined();
     expect(screen.getByText('Sign & Redact')).toBeDefined();
     expect(screen.getByText('Bank Statement Extraction')).toBeDefined();
-    expect(screen.getByText('Bank Statement to Excel')).toBeDefined();
+    expect(screen.getByText('PDF to Excel')).toBeDefined();
   });
 
   it('triggers tool selection on card click', () => {
@@ -28,7 +29,7 @@ describe('PopularToolsGrid', () => {
     const onToggle = vi.fn();
     render(<PopularToolsGrid onSelectTool={vi.fn()} onToggleAllTools={onToggle} />);
 
-    const btn = screen.getByRole('button', { name: /See All 37 PDF Tools/i });
+    const btn = screen.getByRole('button', { name: new RegExp(`See All ${TOOL_REGISTRY.length} PDF Tools`, 'i') });
     fireEvent.click(btn);
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
@@ -37,12 +38,17 @@ describe('PopularToolsGrid', () => {
     render(<PopularToolsGrid onSelectTool={vi.fn()} onToggleAllTools={vi.fn()} />);
 
     expect(screen.queryByLabelText('Search tools')).toBeNull();
-    expect(screen.getByRole('button', { name: /See All 37 PDF Tools/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: new RegExp(`See All ${TOOL_REGISTRY.length} PDF Tools`, 'i') })).toBeDefined();
   });
 
-  it('renders Pro badge for Bank Statement to Excel', () => {
-    render(<PopularToolsGrid onSelectTool={vi.fn()} onToggleAllTools={vi.fn()} />);
+  it('renders no paid badge and still selects the bank statement tool', () => {
+    const onSelect = vi.fn();
+    render(<PopularToolsGrid onSelectTool={onSelect} onToggleAllTools={vi.fn()} />);
 
-    expect(screen.getByText('Pro')).toBeDefined();
+    for (const paid of ['Pro', 'Upgrade', 'Pricing']) {
+      expect(screen.queryByText(paid), `found "${paid}"`).toBeNull();
+    }
+    fireEvent.click(screen.getByText('Bank Statement Extraction'));
+    expect(onSelect).toHaveBeenCalledWith('bank-statement-to-xlsx');
   });
 });

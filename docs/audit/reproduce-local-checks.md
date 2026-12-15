@@ -1,5 +1,14 @@
 # Reproducing the local checks from a fresh checkout
 
+<!-- Historical record — 2026-12-03 -->
+> **Historical record.** This was the recipe for the gates that needed a local Supabase and a Clerk stand-in,
+> measured while the product still billed users. The commands named below —
+> `supabase start`, `scripts/local-jwks.mjs`, `npm run tokens:local`, and the
+> `check:backend`/`check:privilege`/`check:quota`/`check:auth-isolation`/`check:checkout`/`check:paid-output`/
+> `check:schema-release` gates — were deleted with that product (Plan B, Task B5). For what the tree verifies
+> today, read `AGENTS.md` §2 and `docs/community-cutover-owner-actions.md`. The numbers below are not re-runnable
+> and must not be quoted as current.
+
 Everything here runs **locally only** (Docker containers bound to 127.0.0.1; a local, disposable
 Supabase project; a `wrangler dev` Worker reading gitignored `.dev.vars`). No production deploy, no
 remote DB writes, no paid AI, no third-party charges. Never point these at the linked remote

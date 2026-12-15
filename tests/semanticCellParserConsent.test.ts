@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseMatrixWithLLM } from '../services/semanticCellParser';
+import { parseMatrix } from '../services/semanticCellParser';
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('semantic cell parser cloud consent', () => {
-  it('maps rows locally and never calls the network when cloud AI is not explicitly enabled', async () => {
+describe('semantic cell parser maps offline', () => {
+  it('maps rows from the cell contents alone and never calls the network', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
-    const rows = await parseMatrixWithLLM(
+    const rows = parseMatrix(
       [
         ['01 Sep', 'Salary', '48 200,00', '112 480,14'],
         ['03 Sep', 'Card · Shoprite', '1 240,50', '111 239,64'],

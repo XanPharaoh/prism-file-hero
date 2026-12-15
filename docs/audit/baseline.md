@@ -2670,3 +2670,413 @@ crossed it yet. No real sign-in/dashboard session was driven on production after
 credentials used); receipts and the pause/stop flows were exercised against the local Worker and the
 preview. The retention-ladder pass 2 (discounted revise + 3-month auto-resume cron) remains
 spec-pending, with the live-catalog creation as a terminal handoff.
+
+## 2026-12-03 — Plan A finished: 36 browser-only tools, no cloud AI, measured in a real browser
+
+Plan A (`docs/superpowers/plans/community/A-community-catalogue-local-tools.md`, tasks A0–A9) moved the
+public product to 36 tools that run in the tab, on the visitor's file, with no account and no cloud AI
+provider anywhere in the Worker. Branch `community/a-catalogue`; nothing was deployed.
+
+**What the end-to-end gate caught (both were real, both are now fixed)**
+
+- `site/tools/generate-features.mjs` wrote a paywall into every tool page it generated: a
+  `Compare plans` link to `pricing.html` in the hero and a closing slab reading *"Unlimited runs,
+  advanced OCR and the AI suite are what Pro unlocks"* with an `Upgrade to Pro` button. 36 pages ×
+  5 forbidden strings = **180 hits**. The data-level scan in `tests/communityCatalogue.test.ts` could
+  not see it because the copy lives in the template, not in `features.data.js`. The template now
+  carries one `Use this tool` anchor and the line *"No install and no account · it runs in this tab,
+  on your file."*
+- `site/assets/tool.js` closed every failed run with *"Try the app for this file."* — a pointer at the
+  `/app` surface retired on 2026-11-30. The sentence is gone; the error keeps the real reason.
+
+**Gates, as measured for this entry**
+
+| Gate | Result |
+| :--- | :--- |
+| `npx tsc --noEmit` | exit 0 |
+| `npm run typecheck --prefix worker` | exit 0 |
+| `npm test` | 106 files, **1077 passed / 4 skipped of 1081**, exit 0 (the 4 informational `FAIL` strings in the log are the pre-existing evidence rows also present in the A0 baseline capture) |
+| `npm run build:financial` | exit 0, 1 chunk, 0 assets |
+| `node site/tools/generate-features.mjs` | **36** pages written, 0 stale removed |
+| `node site/tools/generate-sitemap.mjs` | sitemap.xml **40** urls |
+| `node site/tools/asset-version.mjs` | 0 pages needed a pin change, 9 distinct fingerprints |
+| `npm run check:asset-integrity` | exit 0 — 47 pages, 225 fingerprinted references, 182 SRI |
+| `node tests/e2e/financial-tools.mjs` | **17 passed, 0 failed**, 0 external requests |
+| `npm run release:build` | `deploy/` 163 files, 35,758,784 bytes |
+| `npm run check:release` | **44 passed, 0 failed** (default-env Worker on :8787; `PAGES_PORT=8791` because a stale preview server still holds :8790) |
+
+The two new tests were watched red first: the generated-page copy scan failed with the 180 hits above
+and passes now; `names no retired app when a run fails` failed against the old sentence
+(`1 failed | 20 skipped`) and passes with it removed.
+
+**What the browser run proves** (`tests/e2e/financial-tools.mjs`, Playwright over a static server on
+127.0.0.1 with every other host aborted, so no request can leave the machine)
+
+- `features/pdf-to-excel.html`: a text-layer PDF → a real download named `pdf-to-excel.xlsx` (6,401 bytes).
+- `features/bank-statement-to-xlsx.html`: `July 2026.pdf` with the default `Validated workbook` mode →
+  `bank-statement.xlsx` (9,241 bytes). With `Unverified draft` selected the page shows that label, and
+  the run answers with a file, a label, or an error — never silence.
+- `scanned-statement.pdf` is refused honestly: *"Couldn't run that here. This PDF is a scan with no
+  readable text layer. Run OCR to Searchable PDF first, then extract again."*
+- `features/portfolio-statements.html` mounts its uploader.
+- No console failure and no 4xx/5xx naming a worker or core asset (the pdf.js worker and the financial
+  bundle both load from disk), and no page body on any of the three carries sign-in / upgrade /
+  consent / premium wording. The 41 console messages the run collected are warnings from the pipeline
+  itself (Tailwind CDN notice, canvas `willReadFrequently`, and the scan's blank-page OCR retries); they
+  are printed by the script and not asserted on.
+- Evidence: `evidence/e2e-financial/{pdf-to-excel,bank-validated,bank-scanned-error,bank-draft-error,portfolio}.png`
+  and the two downloaded workbooks beside them (directory is git-ignored).
+
+Financial bundle at this commit: `site/assets/generated/financial-tools.js`, 5,548,766 bytes,
+sha256 `16f1ce37f5c6708c94e4a5455f35bded84b009d30e8f3ebb8c217b201a01f772` (build output, not in git).
+
+**Not proven, and not claimed:** production behaviour; no deploy performed. The nav still renders a
+`Sign in` chip outside `<main>` and a `Pricing` link — Plan B removes the account and pricing surfaces,
+and the e2e deliberately scopes its wording check to the page body. `npm run check:quota` is still red
+by design until Plan B tears the metering lists down. The Worker's internal-desktop device activation
+lost its only verifier with the AI route and awaits the owner's decision.
+
+## 2026-12-03 — Plan A final review: marketing copy, release CSP, and a browser proof for portfolio
+
+A fresh reviewer read the whole branch (`32217b7..3f6e1b0`, 11 commits) and found three things the
+per-task gates could not see. Each is now fixed with a test that failed first.
+
+**1. The 37→36 sweep was partial.** Task A5 updated the visible strings ("Browse all 37 tools" → 36 in
+`site/404.html`) but left the number in `<title>`/og/twitter meta tags and in one FAQ sentence, and left
+"Thirty-seven" in `site/index.html:107` and in the PWA description
+(`site/assets/site.webmanifest:4`). A visitor could read 37 on the tools page title while the page body
+said thirty-six. Measured before the fix: 7 numeric and 2 spelled-out stale counts.
+
+**2. Cloud AI survived on the public pages.** Nine sentences still advertised it — "Local tools run on
+your device; cloud AI is opt-in" (three times on the homepage), "the full AI suite", "Full AI Labs
+suite", "Highest AI-page and global caps" and a data-flow sentence on `site/pricing.html`, and "Cloud AI
+runs server-side only when you choose a tool that needs it" on `site/upgrade.html`. The AI Labs family is
+not in the catalogue (groups are organize/convert/optimize/security/ocr/financial), so these described a
+feature the product no longer has. The homepage's "and 30 more" was the same arithmetic error in another
+form: seven named actions plus 30 is 37, so it now reads "and 29 more".
+
+**3. The release CSP still allowed the retired AI provider.** `scripts/build-release.mjs:25` carried
+`https://integrate.api.nvidia.com` in `connect-src`, so every published response granted a browser
+permission for a host no code calls. The Worker scan in `tests/workerAiRemoval.test.ts` only read
+`worker/src`, `worker/wrangler.toml` and three site scripts, which is why it stayed green.
+
+New assertions, all RED before the fixes and GREEN after:
+
+| Test | RED measured | Now |
+| :--- | :--- | :--- |
+| `communityCatalogue.test.ts` → "states the catalogue count everywhere a count appears" | 7 stale counts | pass |
+| `communityCatalogue.test.ts` → "states the count in words as thirty-six, never an older number" | `assets/site.webmanifest: "Thirty-seven"`, `index.html: "Thirty-seven"` | pass |
+| `communityCatalogue.test.ts` → "promises no AI capability on any page" | 9 `AI` matches across `index/pricing/upgrade` | pass |
+| `workerAiRemoval.test.ts` → "keeps every retired provider out of the release CSP" | `['scripts/build-release.mjs: nvidia']` | pass |
+
+`legal.html` and `usage.html` are deliberately outside that scan: privacy wording is the owner's to
+approve, and `usage.html` is the signed-in dashboard that leaves with the accounts in Plan B. That
+exclusion is a test line, not a comment, so removing it is a visible decision.
+
+**4. The portfolio page had never been run in a browser.** Task A9 checked that its uploader renders.
+It now runs `features/portfolio-statements.html` against `July 2026.pdf` (a bank statement) and requires
+no download control plus a `.tool-error` naming holdings. To prove the two assertions bite,
+`site/assets/tool.js:622` was pointed at the bank runner: **17 passed / 2 failed**
+("a bank statement yields no workbook — 1 download control(s)", "the refusal names what is missing — no
+.tool-error"); restored, **19 passed / 0 failed**, twice, with `external requests blocked: 0`. No
+holdings-bearing statement PDF exists in `tests/fixtures` — all four are bank pages — so the portfolio
+*success* path is still only proven in vitest against the Sanlam/FNB layouts in
+`tests/investmentExtractService.test.ts`. A real portfolio statement is an owner action.
+
+While re-running that gate, one assertion flipped red on a single run and passed on the others: the
+console filter tested the string `404` against messages that embed the server's ephemeral port, and that
+run happened to bind `40451`. The filter now reads statuses from the collector's own `http <code>:`
+prefix instead of hunting a bare number in free text.
+
+**Not done, and why.** The internal desktop activation screen
+(`src/components/InternalActivationGate.tsx:45`) still says "unlimited runs"; that component is not in
+the published artifact and whether to keep internal activation at all is one of the three open owner
+decisions. `CHANGELOG.md` gets no entry — its last commit is 2026-10-26 and this file is the record.
+`.tool-result-note` still has no CSS rule, which is a styling pass for Plan C. The portfolio adapter
+still builds its workbook before reading the review flag; because that page has no Validated/draft
+control, `finOut()` labels the download "Unverified draft. …" whenever `requiresReview` is set, so the
+user gets a labelled file rather than a silent claim.
+
+| Gate | Result |
+| :--- | :--- |
+| `npx tsc --noEmit` | exit 0 |
+| `npm run typecheck --prefix worker` | exit 0 |
+| `npm test` | 106 files, 1082 passed / 4 skipped (1086), exit 0 |
+| `npm run check:asset-integrity` | exit 0 — 47 pages, 225 fingerprinted refs, 182 SRI-pinned |
+| `npm run release:build` | exit 0 — `nvidia` gone from `deploy/_worker.js` and `deploy/_headers` |
+| `PAGES_PORT=8791 npm run check:release` | 44 passed, 0 failed |
+| `node tests/e2e/financial-tools.mjs` | 19 passed, 0 failed, 0 external requests |
+
+## 2026-12-03 — Plan B finished: nothing in the tree bills, meters, or signs in
+
+Plan B removed the monetized product: the five paid pages, the Worker's account/billing/usage routes, the
+client's billing and quota code, the paid-era gates, and — with one forward migration — the ledger tables
+themselves. Everything below was measured on this tree, not carried from an earlier run.
+
+**The suite.** `npx vitest run --pool=threads --maxWorkers=2` → **94 files, 1002 passed / 0 failed / 5 skipped
+(1007)**, exit 0, 103.7 s. `npm run check:counts` accounts for the same 1007 across the same 94 files and
+passes, which is the independent proof that every test file on disk reported a result rather than being
+silently dropped. Against Plan A's close the net is +21 (`tests/releaseArtifactFree.test.ts`, Task B5) and +15
+(`tests/communitySchemaRetirement.test.ts`, Task B6); one of B6's 15 is the opt-in live-schema case and is the
+skip that shows here.
+
+**The gates.**
+
+| Gate | Result |
+| :--- | :--- |
+| `npx tsc --noEmit` | exit 0 |
+| `npm run typecheck --prefix worker` | exit 0 |
+| `npm test` | 94 files, 1002 passed / 0 failed / 5 skipped (1007) |
+| `npm run check:counts` | PASS — 94 files, 1007 tests accounted for |
+| `node scripts/schema-retirement-probe.mjs` | 5 passed / 0 failed — 20 retired objects before the migration, **0 after** on fresh install, upgrade in place, and dump/restore |
+| `npm run check:worker` | 30 passed / 0 failed against `--env localtest` on :8788 |
+| `npm run check:site-guard` | 4 passed / 0 failed |
+| `npm run check:asset-integrity` | exit 0 — 42 pages, 204 fingerprinted references, 168 SRI-pinned |
+| `npm run check:secrets` | exit 0 — 609 tracked files, no credential-shaped value |
+| `npm run release:build && npm run check:release` | artifact 101 files / 32.6 MB; **71 passed / 0 failed** against a real Worker on :8787, no database and no session |
+
+**Route probes.** Every retired route answers **404** both with no token and with a forged bearer —
+`GET /api/usage`, `GET /api/usage/summary`, `POST /api/usage/report`, `GET /api/billing/entitlement`,
+`GET /api/billing/payments`, `POST /api/billing/feedback`, `POST /api/billing/paypal/{subscribe,cancel,resume,
+suspend,reconcile}`, `POST /api/paypal/webhook`, `POST /api/execute` — and the same paths 404 from the assembled
+artifact's own router in `check:release`. `/api/health` answers 200 `{"status":"ok"}` to anyone. The old
+behaviour was a 401 that implied the route existed behind a login.
+
+**Grep for what should be gone.** Over `*.ts, *.tsx, *.js, *.mjs, *.html, *.toml, *.yml`, excluding
+`supabase/migrations/` and `docs/`, the pattern `clerk|supabase|/api/(billing|usage|execute)|usageTracker|jwtValidation`
+returns **no file that ships**: not one under `src/` (other than `src/registry/Plan.md`, a design note that is
+neither compiled nor scanned by `appAnonymousCore`), none under `services/`, none under `site/`, none in
+`worker/src/`, and none in `worker/wrangler.toml`. What still names them is exactly two kinds of file, and each
+does so in order to forbid it: the seven gate/test scripts and seven tests that scan for those strings, and
+`supabase/config.toml`, the CLI configuration for the migration history that is immutable by rule.
+
+**Migration NOT applied to production.** `20261203000010_retire_billing_and_usage.sql` exists on this branch and
+has been applied only to throwaway `postgres:17-alpine` containers that the probe deletes. No npm script, no CI
+step, and no agent run applies a schema anywhere; `.github/workflows/deploy.yml` holds no database credential.
+The owner-only checklist for the rest of the cutover is `docs/community-cutover-owner-actions.md`.
+
+**Not done, and why.**
+- `node scripts/staging-probe.mjs` was **not** run: staging was not redeployed from `community/b-free`, and
+  publishing that environment is a deploy decision, not a local check. Its own gate assertions are exercised by
+  the artifact run above.
+- `scripts/feature-audit/ui-feature-audit.mjs:83` still probes `usage_logs` through PostgREST. It is a manual
+  audit tool with no npm command and no CI step, so after this migration it reports that probe as unavailable
+  rather than as a failure. Left as-is deliberately; whoever runs it needs the ledger it counts, and that ledger
+  is what Plan B retired.
+- `worker/.dev.vars*` still declares `SUPABASE_*`/`PAYPAL_*` names locally. Editing the owner's secret file is
+  not an agent action; the names are inert because nothing reads them any more.
+- Three owner decisions are still open and carried in the plan notes: whether internal device activation stays
+  (and its "unlimited runs" copy), the donation `unknown`-state wording, and `--line-strong: #8A8178` in the
+  palette.
+
+## 2026-12-04 — Plan C finished: the warm task-first site, measured across viewports
+
+Plan C (`docs/superpowers/plans/community/C-task-first-redesign-seo.md`) is complete: the abandoned dark
+design is gone from every shipped page, the homepage is the whole catalogue, and the SEO surface — titles,
+descriptions, canonicals, sitemap, redirects and one structured-data block — says the same thing everywhere.
+Eight tasks, commits `989e15e..` this branch head, each with its own gate recorded in
+`.superpowers/sdd/C-task-first-redesign-seo/progress.md`.
+
+**The acceptance run** — `node tests/e2e/community-redesign.mjs`, Chromium, **98 passed, 0 failed**:
+
+| surface | what was measured | result |
+| :--- | :--- | :--- |
+| 11 pages × 2 viewports (1440×1000, 390×844) | `/`, one tool page per group (6), `/financial`, `/support`, `/legal`, `/404` | 22/22 loads: 0 px horizontal scroll, 0 page errors, 0 failed requests |
+| colour | every visible text node against its composited background, with the large-text exception (≥ 24 px, or ≥ 18.66 px bold) applied per pair; type-in control borders, the drop target and icon strokes at the 3:1 non-text floor | 218 pairs on the homepage, lowest **3.82:1** — that is `--line-strong` on `--surface`, a control border, against its 3:1 floor. No text pair fell below 4.5:1 on any page |
+| keyboard | 60 Tab stops from a fresh load | reaches the nav, the search box and a `/features/…` link; `:focus-visible` paints a 2 px accent ring on the search box (`evidence/community-redesign/focus-search-desktop.png`) |
+| drawer at 390 px | open, then Escape | opens with its destinations, `aria-expanded` flips, Escape closes it **and returns focus to its button** |
+| one light theme | `colorScheme: 'dark'` emulated | body stays `rgb(255, 249, 242)`, `h1` stays `rgb(23, 32, 42)` — the OS cannot repaint the site |
+| a real job | `/features/merge-pdf` with two generated fixture PDFs | Run enabled, result card names `merged.pdf`, and clicking the download anchor produced a **download event with a readable stream** — not a dead link |
+
+Screenshots are in `evidence/community-redesign/` (git-ignored, regenerable with the same command).
+
+**The gate that closed the plan** — every step run as its own statement under `set -e`, so a failure aborts:
+`npx tsc --noEmit` exit 0 · `npm run typecheck --prefix worker` exit 0 · `npx vitest run` **99 files,
+1061 passed, 5 skipped** · `build:financial` + `generate-features.mjs` (36 pages) + `generate-sitemap.mjs`
+(40 URLs) + `asset-version.mjs` (0 pages needed re-versioning) · `check:site-guard` 4 passed 0 failed ·
+`check:asset-integrity` **PASS — every local asset URL matches the bytes on disk** · `check:secrets` 616
+tracked files, nothing credential-shaped · `release:build` 100 files / 32.4 MB · `check:release`
+**74 passed, 0 failed** · `site-visibility.mjs` **44 passed, 0 failed** · `community-redesign.mjs`
+**98 passed, 0 failed**.
+
+**Visual checks NOT performed, and why they still matter.** This run is honest about its edges:
+- **No second engine.** Only Chromium — the project's installed engine. No Firefox or WebKit pass.
+- **No screen reader.** Accessible names, focus order and `aria-current`/`aria-expanded` states are asserted;
+  what VoiceOver or NVDA actually *says* was not listened to.
+- **No text scaling or zoom.** 390×844 at 100 % text only. A 200 % font scale or a 4-inch phone with the OS
+  text size raised could wrap the badge row or the nav pill and nothing here would notice.
+- **`prefers-reduced-motion` was not emulated.** The rules exist in `site.css` and the marquee/lift
+  suppressions are read from source by `communityVisualSystem.test.ts`, but no reduced-motion render was
+  captured.
+- **The review-required uploader state was never reached.** It needs a real unbalanced bank statement, not a
+  blank fixture; 19 of 36 pages were driven into their error card and 17 into a result card. The review list
+  and its "Unverified draft" hint rest on the token floors (5.69:1 and 4.61:1), not on a measurement.
+- **Six tool pages were pixel-audited, not all 36** — one per group, plus the two the plan names. The template
+  is shared, but a page-specific layout surprise is possible on an unmeasured slug.
+- **No performance budget.** No LCP/CLS/INP was collected. The homepage no longer loads an animation library or
+  a hero photograph, which is the only performance claim this run can support.
+- **Nothing was deployed.** The redirect and 404 probes ran against the local Pages runtime over the built
+  artifact; staging and production were not touched, and applying `20261203000010_retire_billing_and_usage.sql`
+  to production remains an owner action.
+- **Decorative hairlines are excluded from the 3:1 control rule on purpose.** A tool tile's `--line` border is
+  1.13:1 against the card; the spec asks for a fine border and no heavy shadow, and the tile is identified by
+  its text, not its rule. The borders that *do* identify a control — type-in fields and the drop target — are
+  held to 3:1 and clear it.
+
+**One gate-methodology defect found and fixed during this work, recorded in full in the plan ledger.** A C7
+gate chained `check:site-guard && check:asset-integrity && check:secrets` on one line; bash's errexit does not
+fire for a command failing in the middle of an `&&` list, so when asset-integrity reported 82 stale `?v=`
+references the chain skipped the secrets scan, continued into `release:build`, and still exited 0. The recorded
+pass was not a pass. The versions were refreshed, and every gate since — including the one above — runs each
+step as its own statement under `set -e`. Nothing in CI was affected: `.github/workflows/deploy.yml` runs its
+own steps separately.
+
+
+## 2026-12-04 — Plan C shipped: the warm task-first site, measured across viewports
+
+See the 2026-12-04 sections of `docs/superpowers/plans/notes/C-discovery.md` for the per-task measurements
+(C2 tokens, C3 brand, C4 homepage, C5 copy data, C6 tool template, C7 routing) and
+`.superpowers/sdd/C-task-first-redesign-seo/progress.md` for the rulings. The acceptance numbers are in the
+C8 section above; the headline is that **no shipped page carries dark-theme paint any more**, the homepage is
+the whole 36-tool catalogue, and every generated tool page puts the uploader above the fold (y=272–298 at
+390×844).
+
+## 2026-12-04 — Plan D shipped: optional PayPal donations, with no paid side effect anywhere
+
+Plan D (`docs/superpowers/plans/community/D-paypal-donations.md`) adds a donation path and nothing else: no
+account, no entitlement, no receipt, no webhook, no database record, and no plan. Tasks D0–D7 each carry their
+own gate line in `.superpowers/sdd/D-paypal-donations/progress.md`.
+
+**Proven in this repository, against the committed tree:**
+
+| Layer | Check | Result |
+| :--- | :--- | :--- |
+| money rules | `tests/donationPolicy.test.ts` | 7 — three presets only, USD, the order-id shape, and the brief's own mutation (a fourth preset) failing two tests |
+| provider client | `tests/paypalOrdersClient.test.ts` | 22 — exact create body, token cached per host+credential, payer-action/approve link selection, five foreign-host refusals, capture refusals before any POST, `ORDER_ALREADY_CAPTURED` re-read, capture-status-not-order-status; mutations 5/5 |
+| anonymous routes | `tests/donationRoutes.test.ts` | 18 — create with no credential, 403 before the provider, five malformed bodies + a 1025-byte body all 400, malformed id 400, 404 for an unhandled subpath, 409/502 mapped without leaking provider text, 429 with `Retry-After`, KV keys never holding the raw IP, and a source scan finding no session/plan/usage call |
+| live HTTP | `scripts/worker-routes-check.mjs` | 37 passed, 0 failed against a `--env localtest` Worker — including the six donation refusals, all of which happen before PayPal is contacted |
+| page states | `tests/donatePage.test.ts` | 17 — one create per double click, no navigation for `http:`/`javascript:`/lookalike hosts, zero fetches for a missing or malformed token, 202 never reading as thank-you, a network error never reading as "no donation was captured", token stripped from the URL; mutations 5/5 |
+| sandbox guard | `tests/donationSandboxCheck.test.ts` | 11 — refuses without credentials, refuses `live` and refuses an unset `PAYPAL_ENV`, never calls fetch on a refusal, probe marker equals the Worker's, and `--capture` refuses an order whose marker, intent or unit count is not ours |
+| entry points | `tests/donationEntryPoints.test.ts` | 11 — nav + footer + one homepage `data-section="community"` + one support sentence, all `/donate`; no donation wording inside `#tool-mount` on any of the 36 pages; sitemap still exactly 40 URLs with no donate |
+| artifact | `scripts/release-artifact-check.mjs` | 81 passed, 0 failed — donate.html ships with `noindex`, is absent from the sitemap, no `paypal.com/sdk` / `paypalobjects` / PayPal script or iframe source anywhere, no `PAYPAL_` name in a static file, and no PayPal host in `script-src`, `frame-src`, `connect-src`, `img-src` or `worker-src` |
+| whole tree | `npx vitest run` | 105 files, 1148 passed, 5 skipped |
+| redesign regression | `tests/e2e/site-visibility.mjs` · `tests/e2e/community-redesign.mjs` · render probe | 44 / 106 / 18 views — all pass. The acceptance gate was 98 checks until the final review found `/donate` was not in its page list; it is now, and the 8 added checks pass with a lowest pair of 4.98:1 |
+
+**What the sandbox would add, and only the owner can do it:** that a real PayPal REST app can open and capture
+an Orders v2 payment with the credentials about to be set. No mocked test can prove that, and a mocked test that
+appeared to would be worth nothing. `node scripts/donation-sandbox-check.mjs` is the one-command way to prove it
+in sandbox before touching live.
+
+**Not proven: live Orders capability; no real donation has been made.** No live PayPal call, no live
+credential, no production secret change and no deploy happened in this work, and none can: the credential steps
+are owner-terminal steps (`docs/community-cutover-owner-actions.md`, "Plan D"), and `.github/workflows/deploy.yml`
+holds no payment credential.
+
+**One incident, recorded in full in the Plan D ledger.** While D3 was being written, an early draft of the new
+`scripts/worker-routes-check.mjs` assertions sent a **valid** create at the localtest Worker. That Worker reads
+the operator's git-ignored `worker/.dev.vars.localtest`, which still carries the paid product's **sandbox**
+credentials, so the request reached PayPal and returned a real sandbox order (`CREATED`, never captured, no money
+moved, expires on its own). The check now asserts only answers the Worker can give before it speaks to PayPal at
+all, and the file says why in a comment. The order was deliberately left to expire rather than voided, because
+voiding would have been a second live API call made on the owner's credentials without instruction.
+
+## 2026-12-07 — pre-launch hardening: six deferred minors closed, each with a test
+
+Six commits closed minors from the 2026-12-04 whole-branch review (the full list, with what each closed, is now
+tracked in `docs/audit/2026-12-04-whole-branch-review-findings.md` — until today that record lived only in the
+git-ignored `.superpowers/sdd/D-paypal-donations/progress.md`).
+
+| Commit | Closed | Where it is proved | Suite at that commit |
+| :--- | :--- | :--- | :--- |
+| `5c36457` | `.home-cta` had no `:disabled` affordance, so Donate looked live while it was dead | `tests/communityVisualSystem.test.ts:390-407` — opacity `< 1`, `cursor: not-allowed`, and the rule declares no colour/background/border paint | 1149 passed / 5 skipped (1154) |
+| `0c8da81` | a blocked `location.assign` left the button disabled forever | `site/assets/donate.js:96-104` (the 8-second recovery) + `tests/donatePage.test.ts` | 1150 / 5 (1155) |
+| `ee29805` | nothing byte-compared the committed `site/features/*.html` against fresh generator output | `tests/generatedFeaturePages.test.ts` (53 new lines over all 36 pages) | 1152 / 5 (1157) |
+| `6e79a1c` | the Worker logged the whole caught error object | `worker/src/index.ts:306` logs `error instanceof Error ? error.name : 'non-Error'`, pinned in `tests/workerFreeCore.test.ts` (+37) | 1153 / 5 (1158) |
+| `1753d77` | dead AI-family / desktop / android vocabulary in the generator | `site/tools/generate-features.mjs` (grep for `ai labs|desktop|android` → empty) + `tests/communityToolPages.test.ts` (+14) | 1154 / 5 (1159) |
+| `629bb6b` | the browser acceptance scripts could only run on Chromium | `PW_BROWSER` in `tests/e2e/community-redesign.mjs` and `tests/e2e/financial-tools.mjs` | unchanged — no unit test moved |
+
+`629bb6b`'s own commit message records the first cross-engine result honestly rather than as a pass:
+`community-redesign.mjs` 106 passed / 0 failed, `financial-tools.mjs` **18 passed / 1 failed** under WebKit — the
+failure was WebKit handing the page's own `blob:` objects to the route handler, and it was closed on 2026-12-08
+in `de637ae`, after which both engines report 19 / 0 with 0 external requests.
+
+Every other gate was green at each commit: typecheck ×2, `check:worker` 37 / 0 against the localtest Worker,
+`check:site-guard` 4 / 0, `check:asset-integrity`, `check:secrets`, and `release:build` + `check:release` 81 / 0
+against the default Worker. The counts above are **Recorded in session** for the dates shown; the same tree was
+re-measured in full on 2026-12-09 (see the next entry) and the numbers agree.
+
+## 2026-12-08 — the staged "Option 2" batch and the two fixes: the branch is push-ready, and not pushed
+
+Seven items were requested, each gated before its commit; two review findings then needed fixing.
+
+| Item / fix | Commit | What changed, and the assertion that holds it | Suite after |
+| :--- | :--- | :--- | :--- |
+| 1 | `9fb56a7` | the TRANSITIONAL PAGE PAINT block and the `--slab-*` / `--nav-*` alias group deleted; `tests/communityVisualSystem.test.ts:68,178-183` assert the bridge and the aliases are gone. Render probe: 42 pages, 7 full-page screenshots, **0 differing pixels** on all 7; all 8 retired custom properties read empty | 1154 / 5 (1159) |
+| 2 | `3c2e89e` | `site/assets/donate.js` clears the 8-second timer on `pagehide` (`:147`) and resets on `pageshow` with `event.persisted` (`:155`); three tests in `tests/donatePage.test.ts` (207, 225, 245) | 1157 / 5 (1162) |
+| 3 | `b8255fa` | `tests/generatedFeaturePages.test.ts:28` deletes `PRF_SITE_URL` from the child environment, so an exported staging origin cannot fake drift across all 36 pages | 1157 / 5 (1162) |
+| 4 | `e1aaeee` | `site/tools/generate-features.mjs`: `og:type` → `website` (`:114`), the visible breadcrumb now names the crumb its own JSON-LD names, `data-name` uses the attribute escaper `meta()` (`:152`), `FAMILY_BLURB` deleted; 36 pages regenerated | 1161 / 5 (1166) |
+| 5 | `de637ae` | `tests/e2e/financial-tools.mjs:78` continues `blob:` and `data:` instead of counting a page's own objects as external traffic; re-run WebKit and Chromium, 19 / 0 both, 0 blocked | 1161 / 5 (1166) |
+| 6 | `82dc378` | `git rm` of the four `docs/superpowers/plans/2026-12-03-*.md` drafts — a normal commit, **no history rewrite**; 0 tracked at HEAD, both commits still reachable | 1161 / 5 (1166) |
+| 7 | — | history secret scan over `main..community/d-donations`: 16 patterns over every blob the range introduces → **14 hits, all triaged to test fixtures, an expired hand-built JWT, or a documented local-dev placeholder**. None of the repository's own 8 patterns matched anything. Re-run 2026-12-09 over 70 commits / 1011 blobs: the same 14 | — |
+| fix 1 | `93f4876` | `.nav-pill` in `site/assets/site.css:38` declares `background:rgba(255,249,242,.92)` immediately before the `color-mix()` declaration, and the inline `style` is gone from `site/assets/site.js:50`; `tests/communityVisualSystem.test.ts:359-388` pins both the order and the absence of the attribute. Computed paint unchanged against the `evidence/bridge-removal/after` baseline on five page types | 1163 / 5 (1168) |
+| fix 2 | `3d5a174` | `.env.production` no longer declares `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` or `VITE_CLERK_PUBLISHABLE_KEY`; nothing reads them (the six remaining mentions of those names are the artifact ban, the new assertion and three doc lines). `tests/communityFreeSite.test.ts:81` pins it | **1164 / 5 (1169)** |
+
+**Full gate re-measured on 2026-12-09 against `c71f834`** (`/tmp/prism-gate.sh with-servers`, localtest started
+before the default environment, ending in `=== GATE PASS ===`): app and Worker typecheck exit 0 · **106 test
+files, 1164 passed / 5 skipped (1169)** in 80.01 s · `check:worker` **37 / 0** · `check:site-guard` **4 / 0** ·
+`check:asset-integrity` exit 0 · `check:secrets` exit 0 over 631 tracked files · `check:release` **81 / 0**.
+Two security reviews ran: the L3 deep review of the staged batch found nothing, and the second L3 deep run, over
+the two fixes `93f4876..3d5a174`, also found nothing.
+
+**Still not proven, and it must say so in the PR body:** no live PayPal order has ever been created or captured
+from this repository; the site has never been rendered in iPhone Safari; the production schema migration
+`20261203000010_retire_billing_and_usage.sql` has not been applied anywhere (applying it is an owner action
+after a verified backup); and the WebKit acceptance run depends on a host-level Playwright library patch that a
+fresh machine does not have.
+
+**Not done as of 2026-12-09:** the branch is not pushed, no pull request exists, and `main` is untouched. The
+cause is this machine's GitHub credentials — `git push --dry-run` dies in the credential helper
+(`/tmp/kilo/gh_2.98.0_linux_amd64/bin/gh: No such file or directory`) — not anything about the branch.
+
+
+## 2026-12-09 — the push batch: documentation commits, one gate defect that was load, and the state of the remote
+
+Corrects the cause named in the "Not done as of 2026-12-09" paragraph above: the credentials were the whole
+obstacle, and the owner fixed them. `gh` is now `/usr/bin/gh`, `gh auth status` reports the repository account with
+`repo` scope, and `credential.https://github.com.helper` reads `!/usr/bin/gh auth git-credential` instead of the
+deleted `/tmp/kilo/…` path. Nothing in this batch edited git config. `git ls-remote --heads origin`, authenticated,
+still returned `32217b7  refs/heads/main` only at the time of writing — the push and the pull request are the next
+two actions in the batch, and this entry is written before them so it cannot describe a result it has not seen.
+
+| Commit | What it did | Evidence read |
+|---|---|---|
+| `2bd165c` | adds **Credential and provider cleanup** to `docs/community-cutover-owner-actions.md`: revoke the Groq key, revoke the PostHog `phx_` personal key, rotate the PayPal sandbox app secret, check live subscriptions from 2026-11-30 then deactivate the four live plans and delete the live webhook, delete the five Clerk DNS records after the instance goes away | the `gsk_`/`phx_` shapes in `scripts/secret-scan.mjs`, the `phc_`-only guard in `src/services/analyticsService.ts`, the `VITE_POSTHOG_KEY` preflight in `.github/workflows/deploy.yml`, the sandbox-rotation note in `docs/staging-runbook.md`, the 2026-11-25 and 2026-11-30 checkpoints above, and §33 for the CNAMEs |
+| `2bc5098` | tracks `docs/audit/2026-12-09-branch-update-report.md` and fixes its stale branch-state block | `git rev-list --count origin/main..3d5a174` → **69** and `git diff --shortstat origin/main..3d5a174` → **327 files, +14,940/−24,592**: the block was not wrong, it was unlabeled. Re-run at `2bd165c`: **78 / 330 files / +15,853 / −24,598** |
+| `f237b24` | gives the `beforeAll` at `tests/donationEntryPoints.test.ts:135` an explicit 60 s budget | see the defect paragraph below |
+
+**The gate defect, because a check that was never run is not a pass.** The first full gate attempted on `2bc5098`
+**failed**: `GATE FAIL: vitest exit 1`, `Hook timed out in 10000ms` at `tests/donationEntryPoints.test.ts:135`,
+`Test Files 1 failed | 105 passed (106)`, `Tests 1161 passed | 9 skipped`. The background notification for that run
+said *exit 0*, because the wrapper's last command was a `tail` — the log, not the notification, carries the truth,
+and no push happened on the strength of it. Root cause: that `beforeAll` runs `scripts/build-release.mjs` so the
+artifact checks read a built `deploy/` rather than an assumed one, and the assembly measures **~1 s warm** on this
+machine (timed directly). With the NTFS mount busy, 10 s — vitest's default hook budget — was not enough. This is
+the deferred minor the whole-branch review left open on purpose; it bit in the gate, not in the product.
+
+Closed as a test-only change, with the failure made deterministic instead of waited for: `npx vitest run
+tests/donationEntryPoints.test.ts --hookTimeout=100` before the fix reproduces the identical error with **7 passed /
+4 skipped** (the artifact checks never ran); after naming the per-hook value the same hostile global budget yields
+**11 passed**. So the fix is proven against the failure class, not against one busy afternoon.
+
+Full AGENTS.md §2 gate on `f237b24`: typecheck ×2 clean · **vitest 1,165 passed / 5 skipped (1,170)** ·
+`check:worker` **37/0** against the localtest Worker · `check:site-guard` **4/0** · asset integrity 42 pages / 205
+fingerprinted refs / 84 SRI pins · `check:secrets` **635 tracked files, no credential-shaped value** ·
+`release:build` + `check:release` **89/0** · ports 8787/8788/8790/8793 free afterwards.
+
+L3 deep security review, run on the commits after `3d5a174`: **no findings**. The whole-branch review it follows is
+in `docs/audit/2026-12-04-whole-branch-review-findings.md` (verdict *with fixes*, 0 Critical / 5 Important, each
+closed with a named test). Deferred minors after `f237b24`: **twelve of thirteen closed, one open by choice** — the
+donate-page dual-host allowlist, where the Worker is the authority.
+
+**Not proven, unchanged by this batch:** live PayPal money movement, iPhone Safari, the production schema
+migration, and the staging artifact path. All four belong in the PR body and in the owner-actions doc.

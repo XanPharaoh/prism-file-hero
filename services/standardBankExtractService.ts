@@ -57,6 +57,10 @@ const MONTH_MAP: Record<string, string> = {
 
 const SBSA_DATE_RE = /^(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{2,4})\s+(.+)$/i;
 const SBSA_NUMERIC_DATE_RE = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})\s+(.+)$/;
+const BIZDIRECT_ROW_RE = /^(.*?)\s*([\d,]+\.\d{2})(-?)\s+(\d{2})\s+(\d{2})\s+([\d,]+\.\d{2})(-?)\s*$/;
+const BBF_LINE_RE = /^balance\s+brought\s+forward\b.*?(\d[\d,]*\.\d{2})(-?)\s*$/i;
+const TABLE_START_RE = /^(?:details\s+service\b|date\s+description\b|debits\s+credits\b|balance\s+brought\s+forward\b)/i;
+const TABLE_END_RE = /^(?:please\s+verify\s+all\s+transactions|vat\s+summary|account\s+summary|please\s+visit\s+our\s+website|balance\s+at\s+date\s+of\s+statement|statement\s+closing\s+balance)/i;
 
 const NOISE_PATTERNS = [
   /^standard\s+bank/i,
@@ -77,6 +81,8 @@ const NOISE_PATTERNS = [
   /^total\s+charges/i,
   /^total\s+debits/i,
   /^total\s+credits/i,
+  /^total\s+charge/i,
+  /^total\s+vat/i,
   /^page\s+\d+/i,
   /^pg\s+\d+/i,
   /^from\s*:\s*\d+/i,
@@ -88,6 +94,7 @@ const NOISE_PATTERNS = [
   /^authorised\s+financial\s+services/i,
   /^registered\s+credit\s+provider/i,
   /^please\s+verify/i,
+  /^please\s+visit/i,
   /^statement\s+summary/i,
   /^payments\s+-?r/i,
   /^deposits\s+r/i,
@@ -98,6 +105,24 @@ const NOISE_PATTERNS = [
   /code\s+of\s+banking/i,
   /authorised\s+financial\s+service\s+provider/i,
   /vat\s+reg\s+no/i,
+  /^details\s+service\b/i,
+  /^debits\s+credits\b/i,
+  /^fee\s*$/i,
+  /^##/,
+  /^month-end\s+balance/i,
+  /^vat\s+summary/i,
+  /^account\s+summary/i,
+  /^details\s+of\s+agreement/i,
+  /^balance\s+at\s+date\s+of\s+statement/i,
+  /^balance\s+brought\s+forward\b/i,
+  /^statement\s+from\b/i,
+  /^bank\s+statement/i,
+  /^account\s+number\b/i,
+  /^statement\s+no\b/i,
+  /^bizdirect/i,
+  /^bizlaunch/i,
+  /^monthly\s+no\s+print/i,
+  /^e-?mail:/i,
 ];
 
 function isNoiseLine(line: string): boolean {
@@ -168,11 +193,24 @@ function extractMetadataFromText(text: string): {
   const periodMatch = text.match(/statement\s*(?:period|from)[:\s]+([^.\n\r]+?)(?:\s+to\s+([^.\n\r]+))?(?:\n|\r|$)/i);
   if (periodMatch) statementPeriod = periodMatch[0].trim();
 
-  const openMatch = text.match(/(?:statement\s+opening\s+balance|balance\s+brought\s+forward|opening\s+balance)[:\s]*R?\s*(-?[\d\s,]+\.\d{2})/i);
-  if (openMatch) openingBalance = parseStandardBankMoney(openMatch[1]);
+  const bbfMatch = text.match(/^[^\S\n]*balance\s+brought\s+forward\b[^\n]*?(\d[\d,]*\.\d{2})(-?)\s*$/im);
+  if (bbfMatch) {
+    const v = parseStandardBankMoney(bbfMatch[1]);
+    openingBalance = v != null && bbfMatch[2] === '-' ? -Math.abs(v) : v;
+  }
+  if (openingBalance == null) {
+    const openMatch = text.match(/(?:statement\s+opening\s+balance|opening\s+balance)[:\s]*R?\s*(-?[\d,]+\.\d{2})(-?)/i);
+    if (openMatch) {
+      const v = parseStandardBankMoney(openMatch[1]);
+      openingBalance = v != null && openMatch[2] === '-' ? -Math.abs(v) : v;
+    }
+  }
 
-  const closeMatch = text.match(/(?:statement\s+closing\s+balance|closing\s+balance)[:\s]*R?\s*(-?[\d\s,]+\.\d{2})/i);
-  if (closeMatch) closingBalance = parseStandardBankMoney(closeMatch[1]);
+  const closeMatch = text.match(/(?:statement\s+closing\s+balance|closing\s+balance|balance\s+at\s+date\s+of\s+statement)[:\s]*R?\s*(-?[\d,]+\.\d{2})(-?)/i);
+  if (closeMatch) {
+    const v = parseStandardBankMoney(closeMatch[1]);
+    closingBalance = v != null && closeMatch[2] === '-' ? -Math.abs(v) : v;
+  }
 
   return {
     accountNumber,
@@ -184,33 +222,104 @@ function extractMetadataFromText(text: string): {
   };
 }
 
-/**
- * Extract Standard Bank statement transactions from raw text.
- */
-export function extractStandardBankStatementFromText(
-  fullText: string,
-  pageCount = 1
-): StandardBankExtractResult {
-  const meta = extractMetadataFromText(fullText);
-  const lines = fullText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+interface ParsedStandardBankLine {
+  text: string;
+  page: number;
+}
 
+interface PeriodContext {
+  endMonth: number | null;
+  endYear: number | null;
+}
+
+function parsePeriodContext(text: string): PeriodContext {
+  const m = text.match(/statement\s+from\s+(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})\s+to\s+(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/i);
+  if (m) {
+    const month = MONTH_MAP[m[5].slice(0, 3).toLowerCase()];
+    if (month) return { endMonth: Number(month), endYear: Number(m[6]) };
+  }
+  return { endMonth: null, endYear: null };
+}
+
+function parseBizDirectRow(
+  line: string,
+  period: PeriodContext,
+  page: number
+): StandardBankTransaction | null {
+  const m = line.match(BIZDIRECT_ROW_RE);
+  if (!m) return null;
+  const month = Number(m[4]);
+  const day = Number(m[5]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const amountAbs = Number(m[2].replace(/,/g, ''));
+  const balanceAbs = Number(m[6].replace(/,/g, ''));
+  if (!Number.isFinite(amountAbs) || !Number.isFinite(balanceAbs)) return null;
+  const isDebit = m[3] === '-';
+  let year = period.endYear;
+  if (year != null && period.endMonth != null && month > period.endMonth) year -= 1;
+  if (year == null) year = new Date().getFullYear();
+  const isoDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const description = m[1].replace(/##/g, ' ').replace(/\s+/g, ' ').trim();
+  return {
+    Date: isoDate,
+    Description: description,
+    Debit: isDebit ? amountAbs : null,
+    Credit: isDebit ? null : amountAbs,
+    Amount: isDebit ? -amountAbs : amountAbs,
+    Balance: m[7] === '-' ? -balanceAbs : balanceAbs,
+    Direction: isDebit ? 'DEBIT' : 'CREDIT',
+    Confidence: 0.95,
+    _raw: line,
+    _page: page,
+  };
+}
+
+function parseStandardBankLines(
+  inputLines: ParsedStandardBankLine[],
+  period: PeriodContext
+): { transactions: StandardBankTransaction[]; bbfOpening: number | null } {
   const transactions: StandardBankTransaction[] = [];
   let pending: StandardBankTransaction | null = null;
+  let pendingBase = '';
+  let pendingCont: string[] = [];
+  let inTable = false;
+  let bbfOpening: number | null = null;
 
-  for (const line of lines) {
+  const pendingDescription = () =>
+    [pendingBase, ...pendingCont].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+
+  for (const { text: raw, page } of inputLines) {
+    const line = raw.replace(/\s+/g, ' ').trim();
+    if (!line) continue;
+
+    const bbf = line.match(BBF_LINE_RE);
+    if (bbf) {
+      inTable = true;
+      const v = parseStandardBankMoney(bbf[1]);
+      if (bbfOpening == null && v != null) bbfOpening = bbf[2] ? -Math.abs(v) : v;
+      continue;
+    }
+
+    if (TABLE_END_RE.test(line)) {
+      inTable = false;
+      continue;
+    }
+
+    if (TABLE_START_RE.test(line)) {
+      inTable = true;
+      continue;
+    }
+
     const textMatch = line.match(SBSA_DATE_RE);
     const numDateMatch = !textMatch ? line.match(SBSA_NUMERIC_DATE_RE) : null;
-
     if (textMatch || numDateMatch) {
-      // Extract numbers matching currency patterns
       const moneyMatches = [...line.matchAll(/-?[\d,]+\.\d{2}/g)].map((v) =>
         Number(v[0].replace(/,/g, ''))
       );
-
       if (moneyMatches.length >= 2) {
+        inTable = true;
         let isoDate = '';
         let descriptionWithMoney = '';
-
         if (textMatch) {
           const [, day, month, year, rest] = textMatch;
           isoDate = parseStandardBankDate(day, month, year);
@@ -225,7 +334,8 @@ export function extractStandardBankStatementFromText(
         const description = descriptionWithMoney.replace(/-?[\d,]+\.\d{2}/g, '').trim();
         const amount = moneyMatches[moneyMatches.length - 2];
         const balance = moneyMatches[moneyMatches.length - 1];
-
+        pendingBase = description;
+        pendingCont = [];
         pending = {
           Date: isoDate,
           Description: description,
@@ -236,18 +346,52 @@ export function extractStandardBankStatementFromText(
           Direction: amount < 0 ? 'DEBIT' : 'CREDIT',
           Confidence: 0.95,
           _raw: line,
-          _page: 1,
+          _page: page,
         };
         transactions.push(pending);
         continue;
       }
     }
 
-    // Append multi-line narratives to pending transaction if not noise/header
-    if (pending && !isNoiseLine(line) && !/^-?[\d,]+\.\d{2}$/.test(line)) {
-      pending.Description = `${pending.Description} ${line}`.trim();
+    // BizDirect / BIZLAUNCH layout: columns Details | Service Fee | Debit | Credit | MM DD | Balance.
+    const biz = parseBizDirectRow(line, period, page);
+    if (biz) {
+      inTable = true;
+      if (!biz.Description && pending && pendingCont.length > 0) {
+        // A truncated narrative line (e.g. "IB PAYMENT TO") printed above its numeric row.
+        biz.Description = pendingCont.pop()!.replace(/##/g, ' ').replace(/\s+/g, ' ').trim();
+        pending.Description = pendingDescription();
+      }
+      pendingBase = biz.Description;
+      pendingCont = [];
+      pending = biz;
+      transactions.push(pending);
+      continue;
+    }
+
+    if (!inTable) continue;
+    if (isNoiseLine(line)) continue;
+
+    if (pending) {
+      pendingCont.push(line);
+      pending.Description = pendingDescription();
     }
   }
+
+  return { transactions, bbfOpening };
+}
+
+/**
+ * Extract Standard Bank statement transactions from raw text.
+ */
+export function extractStandardBankStatementFromText(
+  fullText: string,
+  pageCount = 1
+): StandardBankExtractResult {
+  const meta = extractMetadataFromText(fullText);
+  const period = parsePeriodContext(fullText);
+  const lines = fullText.split(/\r?\n/).map((text) => ({ text, page: 1 }));
+  const { transactions, bbfOpening } = parseStandardBankLines(lines, period);
 
   for (const tx of transactions) {
     tx.Description = cleanStandardBankDescription(tx.Description);
@@ -255,7 +399,7 @@ export function extractStandardBankStatementFromText(
 
   const firstBal = transactions[0]?.Balance ?? null;
   const lastBal = transactions[transactions.length - 1]?.Balance ?? null;
-  const openingBalance = meta.openingBalance ?? firstBal;
+  const openingBalance = meta.openingBalance ?? bbfOpening ?? firstBal;
   const closingBalance = meta.closingBalance ?? lastBal;
 
   const totalDebits = transactions.reduce((acc, t) => acc + (t.Debit || 0), 0);
@@ -302,89 +446,55 @@ export async function extractStandardBankStatement(
     ? new Uint8Array(file)
     : new Uint8Array(await file.arrayBuffer());
 
-  const { transactions, extractedTextParts, pageCount } = await withReadDocument(bytes, {}, async ({ pdf }) => {
+  const { lines, pageCount } = await withReadDocument(bytes, {}, async ({ pdf }) => {
     const pageCount = pdf.numPages;
-    const transactions: StandardBankTransaction[] = [];
-    let pending: StandardBankTransaction | null = null;
-    let extractedTextParts: string[] = [];
+    const lines: ParsedStandardBankLine[] = [];
 
     for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
       const page = await pdf.getPage(pageNumber);
       const content = await page.getTextContent();
-      const items = content.items as any[];
+      const items = (content.items as any[])
+        .filter((item) => item.str && item.str.trim())
+        .map((item) => ({
+          str: String(item.str).trim(),
+          x: item.transform[4] as number,
+          y: item.transform[5] as number,
+        }))
+        .sort((a, b) => b.y - a.y || a.x - b.x);
 
-      // Group items into lines by Y position (3px tolerance snap)
-      const linesMap = new Map<number, any[]>();
+      // Cluster by visual row with a tolerance: items on one baseline can differ by ~1px in y, and
+      // snapping to fixed buckets splits a row (description away from its amounts) when they straddle one.
+      const buckets: Array<Array<{ str: string; x: number; y: number }>> = [];
+      let anchorY: number | null = null;
       for (const item of items) {
-        if (item.str?.trim()) {
-          const y = Math.round(item.transform[5] / 3) * 3;
-          linesMap.set(y, [...(linesMap.get(y) ?? []), item]);
+        if (anchorY == null || Math.abs(item.y - anchorY) > 2.5) {
+          anchorY = item.y;
+          buckets.push([]);
         }
+        buckets[buckets.length - 1].push(item);
       }
 
-      // Sort lines top-to-bottom, items left-to-right
-      const sortedLines = [...linesMap.entries()]
-        .sort((a, b) => b[0] - a[0])
-        .map(([, lineItems]) =>
-          lineItems
-            .sort((a, b) => a.transform[4] - b.transform[4])
-            .map((item) => item.str.trim())
-            .join(' ')
-        );
-
-      extractedTextParts.push(...sortedLines);
-
-      for (const line of sortedLines) {
-        const match = line.match(SBSA_DATE_RE);
-        if (match) {
-          const money = [...line.matchAll(/-?[\d,]+\.\d{2}/g)].map((value) =>
-            Number(value[0].replace(/,/g, ''))
-          );
-          if (money.length < 2) continue;
-
-          const [, day, month, year, descriptionWithMoney] = match;
-          const description = descriptionWithMoney.replace(/-?[\d,]+\.\d{2}/g, '').trim();
-          const amount = money[money.length - 2];
-          const balance = money[money.length - 1];
-
-          const isoDate = parseStandardBankDate(day, month, year);
-
-          pending = {
-            Date: isoDate,
-            Description: description,
-            Debit: amount < 0 ? Math.abs(amount) : null,
-            Credit: amount >= 0 ? amount : null,
-            Amount: amount,
-            Balance: balance,
-            Direction: amount < 0 ? 'DEBIT' : 'CREDIT',
-            Confidence: 0.95,
-            _raw: line,
-            _page: pageNumber,
-          };
-          transactions.push(pending);
-        } else if (
-          pending &&
-          !isNoiseLine(line) &&
-          !/^-?[\d,]+\.\d{2}$/.test(line)
-        ) {
-          pending.Description = `${pending.Description} ${line}`.trim();
-        }
+      for (const bucket of buckets) {
+        const text = bucket.sort((a, b) => a.x - b.x).map((item) => item.str).join(' ');
+        lines.push({ text, page: pageNumber });
       }
     }
 
-    return { transactions, extractedTextParts, pageCount };
+    return { lines, pageCount };
   });
+
+  const fullText = lines.map((l) => l.text).join('\n');
+  const meta = extractMetadataFromText(fullText);
+  const period = parsePeriodContext(fullText);
+  const { transactions, bbfOpening } = parseStandardBankLines(lines, period);
 
   for (const tx of transactions) {
     tx.Description = cleanStandardBankDescription(tx.Description);
   }
 
-  const fullText = extractedTextParts.join('\n');
-  const meta = extractMetadataFromText(fullText);
-
   const firstBal = transactions[0]?.Balance ?? null;
   const lastBal = transactions[transactions.length - 1]?.Balance ?? null;
-  const openingBalance = meta.openingBalance ?? firstBal;
+  const openingBalance = meta.openingBalance ?? bbfOpening ?? firstBal;
   const closingBalance = meta.closingBalance ?? lastBal;
 
   const totalDebits = transactions.reduce((acc, t) => acc + (t.Debit || 0), 0);

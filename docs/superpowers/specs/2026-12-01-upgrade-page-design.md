@@ -1,5 +1,12 @@
 # Upgrade page + downloads removal — design
 
+<!-- Superseded 2026-12-03 -->
+> **Superseded 2026-12-03 by the community pivot.** Prism File Hero is now a free,
+> browser-only project: there is nothing to upgrade to any more, and the pricing and upgrade pages were deleted.
+> Nothing here is to be implemented from. The current design is
+> `docs/superpowers/specs/2026-12-03-community-edition-design.md` and the work is plans A–D under
+> `docs/superpowers/plans/community/`. Kept because the reasoning is still worth reading.
+
 **Date:** 2026-12-01 · **Owner decision:** "remove the downloads stuff and make a page that would make sense after the user clicks on upgrade to pro" · **Status:** awaiting approval
 
 ## Intent and why

@@ -1,31 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import { TOOL_REGISTRY, getToolById, getToolsByCategory } from '../src/registry/toolRegistry';
 import type { ToolID, ToolCategory } from '../src/types';
-import { TOOL_COSTS, isAiTool } from '../services/usageConfig';
 
 describe('Tool Registry', () => {
-  it('should have all 38 tools registered', () => {
-    expect(TOOL_REGISTRY.length).toBe(38);
+  it('should have all 33 tools registered', () => {
+    expect(TOOL_REGISTRY.length).toBe(33);
   });
 
-  it('keeps usage configuration limited to registered UI tools', () => {
-    expect(Object.keys(TOOL_COSTS).sort()).toEqual(
-      TOOL_REGISTRY.map((tool) => tool.id).sort(),
-    );
-  });
-
-  it('meters bank statement extraction as an AI tool because its recovery path calls the AI worker', () => {
-    expect(getToolById('pdf-to-excel')).toMatchObject({
-      id: 'pdf-to-excel',
-      name: 'Bank Statement Extraction',
-    });
-    expect(isAiTool('pdf-to-excel')).toBe(true);
-    expect(TOOL_COSTS['pdf-to-excel']).toMatchObject({
-      category: 'ai',
-      featureType: 'ai',
-      aiPagesPerPage: 1,
-      operationCost: 0,
-    });
+  it('exposes bank statement extraction as an ordinary local tool', () => {
+    const tool = getToolById('bank-statement-to-xlsx');
+    expect(tool).toMatchObject({ id: 'bank-statement-to-xlsx', name: 'Bank Statement Extraction' });
+    expect(typeof tool?.handler).toBe('function');
   });
 
   it('should have unique tool IDs', () => {
@@ -49,7 +34,6 @@ describe('Tool Registry', () => {
       expect(tool.description).toBeDefined();
       expect(tool.icon).toBeDefined();
       expect(tool.color).toBeDefined();
-      expect(typeof tool.requiresAuth).toBe('boolean');
       expect(Array.isArray(tool.allowedFileTypes)).toBe(true);
       expect(typeof tool.maxFiles).toBe('number');
       expect(typeof tool.supportsBatchProcessing).toBe('boolean');
@@ -92,16 +76,12 @@ describe('Tool Registry', () => {
     expect(allTools.length).toBe(TOOL_REGISTRY.length);
   });
 
-  it('AI Labs tools should require auth', () => {
-    for (const tool of TOOL_REGISTRY) {
-      if (tool.category === 'AI Labs') {
-        expect(tool.requiresAuth).toBe(true);
-      }
-    }
+  it('no tool carries an account gate of any kind', () => {
+    expect(TOOL_REGISTRY.filter((tool) => 'requiresAuth' in tool).map((t) => t.id)).toEqual([]);
   });
 
   it('should have tools in each category', () => {
-    const categories: ToolCategory[] = ['Organize', 'Optimize', 'Convert', 'Security', 'AI Labs'];
+    const categories: ToolCategory[] = ['Organize', 'Optimize', 'Convert', 'Security'];
     for (const category of categories) {
       const tools = getToolsByCategory(category);
       expect(tools.length).toBeGreaterThan(0);
@@ -117,8 +97,8 @@ describe('Tool Registry', () => {
   });
 
   it('allowedFileTypes should be consistent with tool purpose', () => {
-    const pdfTools = ['merge', 'split', 'compress', 'pdf-to-word', 'pdf-to-excel', 'pdf-to-jpg',
-      'protect', 'redact', 'watermark', 'ocr', 'compare', 'rotate', 'ocr-to-md', 'grammar-check'];
+    const pdfTools = ['merge', 'split', 'compress', 'pdf-to-docx', 'pdf-to-excel', 'pdf-to-jpg',
+      'protect', 'redact', 'watermark', 'ocr', 'rotate', 'bank-statement-to-xlsx'];
     const imageTool = 'jpg-to-pdf';
 
     for (const toolId of pdfTools) {

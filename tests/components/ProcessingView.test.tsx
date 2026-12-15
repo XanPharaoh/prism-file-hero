@@ -15,7 +15,7 @@ const transaction = {
 };
 
 const tool = {
-  id: 'pdf-to-excel',
+  id: 'bank-statement-to-xlsx',
   name: 'Bank Statement Extraction',
   category: 'Convert',
   color: 'bg-indigo-500',

@@ -1,5 +1,11 @@
 # Account management: receipts, a cancel-save step, and resubscribe
 
+<!-- Superseded 2026-12-03 -->
+> **Superseded 2026-12-03 by the community pivot.** Prism File Hero is now a free,
+> browser-only project: accounts, receipts, retention, resubscribe and every paid plan are gone. Nothing here is to be implemented from. The current design is
+> `docs/superpowers/specs/2026-12-03-community-edition-design.md` and the work is plans A–D under
+> `docs/superpowers/plans/community/`. Kept because the reasoning is still worth reading.
+
 Date: 2026-12-01 · Owner decisions from two questions: retention appears **on Stop renewal** (pause-first
 plus a one-line reason, no discounts), and this pass is **history + retention + resubscribe** —
 plan changes (Pro↔Business, monthly↔annual) stay a separate spec.

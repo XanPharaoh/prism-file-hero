@@ -76,6 +76,20 @@ export function appOcrAssetBase(baseUrl = '/'): string {
 export interface OcrWorkerOptions { workerPath?: string; corePath?: string; langPath?: string }
 
 /**
+ * Global name under which the site's financial bundle publishes the URL of the site root. A classic
+ * script cannot hand options to the app services it bundles, so it sets this before any OCR run and
+ * `services/ocrService.ts` resolves from it. The site's vendored OCR files live one directory below
+ * that root, at `assets/vendor/tesseract/`.
+ */
+export const SITE_ROOT_GLOBAL = '__PRISM_SITE_ROOT__';
+
+/** Same-origin options for a site bundle whose vendor directory sits at `<siteRoot>assets/vendor/`. */
+export function siteOcrWorkerOptions(siteRoot: string): OcrWorkerOptions {
+  const p = resolveOcrAssetPaths(`${siteRoot.replace(/\/+$/, '')}/assets/vendor/tesseract/`, true);
+  return { workerPath: p.workerPath, corePath: p.corePath, langPath: p.langPath };
+}
+
+/**
  * Options handed to `Tesseract.createWorker`/`Tesseract.recognize` so no part of OCR resolves to a
  * CDN, in either runtime. `isBrowser` is deliberately the caller's problem: tesseract.js picks its
  * own code path from `typeof document === 'object'` at import (src/utils/resolvePaths.js:3), and a

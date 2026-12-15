@@ -52,10 +52,32 @@ export const TYMEBANK_RECONCILIATION_TOLERANCE = 0.05;
 const DATE_RE = /(\d{2}[-/]\d{2}[-/]\d{2,4}|\d{2}\s+[A-Za-z]{3}\s+\d{2,4})/;
 const MONEY_TOKEN_RE = /([+-]?(?:R\s*)?(?:\d{1,3}(?:[,\s]\d{3})*|\d+)\.\d{2})/g;
 
+const TYME_MONTH_MAP: Record<string, string> = {
+  jan: '01', feb: '02', mar: '03', apr: '04',
+  may: '05', jun: '06', jul: '07', aug: '08',
+  sep: '09', oct: '10', nov: '11', dec: '12',
+};
+
+function toIsoDate(raw: string): string {
+  const s = raw.trim();
+  let m = s.match(/^(\d{2})[\/\-](\d{2})[\/\-](\d{2,4})$/);
+  if (m) {
+    const year = m[3].length === 2 ? `20${m[3]}` : m[3];
+    return `${year}-${m[2]}-${m[1]}`;
+  }
+  m = s.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{2,4})$/);
+  if (m) {
+    const month = TYME_MONTH_MAP[m[2].toLowerCase()];
+    const year = m[3].length === 2 ? `20${m[3]}` : m[3];
+    if (month) return `${year}-${month}-${m[1].padStart(2, '0')}`;
+  }
+  return s;
+}
+
 const NOISE_PATTERNS = [
   /^tymebank/i,
   /^tyme\s+bank/i,
-  /^everyday\s+account/i,
+  /^everyday\b/i,
   /^account\s+statement/i,
   /^statement\s+(period|date|number)/i,
   /^page\s+\d+/i,
@@ -68,6 +90,21 @@ const NOISE_PATTERNS = [
   /^money\s+in/i,
   /^fees?\s*$/i,
   /^balance\s*$/i,
+  /^e-?stamp\b/i,
+  /^branch\s*:\s*\d+/i,
+  /^registered\s+credit\s+provider/i,
+  /^www\./i,
+  /^0860\s/,
+  /^all\s+fees\s+are\s+inclusive/i,
+  /^please\s+inform\s+us/i,
+  /^and\s+that\s+it\s+is\s+correct/i,
+  /^resolution\s+through/i,
+  /^please\s+refer\s+to/i,
+  /^portfolio\s+summary/i,
+  /^transactional\s+account/i,
+  /^money\s+(?:in|out)\s*\(/i,
+  /^electronic\s+payments/i,
+  /^other\s+deposits/i,
   /tymebank is a licensed/i,
   /tyme technologies/i,
   /client care/i,
@@ -178,10 +215,28 @@ export function extractTymeBankStatementFromText(
   let page = 1;
   let lastBalance: number | null = openingBalance;
 
+  const flushCurrent = () => {
+    if (current) {
+      transactions.push(current);
+      if (current.balance != null) lastBalance = current.balance;
+      current = null;
+    }
+  };
+
   for (const line of lines) {
-    if (/^---PAGE BREAK---$/i.test(line) || /^page\s+\d+/i.test(line)) {
-      const pm = line.match(/page\s+(\d+)/i);
-      if (pm) page = Number(pm[1]) || page;
+    if (/^---PAGE BREAK---$/i.test(line)) {
+      flushCurrent();
+      page += 1;
+      continue;
+    }
+    const pageMatch = line.match(/^page\s+(\d+)/i);
+    if (pageMatch) {
+      page = Number(pageMatch[1]) || page;
+      continue;
+    }
+    // "Closing Balance" ends the transaction table; stop attaching footer/terms text to the last row.
+    if (/^closing\s+balance/i.test(line)) {
+      flushCurrent();
       continue;
     }
 
@@ -191,14 +246,13 @@ export function extractTymeBankStatementFromText(
 
     const dateMatch = lineStartsWithDate(line);
     if (dateMatch) {
-      if (current) {
-        transactions.push(current);
-        if (current.balance != null) lastBalance = current.balance;
-      }
-
-      const date = dateMatch[1];
       const rest = line.slice(dateMatch[0].length).trim();
       const moneyTokens = extractMoneyTokens(rest);
+      // A bare date (e.g. the diagonal e-Stamp watermark date) carries no amounts and is not a row.
+      if (moneyTokens.length === 0) continue;
+
+      flushCurrent();
+      const date = toIsoDate(dateMatch[1]);
       const moneyValues = moneyTokens.map(parseTymeMoney);
 
       // Drop money tokens from description
@@ -207,6 +261,8 @@ export function extractTymeBankStatementFromText(
         description = description.replace(tok, ' ');
       }
       description = description.replace(/\s+/g, ' ').trim();
+      // "-" cells are empty-column placeholders, not part of the narrative.
+      description = description.replace(/(?:\s+-)+\s*$/, '').trim();
 
       // TymeBank columns trailing right: [Fees?] [Money Out?] [Money In?] Balance
       let fees: number | null = null;

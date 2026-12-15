@@ -12,9 +12,9 @@ import type { DocumentType, ExtractionResult } from './extractionPipeline';
 import type { SpatialTextItem } from './spatialTableExtractor';
 import { discoverColumnBoundaries, assignCells, mergeMultiLineRows } from './spatialTableExtractor';
 import { ocrRectToNormalized } from './pdfCoordinateAdapter';
-import { parseMatrixWithLLM } from './semanticCellParser';
+import { parseMatrix } from './semanticCellParser';
 import { detectBank } from './bankRegistry';
-import { appOcrWorkerOptions } from '../shared/ocr/assets';
+import { appOcrWorkerOptions, siteOcrWorkerOptions, SITE_ROOT_GLOBAL, type OcrWorkerOptions } from '../shared/ocr/assets';
 import {
   convertTymeBankToExcelRows,
   extractTymeBankStatementFromText,
@@ -73,11 +73,21 @@ export const BLANK_PDF_USER_MESSAGE =
  * src/utils/resolvePaths.js:3), matched rather than invented: the Node feature harness loads this
  * module with `document` absent so tesseract takes its Node code path, where a URL would be read as
  * a filesystem path and fail. See `shared/ocr/assets.ts` for what each runtime is handed.
+ *
+ * Computed once at import, as tesseract.js computes its own defaults at import. The site's financial
+ * bundle publishes its site root into `SITE_ROOT_GLOBAL` after this module has loaded, so the site
+ * paths are looked up per call: its OCR files live under `assets/vendor/tesseract/`, not in the app's
+ * `public/ocr`.
  */
-const ocrOpts = appOcrWorkerOptions({
+const appOcrOpts = appOcrWorkerOptions({
   isBrowser: typeof document === 'object',
   baseUrl: import.meta.env?.BASE_URL ?? '/',
 });
+
+function ocrOpts(): OcrWorkerOptions {
+  const siteRoot = (globalThis as any)[SITE_ROOT_GLOBAL];
+  return typeof siteRoot === 'string' ? siteOcrWorkerOptions(siteRoot) : appOcrOpts;
+}
 
 /** Minimal Tesseract page shape used by the spatial-bridge fallback chain. */
 export interface TesseractBBox {
@@ -327,7 +337,7 @@ export async function ocrPdfToTextItems(file: File, maxPages = 10): Promise<Text
       renderErrorPages++;
     }
 
-    const { data } = await Tesseract.recognize(canvas, 'eng', ocrOpts);
+    const { data } = await Tesseract.recognize(canvas, 'eng', ocrOpts());
 
     for (const block of data.blocks || []) {
       for (const paragraph of block.paragraphs || []) {
@@ -367,6 +377,93 @@ export async function ocrPdfToTextItems(file: File, maxPages = 10): Promise<Text
   }
 }
 
+function canvasHasInk(canvas: HTMLCanvasElement): boolean {
+  if (!canvas || !canvas.width || !canvas.height) return false;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let dark = 0;
+  let sampled = 0;
+  for (let i = 0; i < data.length; i += 4 * 8) {
+    sampled++;
+    if (data[i] < 220 || data[i + 1] < 220 || data[i + 2] < 220) dark++;
+  }
+  return sampled > 0 && dark / sampled > 0.0001;
+}
+
+/**
+ * Word-level local OCR with boxes in PDF points (top-left origin). Used by the generic PDF-to-Excel
+ * converter when a page has no text layer. Returns [] when there is no browser canvas available.
+ */
+export interface OcrWordItem {
+  str: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  page: number;
+}
+
+export async function ocrPdfToWordItems(
+  file: File,
+  opts: { pages?: number[]; maxPages?: number } = {}
+): Promise<OcrWordItem[]> {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return [];
+  const bytesSafe = new Uint8Array(await file.arrayBuffer());
+  const opened = await openForRead(bytesSafe, { operation: 'OCR' });
+  const pdf = opened.pdf;
+  const maxPages = Math.min(pdf.numPages, opts.maxPages ?? 50);
+  const pages = opts.pages
+    ? [...new Set(opts.pages)].filter((p) => p >= 1 && p <= pdf.numPages).sort((a, b) => a - b).slice(0, maxPages)
+    : Array.from({ length: maxPages }, (_, i) => i + 1);
+  const items: OcrWordItem[] = [];
+
+  try {
+    for (const p of pages) {
+      const page = await pdf.getPage(p);
+      const viewport = page.getViewport({ scale: 2.0 });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        canvas.width = 0;
+        canvas.height = 0;
+        continue;
+      }
+      try {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        if (!canvasHasInk(canvas)) continue;
+        const { data } = await Tesseract.recognize(canvas, 'eng', ocrOpts());
+        const spatial = mapTesseractDataToSpatialItems(data as TesseractPageData, p);
+        for (const item of spatial) {
+          if (!item.str.trim() || !item.bbox) continue;
+          items.push({
+            str: item.str.trim(),
+            x: item.bbox.x / 2,
+            y: item.bbox.y / 2,
+            width: item.bbox.width / 2,
+            height: item.bbox.height / 2,
+            page: p,
+          });
+        }
+      } catch (error) {
+        console.warn(`[OCR] Word extraction failed on page ${p}:`, error);
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+        try { await page.cleanup?.(); } catch { /* ignore */ }
+      }
+    }
+  } finally {
+    await opened.release();
+  }
+
+  return items;
+}
+
 /**
  * Strategy 2: Extract using OCR (Spatial Bridge)
  * Replaces regex parsing with 2D coordinate-based Table Structure Recognition.
@@ -374,7 +471,7 @@ export async function ocrPdfToTextItems(file: File, maxPages = 10): Promise<Text
 export async function extractWithOCR(
   file: File,
   docType: DocumentType,
-  options: { password?: string; enhanceForOcr?: boolean; allowAIFallback?: boolean }
+  options: { password?: string; enhanceForOcr?: boolean }
 ): Promise<ExtractionResult> {
   try {
     // 1. Convert PDF to Images
@@ -435,7 +532,7 @@ export async function extractWithOCR(
       maxPageWidth = 1;
 
       const { data } = await Tesseract.recognize(canvas, 'eng', {
-        ...ocrOpts,
+        ...ocrOpts(),
         logger: m => console.log(`OCR Page ${image.pageNumber}:`, m.status)
       });
 
@@ -592,9 +689,7 @@ export async function extractWithOCR(
     }
 
     // 6. Semantic Cell Parsing (LLM as Cleaner)
-    const structuredRows = await parseMatrixWithLLM(dataMatrix, headers, docType, {
-      allowCloudAI: options.allowAIFallback === true,
-    });
+    const structuredRows = parseMatrix(dataMatrix, headers, docType);
 
     return {
       rows: structuredRows,
@@ -629,7 +724,7 @@ export async function buildSearchablePdf(
     const doc = opened.pdf;
   // oem 1 (LSTM_ONLY) is also tesseract.js's default; naming it keeps the promise that the worker
   // asks for the `-lstm` core variants, which is all `public/ocr/core` ships.
-  const worker: any = await Tesseract.createWorker('eng', 1, ocrOpts);
+  const worker: any = await Tesseract.createWorker('eng', 1, ocrOpts());
   const pages: SearchablePage[] = [];
   const maxPages = opts.maxPages ?? doc.numPages;
   try {

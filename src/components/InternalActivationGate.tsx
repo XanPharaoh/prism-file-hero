@@ -42,7 +42,7 @@ export default function InternalActivationGate({ children }: { children: ReactNo
   return <main className="min-h-screen grid place-items-center bg-slate-50 p-6">
     <form onSubmit={submit} className="w-full max-w-md rounded-2xl bg-white p-8 shadow-xl">
       <h1 className="text-xl font-bold text-slate-900">Activate this desktop device</h1>
-      <p className="mt-2 text-sm text-slate-600">Enter the internal activation code to enable AI processing. No account sign-in is required.</p>
+      <p className="mt-2 text-sm text-slate-600">Enter the internal activation code to unlock this device for unlimited runs. No account sign-in is required.</p>
       <label className="mt-6 block text-sm font-semibold text-slate-700">Device label
         <input required maxLength={80} value={deviceLabel} onChange={e => setDeviceLabel(e.target.value)} placeholder="e.g. Finance laptop" className="mt-1 w-full rounded-lg border border-slate-300 p-3" />
       </label>
