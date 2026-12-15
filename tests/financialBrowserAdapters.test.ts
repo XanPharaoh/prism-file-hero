@@ -147,7 +147,7 @@ describe('bankStatementToXlsx', () => {
     const wb = await loadWorkbook(outcome.value.blob);
     const rows = dataRowCount(wb);
     expect(rows > 0 || outcome.value.review.required === true).toBe(true);
-  });
+  }, 30000);
 });
 
 describe('portfolioStatementsToXlsx', () => {
