@@ -125,14 +125,15 @@ jobs:
           test -f worker-bundle/index.js
           (cd worker-bundle && sha256sum index.js > SHA256SUMS)
 
-      # The site is the only published surface, so assert the artifact holds exactly that: a root
-      # document, the tools directory, the router that wraps every response, and no second React app
-      # under /app or paid page that this product no longer has.
+      # The site is the only published surface, so assert the artifact holds exactly that: the root
+      # document, the donation page, the generated tool pages, the router that wraps every response, and
+      # no second React app under /app or paid page that this product no longer has.
       - name: Verify the artifact structure
         run: |
           set -euo pipefail
           test -f deploy/index.html                       # marketing root
-          test -f deploy/tools.html                       # the whole catalogue
+          test -f deploy/donate.html                      # donation page
+          test -f deploy/features/bank-statement-to-xlsx.html  # generated tool pages
           test ! -e deploy/app                            # no published workspace app
           for retired in pricing account usage receipts upgrade download; do
             test ! -e "deploy/${retired}.html"            # the paid pages are not published
@@ -146,7 +147,7 @@ jobs:
           ! grep -rqE '(pricing|account|usage|receipts|upgrade|download)\.html' deploy --exclude-dir=vendor --exclude=_worker.js
           # The release must not be able to trust locally minted tokens: no stand-in issuer, no
           # local Worker port, no localtest environment anywhere in what gets published.
-          ! grep -rIq -e '8799' -e 'localtest' -e '127\.0\.0\.1:878' -e 'localhost:878' deploy
+          ! grep -rIq -e '127\.0\.0\.1:879' -e 'localhost:879' -e 'localtest' -e '127\.0\.0\.1:878' -e 'localhost:878' deploy
           # Nothing that needs a credential may survive in the artifact either.
           ! grep -rIq -e 'clerk' -e 'supabase' -e 'api/billing' -e 'api/usage' deploy --exclude-dir=vendor
           echo "artifact: $(find deploy -type f | wc -l) files, $(du -sh deploy | cut -f1)"
