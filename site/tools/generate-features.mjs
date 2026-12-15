@@ -137,9 +137,13 @@ function page(f) {
     <p class="text-base leading-relaxed text-muted">Working with a bank statement? Try <a href="/features/bank-statement-to-xlsx" class="underline underline-offset-4 hover:text-ink">Bank Statement to Excel</a>.</p>
   </section>` : ""}
 
-  <section class="mx-auto max-w-4xl px-6 pb-20">
+  <section class="mx-auto max-w-4xl px-6 pb-10">
     <h2 class="font-display font-bold tracking-tight text-ink text-xl">More PDF tools</h2>
     <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">${toolTiles(more)}</div>
+  </section>
+
+  <section class="mx-auto max-w-4xl px-6 pb-20">
+    <a class="home-cta-quiet" href="/support">Something not working as intended? Contact us</a>
   </section>
 
 </main>

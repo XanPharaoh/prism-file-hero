@@ -201,6 +201,17 @@ describe('the generated tool pages', () => {
     }
   });
 
+  it('offers the contact CTA at the foot of every tool page', () => {
+    for (const t of PRISM.ALL) {
+      const html = pages[t.slug];
+      expect(html, `${t.slug} lost the contact CTA`).toContain(
+        '<a class="home-cta-quiet" href="/support">Something not working as intended? Contact us</a>',
+      );
+    }
+    const donate = readFileSync(join(ROOT, 'site', 'donate.html'), 'utf8');
+    expect(donate, 'the contact CTA belongs on tool pages, not /donate').not.toContain('Something not working as intended');
+  });
+
   it('keeps the how-to steps and the empty state', () => {
     for (const t of PRISM.ALL) {
       const html = pages[t.slug];
