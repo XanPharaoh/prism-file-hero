@@ -186,4 +186,23 @@ describe('genericPdfToExcel', () => {
     expect([cell(2, 1), cell(2, 2), cell(2, 3), cell(2, 4)]).toEqual(['01 Jan', 'Alice Transfer from', '10.00', '90.00']);
     expect([cell(3, 1), cell(3, 2), cell(3, 3), cell(3, 4)]).toEqual(['02 Jan', 'Bob', '5.00', '95.00']);
   });
+
+  it('keeps close-set cover and address lines as separate rows', async () => {
+    const file = await drawPdf((page, font) => {
+      page.drawText('Name', { x: 50, y: 700, size: 11, font });
+      page.drawText('Alice', { x: 300, y: 700, size: 11, font });
+      page.drawText('Trading as Alice', { x: 50, y: 689, size: 11, font });
+      page.drawText('Period', { x: 50, y: 670, size: 11, font });
+      page.drawText('01 Jan - 31 Jan', { x: 300, y: 670, size: 11, font });
+    });
+
+    const result = await genericPdfToExcel(file);
+    const wb = await loadWorkbook(result.blob);
+    const ws = wb.worksheets[0];
+    const cell = (row: number, col: number) => String(ws.getRow(row).getCell(col).value ?? '');
+    expect(ws.rowCount).toBe(3);
+    expect([cell(1, 1), cell(1, 2)]).toEqual(['Name', 'Alice']);
+    expect(cell(2, 1)).toBe('Trading as Alice');
+    expect([cell(3, 1), cell(3, 2)]).toEqual(['Period', '01 Jan - 31 Jan']);
+  });
 });

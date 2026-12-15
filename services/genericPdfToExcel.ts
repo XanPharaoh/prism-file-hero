@@ -263,6 +263,9 @@ function pageRows(lines: Line[]): string[][] {
 
   const appendContinuation = (snapped: string[]): boolean => {
     if (!lastTable) return false;
+    // Only a multi-column table row can own a wrapped narrative; close-set cover/address lines
+    // (a key/value row with one or two cells) stay as separate rows.
+    if (lastTable.row.filter((value) => value !== '').length < 3) return false;
     const filled = snapped
       .map((text, index) => ({ text, index }))
       .filter((entry) => entry.text !== '');
