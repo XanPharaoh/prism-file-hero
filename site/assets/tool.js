@@ -597,18 +597,29 @@
               return seq.then(function () { if (!hits) throw new Error("No matching text found in this PDF"); return out.save({ useObjectStreams: true }); }).then(function (b2) { return toPdf(b2, "redacted.pdf"); }); });
           }); }); } },
     "ledger-guard": { accept: ".csv,text/csv", multi: false, min: 1,
-      opts: [{ key: "opening", label: "Opening balance", type: "text", def: "0", hint: "R / currency amount" }],
+      opts: [{ key: "opening", label: "Opening balance", type: "text", def: "", hint: "leave blank to infer from the first row" }],
       run: function (f, o) { return f[0].text().then(function (txt) { var rows = parseCSV(txt); if (!rows.length) throw new Error("CSV is empty");
-        var opening = parseMoney(o.opening), rec = reconcileBank(rows, o.opening), balKey = findKey(Object.keys(rows[0]), ["balance", "saldo"]) || "Balance";
+        var keys = Object.keys(rows[0]), balKey = findKey(keys, ["balance", "saldo"]) || "Balance";
+        var supplied = (o.opening == null ? "" : String(o.opening)).trim(), opening, openingNote = "";
+        if (supplied === "") {
+          var dKey = findKey(keys, ["debit", "debits", "debiet", "uit", "withdrawals", "withdrawal"]), cKey = findKey(keys, ["credit", "credits", "krediet", "deposit", "deposits"]), fKey = findKey(keys, ["fee", "fees", "charge", "charges"]), aKey = findKey(keys, ["amount", "geld", "bedrag"]);
+          var firstBal = parseMoney(rows[0][balKey] || "0"), move = null;
+          if (dKey || cKey) move = +(parseMoney(rows[0][cKey] || "0") - parseMoney(rows[0][dKey] || "0") - parseMoney(rows[0][fKey] || "0")).toFixed(2);
+          else if (aKey) move = +(parseMoney(rows[0][aKey] || "0") - Math.abs(parseMoney(rows[0][fKey] || "0"))).toFixed(2);
+          if (move === null) opening = 0; else { opening = +(firstBal - move).toFixed(2); openingNote = " (inferred from the first row; enter it to verify independently)"; }
+        } else opening = parseMoney(supplied);
+        var rec = reconcileBank(rows, String(opening));
         var sum = 0; rec.forEach(function (r) { sum += parseMoney(r.Amount) || 0; });
         var last = rec[rec.length - 1], lastBal = last ? parseMoney(last[balKey]) : opening, expected = +(opening + sum).toFixed(2);
         var lineErrors = rec.filter(function (r) { return r._math_error; }).map(function (r) { return (r.Date ? r.Date + ": " : "") + (r.Description ? r.Description + " - " : "") + r._math_error; });
         var badRows = rec.filter(function (r) { return r._math_reconciled === false || r._math_error; }).length;
         var issues = lineErrors.slice();
         if (Math.abs(expected - lastBal) > 0.05) issues.push("Flow conservation: opening(" + opening.toFixed(2) + ") + sum(" + sum.toFixed(2) + ") = " + expected.toFixed(2) + " but reported closing is " + lastBal.toFixed(2) + ". Diff " + Math.abs(expected - lastBal).toFixed(2));
-        var status = "OK"; if (issues.length) { status = "WARN"; var txn = rec.filter(function (r) { return !isOpeningRow(r) && !isClosingRow(r) && !isInfoRow(r); }).length; if (txn > 0 && badRows / txn > 0.3) status = "BLOCKED"; }
-        var report = "PRISM LEDGER GUARD\n===================\nStatus: " + status + "\nRows checked: " + rec.length + "\nOpening balance: " + opening.toFixed(2) + "\nSum of movements: " + sum.toFixed(2) + "\nExpected closing: " + expected.toFixed(2) + "\nReported closing: " + lastBal.toFixed(2) + "\nBad rows: " + badRows + "\n\nIssues:\n" + (issues.length ? issues.map(function (i) { return "- " + i; }).join("\n") : "- none, the ledger balances from opening to closing") + "\n";
-        // A BLOCKED ledger has more unproven rows than proven ones, so the annotated CSV would be a
+        // Same rule as services/ledgerGuard.ts: any failed balance identity blocks export, no ratio threshold.
+        var hasFlowIssue = issues.some(function (i) { return i.indexOf("Flow conservation") === 0; });
+        var status = "OK"; if (issues.length) status = (hasFlowIssue || badRows > 0) ? "BLOCKED" : "WARN";
+        var report = "PRISM LEDGER GUARD\n===================\nStatus: " + status + "\nRows checked: " + rec.length + "\nOpening balance: " + opening.toFixed(2) + openingNote + "\nSum of movements: " + sum.toFixed(2) + "\nExpected closing: " + expected.toFixed(2) + "\nReported closing: " + lastBal.toFixed(2) + "\nBad rows: " + badRows + "\n\nIssues:\n" + (issues.length ? issues.map(function (i) { return "- " + i; }).join("\n") : "- none, the ledger balances from opening to closing") + "\n";
+        // A BLOCKED ledger has unproven rows, so the annotated CSV would be a
         // spreadsheet of invented amounts. Only the report goes out; the rows stay where they are.
         var outs = [{ blob: new Blob([report], { type: "text/plain" }), name: "ledger-report.txt" }];
         if (status !== "BLOCKED") outs.push({ blob: new Blob([toCSV(rec)], { type: "text/csv" }), name: "ledger-annotated.csv" });

@@ -123,5 +123,92 @@ Total Deposits: 25,000.00
       expect(await isStandardBankStatement(sbsaSample)).toBe(true);
       expect(await isStandardBankStatement('Some random bank string')).toBe(false);
     });
+
+    it('extracts the BizDirect/BIZLAUNCH layout with trailing-minus debits and MM DD dates', () => {
+      const bizDirect = `
+KUILS RIVER
+PO BOX 39564 BOOYSENS 2016
+Statement from 21 February 2024 to 20 March 2024
+BANK STATEMENT
+BIZLAUNCH Account Number 07 249 887 0
+Month-end Balance R190,269.53
+Details Service Date Balance
+Debits Credits
+Fee
+BALANCE BROUGHT FORWARD 02 21 171,379.66
+IB PAYMENT TO 2,100.00- 02 22 169,279.66
+LUCINDA PRETORIUS
+##
+FEE-ELECTRONIC ACCOUNT PAYMENT ## 8.50- 02 22 169,271.16
+72498870
+IB PAYMENT TO
+4,000.00- 02 22 165,271.16
+BRIDGETTE SOLOMONS
+CREDIT TRANSFER 1,500.00 02 23 166,771.16
+DONOR
+FEE: PAYMENT CONFIRM - EMAIL ##
+1.50- 03 01 166,769.66
+ESTERHUYZE INC
+Please verify all transactions reflected on this statement and notify any discrepancies to the Bank as soon as possible.
+KUILS RIVER
+PO BOX 39564 BOOYSENS 2016
+Statement from 21 February 2024 to 20 March 2024
+BANK STATEMENT
+BIZLAUNCH Account Number 07 249 887 0
+Details Service Date Balance
+Debits Credits
+Fee
+BALANCE BROUGHT FORWARD 166,769.66
+FEE-ELECTRONIC ACCOUNT PAYMENT ## 8.50- 03 20 166,761.16
+72498870
+VAT Summary
+Total charge amount (including VAT) 18.50-
+Account Summary
+Details of Agreement
+Balance at date of statement 166,761.16
+`.trim();
+
+      const result = extractStandardBankStatementFromText(bizDirect, 2);
+      expect(result.transactions).toHaveLength(6);
+      expect(result.transactions.map((t) => t.Date)).toEqual([
+        '2024-02-22', '2024-02-22', '2024-02-22', '2024-02-23', '2024-03-01', '2024-03-20',
+      ]);
+
+      const [payment, fee, splitDesc, credit, feeConfirm, pageTwoFee] = result.transactions;
+      expect(payment.Description).toBe('IB PAYMENT TO LUCINDA PRETORIUS');
+      expect(payment.Debit).toBe(2100);
+      expect(payment.Credit).toBeNull();
+      expect(payment.Direction).toBe('DEBIT');
+      expect(payment.Balance).toBe(169279.66);
+
+      expect(fee.Description).toBe('FEE-ELECTRONIC ACCOUNT PAYMENT 72498870');
+      expect(fee.Debit).toBe(8.5);
+
+      expect(splitDesc.Description).toBe('IB PAYMENT TO BRIDGETTE SOLOMONS');
+      expect(splitDesc.Debit).toBe(4000);
+      expect(splitDesc.Balance).toBe(165271.16);
+
+      expect(credit.Description).toBe('CREDIT TRANSFER DONOR');
+      expect(credit.Credit).toBe(1500);
+      expect(credit.Debit).toBeNull();
+      expect(credit.Direction).toBe('CREDIT');
+      expect(credit.Balance).toBe(166771.16);
+
+      expect(feeConfirm.Description).toBe('FEE: PAYMENT CONFIRM - EMAIL ESTERHUYZE INC');
+      expect(feeConfirm.Debit).toBe(1.5);
+      expect(feeConfirm.Date).toBe('2024-03-01');
+
+      expect(pageTwoFee.Description).toBe('FEE-ELECTRONIC ACCOUNT PAYMENT 72498870');
+      expect(pageTwoFee.Date).toBe('2024-03-20');
+      expect(pageTwoFee.Balance).toBe(166761.16);
+
+      expect(result.openingBalance).toBe(171379.66);
+      expect(result.closingBalance).toBe(166761.16);
+      expect(result.metadata.reconciles).toBe(true);
+      expect(result.metadata.accountNumber).toBe('072498870');
+      for (const tx of result.transactions) {
+        expect(tx.Description).not.toMatch(/KUILS|PO BOX|##|VAT|Statement|BALANCE BROUGHT/i);
+      }
+    });
   });
 });

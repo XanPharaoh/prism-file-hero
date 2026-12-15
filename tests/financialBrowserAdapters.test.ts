@@ -321,6 +321,37 @@ describe('Ledger Guard in the site tool UI', () => {
     expect(outputNames(t.host)).toEqual(['ledger-report.txt', 'ledger-annotated.csv']);
     expect(await t.created[0].text()).toContain('Status: OK');
   });
+
+  it('infers the opening balance from the first row when the field is left blank', async () => {
+    const t = await siteTool('ledger-guard', 'Ledger Guard');
+    const history = [
+      'Date,Description,Amount,Balance',
+      '2026-09-01,Credit,100.00,300.00',
+      '2026-09-02,Coffee,-25.00,275.00',
+    ].join('\n');
+    await pressRun(t, [csvFile(history)], { opening: '' });
+
+    expect(outputNames(t.host)).toEqual(['ledger-report.txt', 'ledger-annotated.csv']);
+    const report = await t.created[0].text();
+    expect(report).toContain('Status: OK');
+    expect(report).toContain('Opening balance: 200.00 (inferred from the first row');
+  });
+
+  it('blocks on a single unreconciled row even in a long ledger', async () => {
+    const t = await siteTool('ledger-guard', 'Ledger Guard');
+    const rows = ['Date,Description,Amount,Balance'];
+    let balance = 1000;
+    for (let i = 1; i <= 40; i++) {
+      const amount = i === 20 ? 50 : 10;
+      const stated = i === 20 ? balance + 999 : balance + 10;
+      rows.push(`2026-09-${String((i % 28) + 1).padStart(2, '0')},Row ${i},${amount.toFixed(2)},${stated.toFixed(2)}`);
+      balance = stated;
+    }
+    await pressRun(t, [csvFile(rows.join('\n'))], { opening: '1000.00' });
+
+    expect(outputNames(t.host)).toEqual(['ledger-report.txt']);
+    expect(await t.created[0].text()).toContain('Status: BLOCKED');
+  });
 });
 
 function pdfStub(name = 'statement.pdf') {

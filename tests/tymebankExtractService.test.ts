@@ -119,4 +119,51 @@ Closing Balance 0.00
     expect(result.metadata.openingBalance).toBe(1000);
     expect(result.metadata.closingBalance).toBe(5947.5);
   });
+
+  it('ignores e-Stamp watermark dates and parses dash placeholders in the EveryDay Business layout', () => {
+    const everyday = `
+TymeBank
+e-Stamp
+02/03/2024
+Branch: 678910
+EveryDay Business account 53002016231
+Opening Balance 0.00
+Date Description Fees Money Out Money In Balance
+01 Feb 2024 Money added from EveryDay account - - 30.50 30.50
+27 Feb 2024 EFT for CAPITEC LUBANZIGR6 - - 300.00 330.50
+29 Feb 2024 EFT for CAPITEC LUBANZIGR6 - - 350.00 680.50
+29 Feb 2024 Money added to EveryDay account - 650.00 - 30.50
+Closing Balance 30.50
+TymeBank
+e-Stamp
+02/03/2024
+Branch: 678910
+All fees are inclusive of VAT at 15%
+Please inform us should you wish to query an entry in this statement.
+`.trim();
+
+    const result = extractTymeBankStatementFromText(everyday, 4);
+    expect(result.transactions).toHaveLength(4);
+    expect(result.transactions.map((t) => t.date)).toEqual([
+      '2024-02-01', '2024-02-27', '2024-02-29', '2024-02-29',
+    ]);
+    expect(result.transactions.some((t) => t.date === '2024-03-02')).toBe(false);
+
+    const first = result.transactions[0];
+    expect(first.description).toBe('Money added from EveryDay account');
+    expect(first.direction).toBe('CREDIT');
+    expect(first.moneyIn).toBe(30.5);
+    expect(first.moneyOut).toBeNull();
+
+    const last = result.transactions[3];
+    expect(last.description).toBe('Money added to EveryDay account');
+    expect(last.direction).toBe('DEBIT');
+    expect(last.moneyOut).toBe(650);
+    expect(last.description).not.toMatch(/inclusive|TymeBank|e-Stamp/i);
+
+    expect(result.metadata.openingBalance).toBe(0);
+    expect(result.metadata.closingBalance).toBe(30.5);
+    expect(result.metadata.reconciles).toBe(true);
+    expect(result.metadata.parseErrors).toBe(0);
+  });
 });
