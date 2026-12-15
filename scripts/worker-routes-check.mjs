@@ -82,9 +82,9 @@ for (const route of REMOVED) {
   const postJson = (path, body, headers = {}) =>
     fetch(`${WORKER}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
-  const badAmount = await postJson('/api/donations/paypal/orders', { amount: '1.00' });
+  const badAmount = await postJson('/api/donations/paypal/orders', { amount: '0.50' });
   const badText = await badAmount.text();
-  ok('donate: create with an amount outside the presets → 400, no credentials needed', badAmount.status === 400, `status=${badAmount.status}`);
+  ok('donate: create with an amount outside $1–$500 → 400, no credentials needed', badAmount.status === 400, `status=${badAmount.status}`);
   ok('donate: the 400 body names no provider', !/stack|paypal|api-m\.|sandbox/i.test(badText), badText.slice(0, 80));
 
   const extraField = await postJson('/api/donations/paypal/orders', { amount: '5.00', plan: 'pro' });
@@ -99,7 +99,7 @@ for (const route of REMOVED) {
   const hostile = await postJson('/api/donations/paypal/orders', { amount: '5.00' }, { Origin: 'https://evil.example' });
   ok('donate: an unknown origin → 403 before any provider call', hostile.status === 403, `status=${hostile.status}`);
 
-  const withBearer = await postJson('/api/donations/paypal/orders', { amount: '1.00' }, { Authorization: 'Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJhbnlvbmUifQ.z' });
+  const withBearer = await postJson('/api/donations/paypal/orders', { amount: '0.50' }, { Authorization: 'Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJhbnlvbmUifQ.z' });
   ok('donate: a bearer token changes nothing about the answer', withBearer.status === 400, `status=${withBearer.status}`);
 }
 
