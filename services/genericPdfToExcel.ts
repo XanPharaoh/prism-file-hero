@@ -6,11 +6,12 @@ import { withReadDocument } from './pdf/intake';
  *
  * Reads whatever text a PDF already carries, rebuilds visual lines and cells from the text-item
  * geometry, snaps each table row onto a detected column grid (so an empty cell leaves its column
- * blank instead of shifting later values left), and writes one worksheet per page. This is the
- * converter the "PDF to Excel" tool advertises; the bank-statement engine in `documentService` is a
- * different, statement-aware job with its own page.
+ * blank instead of shifting later values left), and writes one worksheet per page. Image-only pages
+ * fall back to the vendored local OCR model first. This is the converter the "PDF to Excel" tool
+ * advertises; the bank-statement engine in `documentService` is a different, statement-aware job
+ * with its own page.
  *
- * No network access: a text-based PDF is parsed here or not at all.
+ * No network access: text-layer text is parsed locally and OCR runs against same-origin assets.
  */
 
 export interface GenericPdfToExcelResult {
@@ -21,7 +22,7 @@ export interface GenericPdfToExcelResult {
 
 export class NoPdfTextError extends Error {
   constructor() {
-    super('This PDF has no text layer. Run OCR to Searchable PDF first, then convert it.');
+    super('This PDF has no readable text, even after local OCR. If it is password-protected, unlock it first with its password.');
     this.name = 'NoPdfTextError';
   }
 }
@@ -55,14 +56,14 @@ function itemWidth(item: any, text: string, size: number): number {
 }
 
 /** Merge fragments that sit on the same visual line and are separated only by word spacing. */
-function mergeFragments(fragments: Fragment[]): Cell[] {
+function mergeFragments(fragments: Fragment[], gapRatio: number): Cell[] {
   const cells: Cell[] = [];
   for (const fragment of fragments) {
     const prev = cells[cells.length - 1];
     if (prev) {
       const gap = fragment.x - prev.x1;
       const fontSize = Math.min(prev.size, fragment.size) || 10;
-      const mergeGap = Math.max(1.5, 0.35 * fontSize);
+      const mergeGap = Math.max(1.5, gapRatio * fontSize);
       if (gap <= mergeGap) {
         const needsSpace = gap > fontSize * 0.18 && !/\s$/.test(prev.text) && !/^\s/.test(fragment.text);
         prev.text = `${prev.text}${needsSpace ? ' ' : ''}${fragment.text}`;
@@ -78,7 +79,7 @@ function mergeFragments(fragments: Fragment[]): Cell[] {
     .filter((cell) => cell.text !== '');
 }
 
-function buildLines(items: any[], pageHeight: number): Line[] {
+function fragmentsFromTextItems(items: any[], pageHeight: number): Fragment[] {
   const fragments: Fragment[] = [];
   for (const item of items) {
     const text = 'str' in item ? String(item.str ?? '') : '';
@@ -91,8 +92,25 @@ function buildLines(items: any[], pageHeight: number): Line[] {
     const x1 = x + itemWidth(item, text, size);
     fragments.push({ text, x, x1, y, size });
   }
-  fragments.sort((a, b) => a.y - b.y || a.x - b.x);
+  return fragments;
+}
 
+function fragmentsFromOcrWords(
+  words: Array<{ str: string; x: number; y: number; width: number; height: number }>
+): Fragment[] {
+  const fragments: Fragment[] = [];
+  for (const word of words) {
+    const text = word.str.trim();
+    if (!text) continue;
+    const size = Math.max(6, word.height || 10);
+    const width = word.width > 0 ? word.width : Math.max(size * 0.5, text.length * size * 0.5);
+    fragments.push({ text, x: word.x, x1: word.x + width, y: word.y, size });
+  }
+  return fragments;
+}
+
+function buildLines(input: Fragment[], gapRatio = 0.35): Line[] {
+  const fragments = [...input].sort((a, b) => a.y - b.y || a.x - b.x);
   const lines: Line[] = [];
   let bucket: Fragment[] = [];
   let anchorY = 0;
@@ -101,7 +119,7 @@ function buildLines(items: any[], pageHeight: number): Line[] {
   const flush = () => {
     if (!bucket.length) return;
     bucket.sort((a, b) => a.x - b.x);
-    lines.push({ y: bucket[0].y, cells: mergeFragments(bucket) });
+    lines.push({ y: bucket[0].y, cells: mergeFragments(bucket, gapRatio) });
     bucket = [];
   };
 
@@ -159,7 +177,10 @@ function detectGrid(lines: Line[]): { bands: Band[]; minY: number; maxY: number;
       bands.push({ ...interval, support: 0 });
     }
   }
-  if (bands.length < 2) return null;
+  // If the widest rows clearly have more cells than the grid found, the page has no reliable
+  // column structure (e.g. loosely spaced OCR text); keep each line's own cells instead of
+  // collapsing several of them into one column.
+  if (bands.length < Math.max(2, maxCells - 1)) return null;
 
   const supportingLines = bands.map(() => new Set<number>());
   lines.forEach((line, lineIndex) => {
@@ -255,7 +276,7 @@ const CONTINUATION_REJECT_RE = /^(?:The Standard Bank|We subscribe|Please verify
 
 function pageRows(lines: Line[]): string[][] {
   const grid = detectGrid(lines);
-  if (!grid) return lines.map((line) => line.cells.map((cell) => scrubFormula(cell.text)));
+  if (!grid) return lines.map((line) => line.cells.map((cell) => cell.text));
 
   const rows: string[][] = [];
   let lastTable: { row: string[]; y: number } | null = null;
@@ -269,12 +290,20 @@ function pageRows(lines: Line[]): string[][] {
     const filled = snapped
       .map((text, index) => ({ text, index }))
       .filter((entry) => entry.text !== '');
-    if (filled.length !== 1) return false;
-    const entry = filled[0];
-    if (!lastTable.row[entry.index] || STANDALONE_VALUE_RE.test(entry.text) || CONTINUATION_REJECT_RE.test(entry.text)) {
+    if (!filled.length || filled.length > 2) return false;
+    if (new Set(filled.map((entry) => entry.index)).size !== filled.length) return false;
+    if (!filled.every((entry) => lastTable!.row[entry.index])) return false;
+    if (filled.some((entry) => STANDALONE_VALUE_RE.test(entry.text) || CONTINUATION_REJECT_RE.test(entry.text))) {
       return false;
     }
-    lastTable.row[entry.index] = `${lastTable.row[entry.index]} ${entry.text}`.replace(/\s+/g, ' ').trim();
+    if (filled.length > 1) {
+      // Multi-cell continuations are for wrapped header rows (e.g. Post/Date, Bank/Charges), not
+      // data rows that happen to sit close under another data row.
+      if (lastTable.row.some((value) => value !== '' && STANDALONE_VALUE_RE.test(value))) return false;
+    }
+    for (const entry of filled) {
+      lastTable.row[entry.index] = `${lastTable.row[entry.index]} ${entry.text}`.replace(/\s+/g, ' ').trim();
+    }
     return true;
   };
 
@@ -306,41 +335,119 @@ function pageRows(lines: Line[]): string[][] {
     lastTable = { row: snapped, y: line.y };
   }
 
-  return rows.map((row) => row.map((value) => (value === '' ? '' : scrubFormula(value))));
+  return rows;
+}
+
+function parseNumericCell(raw: string): { value: number; numFmt: string } | null {
+  let text = raw.trim();
+  if (!text || text.length > 24) return null;
+  text = text.replace(/^R\s*/i, '');
+  let negative = false;
+  if (text.startsWith('-')) {
+    negative = true;
+    text = text.slice(1);
+  } else if (text.startsWith('+')) {
+    text = text.slice(1);
+  } else if (text.endsWith('-')) {
+    negative = true;
+    text = text.slice(0, -1);
+  } else if (text.startsWith('(') && text.endsWith(')')) {
+    negative = true;
+    text = text.slice(1, -1);
+  }
+  if (!/^(?:\d{1,3}(?:[ ,]\d{3})+|\d+)(?:\.\d{1,4})?$/.test(text)) return null;
+  if (/^0\d/.test(text)) return null;
+  const digits = text.replace(/[ ,]/g, '');
+  const value = Number(digits) * (negative ? -1 : 1);
+  if (!Number.isFinite(value) || Math.abs(value) > 1e12) return null;
+  const decimals = digits.includes('.') ? digits.split('.')[1].length : 0;
+  const numFmt = decimals > 0 ? `#,##0.${'0'.repeat(decimals)}` : '#,##0';
+  return { value, numFmt };
 }
 
 export async function genericPdfToExcel(file: File): Promise<GenericPdfToExcelResult> {
-  const sheets: { name: string; rows: string[][] }[] = [];
-
-  const pageCount = await withReadDocument(
+  const { pages, pageCount } = await withReadDocument(
     await file.arrayBuffer(),
     { operation: 'PDF to Excel' },
     async ({ pdf }) => {
-      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      const pageCount = pdf.numPages;
+      const pages: Fragment[][] = [];
+      for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
         const page = await pdf.getPage(pageNumber);
         const viewport = page.getViewport({ scale: 1, rotation: page.rotate });
         const content = await page.getTextContent();
-        const lines = buildLines(content.items as any[], viewport.height);
-        sheets.push({ name: `Page ${pageNumber}`, rows: pageRows(lines) });
+        pages.push(fragmentsFromTextItems(content.items as any[], viewport.height));
       }
-      return pdf.numPages;
+      return { pages, pageCount };
     }
   );
 
+  const imageOnlyPages = pages
+    .map((fragments, index) => (fragments.length === 0 ? index + 1 : 0))
+    .filter((pageNumber) => pageNumber > 0);
+  const ocrPages = new Set<number>();
+  if (imageOnlyPages.length) {
+    try {
+      const { ocrPdfToWordItems } = await import('./ocrService');
+      const words = await ocrPdfToWordItems(file, { pages: imageOnlyPages });
+      const byPage = new Map<number, typeof words>();
+      for (const word of words) {
+        const list = byPage.get(word.page) ?? [];
+        list.push(word);
+        byPage.set(word.page, list);
+      }
+      for (const pageNumber of imageOnlyPages) {
+        const pageWords = byPage.get(pageNumber) ?? [];
+        if (pageWords.length) {
+          pages[pageNumber - 1] = fragmentsFromOcrWords(pageWords);
+          ocrPages.add(pageNumber);
+        }
+      }
+    } catch (error) {
+      // OCR is a best-effort fallback; without a canvas/Tesseract the page stays empty and the
+      // caller receives the no-readable-text error below.
+      console.warn('[PDF to Excel] Local OCR fallback failed:', error);
+    }
+  }
+
+  const sheets = pages.map((fragments, index) => ({
+    name: `Page ${index + 1}`,
+    rows: fragments.length ? pageRows(buildLines(fragments, ocrPages.has(index + 1) ? 0.75 : 0.35)) : [],
+  }));
   const allRows = sheets.flatMap((sheet) => sheet.rows);
   if (allRows.length === 0) throw new NoPdfTextError();
 
   const width = Math.max(...allRows.map((row) => row.length));
   const rows = allRows.map((row) => {
     const record: Record<string, string> = {};
-    for (let i = 0; i < width; i++) record[`Column ${i + 1}`] = row[i] ?? '';
+    for (let i = 0; i < width; i++) {
+      const value = row[i] ?? '';
+      record[`Column ${i + 1}`] = value === '' ? '' : scrubFormula(value);
+    }
     return record;
   });
 
   const wb = new Workbook();
   for (const sheet of sheets) {
     const ws = wb.addWorksheet(sheet.name);
-    for (const row of sheet.rows) ws.addRow(row);
+    const widths: number[] = [];
+    for (const row of sheet.rows) {
+      const excelRow = ws.addRow([]);
+      row.forEach((raw, index) => {
+        const cell = excelRow.getCell(index + 1);
+        const numeric = parseNumericCell(raw);
+        if (numeric) {
+          cell.value = numeric.value;
+          cell.numFmt = numeric.numFmt;
+        } else if (raw !== '') {
+          cell.value = scrubFormula(raw);
+        }
+        widths[index] = Math.max(widths[index] ?? 0, raw.length);
+      });
+    }
+    widths.forEach((length, index) => {
+      ws.getColumn(index + 1).width = Math.min(60, Math.max(8, length + 2));
+    });
   }
   const buffer = await wb.xlsx.writeBuffer();
   const blob = new Blob([buffer as unknown as BlobPart], {

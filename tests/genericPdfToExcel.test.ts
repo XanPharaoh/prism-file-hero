@@ -10,6 +10,9 @@ import { PDFDocument, StandardFonts } from 'pdf-lib';
 import ExcelJS from 'exceljs';
 import { genericPdfToExcel, NoPdfTextError } from '../services/genericPdfToExcel';
 
+const ocrWordsMock = vi.hoisted(() => vi.fn(async (..._args: any[]) => [] as any[]));
+vi.mock('../services/ocrService', () => ({ ocrPdfToWordItems: ocrWordsMock }));
+
 vi.stubGlobal(
   'fetch',
   vi.fn(() => {
@@ -101,7 +104,7 @@ describe('genericPdfToExcel', () => {
 
     await expect(genericPdfToExcel(file)).rejects.toThrow(NoPdfTextError);
     await expect(genericPdfToExcel(file)).rejects.toThrow(
-      'This PDF has no text layer. Run OCR to Searchable PDF first, then convert it.'
+      'This PDF has no readable text, even after local OCR. If it is password-protected, unlock it first with its password.'
     );
   });
 
@@ -137,11 +140,12 @@ describe('genericPdfToExcel', () => {
     const result = await genericPdfToExcel(file);
     const wb = await loadWorkbook(result.blob);
     const ws = wb.worksheets[0];
-    const cell = (row: number, col: number) => String(ws.getRow(row).getCell(col).value ?? '');
+    const cell = (row: number, col: number) => ws.getRow(row).getCell(col).value ?? '';
 
     expect([cell(1, 1), cell(1, 2), cell(1, 3), cell(1, 4)]).toEqual(['Item', 'Debit', 'Credit', 'Balance']);
-    expect([cell(2, 1), cell(2, 2), cell(2, 3), cell(2, 4)]).toEqual(['Alpha', '10.00', '', '90.00']);
-    expect([cell(3, 1), cell(3, 2), cell(3, 3), cell(3, 4)]).toEqual(['Beta', '', '20.00', '110.00']);
+    expect([cell(2, 1), cell(2, 2), cell(2, 3), cell(2, 4)]).toEqual(['Alpha', 10, '', 90]);
+    expect([cell(3, 1), cell(3, 2), cell(3, 3), cell(3, 4)]).toEqual(['Beta', '', 20, 110]);
+    expect(typeof cell(2, 2)).toBe('number');
   });
 
   it('joins word fragments on the same line into one cell', async () => {
@@ -181,10 +185,10 @@ describe('genericPdfToExcel', () => {
     const result = await genericPdfToExcel(file);
     const wb = await loadWorkbook(result.blob);
     const ws = wb.worksheets[0];
-    const cell = (row: number, col: number) => String(ws.getRow(row).getCell(col).value ?? '');
+    const cell = (row: number, col: number) => ws.getRow(row).getCell(col).value ?? '';
     expect(ws.rowCount).toBe(3);
-    expect([cell(2, 1), cell(2, 2), cell(2, 3), cell(2, 4)]).toEqual(['01 Jan', 'Alice Transfer from', '10.00', '90.00']);
-    expect([cell(3, 1), cell(3, 2), cell(3, 3), cell(3, 4)]).toEqual(['02 Jan', 'Bob', '5.00', '95.00']);
+    expect([cell(2, 1), cell(2, 2), cell(2, 3), cell(2, 4)]).toEqual(['01 Jan', 'Alice Transfer from', 10, 90]);
+    expect([cell(3, 1), cell(3, 2), cell(3, 3), cell(3, 4)]).toEqual(['02 Jan', 'Bob', 5, 95]);
   });
 
   it('keeps close-set cover and address lines as separate rows', async () => {
@@ -204,5 +208,79 @@ describe('genericPdfToExcel', () => {
     expect([cell(1, 1), cell(1, 2)]).toEqual(['Name', 'Alice']);
     expect(cell(2, 1)).toBe('Trading as Alice');
     expect([cell(3, 1), cell(3, 2)]).toEqual(['Period', '01 Jan - 31 Jan']);
+  });
+
+  it('merges wrapped multi-line header cells into one header row', async () => {
+    const file = await drawPdf((page, font) => {
+      page.drawText('Post', { x: 50, y: 700, size: 10, font });
+      page.drawText('Trans.', { x: 160, y: 700, size: 10, font });
+      page.drawText('Description', { x: 300, y: 700, size: 10, font });
+      page.drawText('Amount', { x: 480, y: 700, size: 10, font });
+      page.drawText('Date', { x: 50, y: 692, size: 10, font });
+      page.drawText('Date', { x: 160, y: 692, size: 10, font });
+      page.drawText('01/02/26', { x: 50, y: 660, size: 10, font });
+      page.drawText('02/02/26', { x: 160, y: 660, size: 10, font });
+      page.drawText('Coffee', { x: 300, y: 660, size: 10, font });
+      page.drawText('10.00', { x: 480, y: 660, size: 10, font });
+    });
+
+    const result = await genericPdfToExcel(file);
+    const wb = await loadWorkbook(result.blob);
+    const ws = wb.worksheets[0];
+    const cell = (row: number, col: number) => ws.getRow(row).getCell(col).value ?? '';
+    expect(ws.rowCount).toBe(2);
+    expect([cell(1, 1), cell(1, 2), cell(1, 3), cell(1, 4)]).toEqual([
+      'Post Date', 'Trans. Date', 'Description', 'Amount',
+    ]);
+    expect([cell(2, 1), cell(2, 2), cell(2, 3), cell(2, 4)]).toEqual(['01/02/26', '02/02/26', 'Coffee', 10]);
+  });
+
+  it('writes clean numbers as numeric cells and leaves codes and formula-like text as text', async () => {
+    const file = await drawPdf((page, font) => {
+      page.drawText('Code', { x: 50, y: 700, size: 10, font });
+      page.drawText('Amount', { x: 300, y: 700, size: 10, font });
+      page.drawText('00457', { x: 50, y: 660, size: 10, font });
+      page.drawText('-901.09', { x: 300, y: 660, size: 10, font });
+      page.drawText('=1+1', { x: 50, y: 620, size: 10, font });
+      page.drawText('+2 117.00', { x: 300, y: 620, size: 10, font });
+    });
+
+    const result = await genericPdfToExcel(file);
+    const wb = await loadWorkbook(result.blob);
+    const ws = wb.worksheets[0];
+    const cell = (row: number, col: number) => ws.getRow(row).getCell(col).value;
+    expect(cell(2, 1)).toBe('00457');
+    expect(cell(2, 2)).toBe(-901.09);
+    expect(cell(3, 1)).toBe("'=1+1");
+    expect(cell(3, 2)).toBe(2117);
+  });
+
+  it('uses local OCR words on image-only pages and folds them into the table grid', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([612, 792]);
+    const bytes = await doc.save();
+    const file = new File([bytes as unknown as BlobPart], 'scan.pdf', { type: 'application/pdf' });
+    ocrWordsMock.mockResolvedValueOnce([
+      { str: 'Date', x: 40, y: 40, width: 25, height: 9, page: 1 },
+      { str: 'Description', x: 120, y: 40, width: 60, height: 9, page: 1 },
+      { str: 'Amount', x: 330, y: 40, width: 35, height: 9, page: 1 },
+      { str: '01', x: 40, y: 60, width: 10, height: 9, page: 1 },
+      { str: 'Feb', x: 52, y: 60, width: 14, height: 9, page: 1 },
+      { str: 'Coffee', x: 120, y: 60, width: 28, height: 9, page: 1 },
+      { str: '10.00', x: 330, y: 60, width: 20, height: 9, page: 1 },
+      { str: '02', x: 40, y: 80, width: 10, height: 9, page: 1 },
+      { str: 'Feb', x: 52, y: 80, width: 14, height: 9, page: 1 },
+      { str: 'Tea', x: 120, y: 80, width: 16, height: 9, page: 1 },
+      { str: '5.00', x: 330, y: 80, width: 16, height: 9, page: 1 },
+    ]);
+
+    const result = await genericPdfToExcel(file);
+    expect(ocrWordsMock).toHaveBeenCalledWith(file, { pages: [1] });
+    const wb = await loadWorkbook(result.blob);
+    const ws = wb.worksheets[0];
+    const cell = (row: number, col: number) => ws.getRow(row).getCell(col).value ?? '';
+    expect([cell(1, 1), cell(1, 2), cell(1, 3)]).toEqual(['Date', 'Description', 'Amount']);
+    expect([cell(2, 1), cell(2, 2), cell(2, 3)]).toEqual(['01 Feb', 'Coffee', 10]);
+    expect([cell(3, 1), cell(3, 2), cell(3, 3)]).toEqual(['02 Feb', 'Tea', 5]);
   });
 });
