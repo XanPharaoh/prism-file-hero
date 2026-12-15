@@ -140,10 +140,10 @@ details[open] .faq-plus{transform:rotate(45deg);}
 .donate-option:hover{border-color:var(--accent);}
 .donate-option:has(input:checked){border-color:var(--accent);background:color-mix(in srgb, var(--accent) 7%, var(--surface));}
 .donate-option input{width:auto;margin:0;accent-color:var(--accent);}
-.donate-custom{margin-top:.6rem;display:flex;align-items:center;gap:.4rem;border:1px solid var(--line-strong);border-radius:.6rem;padding:0 .75rem;background:var(--surface);}
+.donate-custom{margin-top:.6rem;display:flex;align-items:center;gap:.35rem;width:11rem;max-width:100%;border:1px solid var(--line-strong);border-radius:.6rem;padding:0 .65rem;background:var(--surface);}
 .donate-custom:focus-within{border-color:var(--accent);}
 .donate-custom-cur{font-family:'Outfit',ui-sans-serif,sans-serif;font-weight:600;font-size:16px;color:var(--muted);}
-#donate-custom-amount{border:0;background:transparent;border-radius:0;box-shadow:none;padding:.65rem 0;font-family:'Outfit',ui-sans-serif,sans-serif;font-size:16px;color:var(--ink);width:100%;}
+#donate-custom-amount{border:0;background:transparent;border-radius:0;box-shadow:none;padding:.55rem 0;font-family:'Outfit',ui-sans-serif,sans-serif;font-size:16px;color:var(--ink);width:100%;}
 .donate-status{margin:1.1rem 0 0;font-size:15px;line-height:1.5;color:var(--ink);}
 .donate-status:not(:empty){border-left:2px solid var(--accent);padding-left:.85rem;}
 .donate-note{margin:1rem 0 0;font-size:13px;line-height:1.55;color:var(--muted);}

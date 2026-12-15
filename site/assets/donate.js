@@ -33,6 +33,7 @@
   var status = document.getElementById("donate-status");
   var customRadio = document.getElementById("donate-custom-radio");
   var customInput = document.getElementById("donate-custom-amount");
+  var customWrap = document.querySelector(".donate-custom");
   if (!form || !button || !status) return;
 
   var params = new URLSearchParams(window.location.search);
@@ -73,6 +74,7 @@
   }
 
   function relabel() {
+    if (customWrap) customWrap.hidden = !(customRadio && customRadio.checked);
     if (customRadio && customRadio.checked) {
       var custom = customAmount();
       button.textContent = custom ? "Donate $" + custom.label + " with PayPal" : "Donate with PayPal";
@@ -182,9 +184,10 @@
   }
   if (customRadio) {
     customRadio.addEventListener("change", function () {
-      if (customRadio.checked && customInput) customInput.focus();
+      if (customRadio.checked && customInput) { customInput.focus(); }
     });
   }
+  relabel();
 
   // A hidden page is not "still here": the navigation happened, or the tab is being frozen into the
   // back/forward cache. Either way the 8-second sentence is a claim this page can no longer make.

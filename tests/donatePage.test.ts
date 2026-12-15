@@ -118,6 +118,21 @@ describe('the donation form', () => {
     p.w.close();
   });
 
+  it('shows the custom amount field only while Custom is the chosen option', () => {
+    const p = boot();
+    const wrap = p.w.document.querySelector('.donate-custom') as HTMLElement;
+    expect(wrap.hidden, 'the field must be hidden under the default preset').toBe(true);
+    const radio = p.w.document.querySelector('#donate-custom-radio') as HTMLInputElement;
+    radio.checked = true;
+    radio.dispatchEvent(new p.w.Event('change', { bubbles: true }));
+    expect(wrap.hidden, 'choosing Custom reveals the field').toBe(false);
+    const five = p.w.document.querySelector('input[value="5.00"]') as HTMLInputElement;
+    five.checked = true;
+    five.dispatchEvent(new p.w.Event('change', { bubbles: true }));
+    expect(wrap.hidden, 'going back to a preset hides it again').toBe(true);
+    p.w.close();
+  });
+
   it('takes a custom amount: typing selects Custom, relabels the button, and sends it to the cent', async () => {
     const p = boot('', () => Response.json({ orderId: '5O190127TN364715T', approvalUrl: 'https://www.paypal.com/checkoutnow?token=5O190127TN364715T' }));
     const input = p.w.document.querySelector('#donate-custom-amount') as HTMLInputElement;
