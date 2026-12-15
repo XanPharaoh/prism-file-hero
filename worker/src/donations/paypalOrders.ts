@@ -86,12 +86,16 @@ async function accessToken(env: DonationEnv): Promise<string> {
     headers: { authorization: basicAuth(env), 'content-type': 'application/x-www-form-urlencoded' },
     body: 'grant_type=client_credentials',
   }).catch(() => {
+    console.warn('[PayPal] token request failed (network)');
     throw new PayPalProviderError('paypal token request failed');
   });
   const body = await readJson(response, 'token response');
   const token = typeof body.access_token === 'string' ? body.access_token : '';
   const expiresIn = Number(body.expires_in ?? 0);
-  if (!token || !Number.isFinite(expiresIn) || expiresIn <= 0) throw new PayPalProviderError('paypal token response was unusable');
+  if (!response.ok || !token || !Number.isFinite(expiresIn) || expiresIn <= 0) {
+    logProviderFailure('token', response, body);
+    throw new PayPalProviderError('paypal token response was unusable');
+  }
   tokenCache.set(key, { token, expiresAt: Date.now() + (expiresIn - 60) * 1000 });
   return token;
 }
@@ -107,6 +111,11 @@ async function readJson(response: Response, what: string): Promise<Record<string
   } catch {
     throw new PayPalProviderError(`paypal sent an unreadable ${what}`);
   }
+}
+
+function logProviderFailure(stage: string, response: Response, payload?: Record<string, any>): void {
+  const name = typeof payload?.name === 'string' && /^[A-Z0-9_]{2,64}$/.test(payload.name) ? ` ${payload.name}` : '';
+  console.warn(`[PayPal] ${stage} failed: HTTP ${response.status}${name}`);
 }
 
 async function call(
@@ -128,6 +137,7 @@ async function call(
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).catch(() => {
+    console.warn(`[PayPal] ${method} ${path} failed (network)`);
     throw new PayPalProviderError(`paypal ${method} ${path} failed`);
   });
   return { response, payload: await readJson(response, 'response') };
@@ -174,7 +184,10 @@ export async function createDonationOrder(
     },
   }, { 'PayPal-Request-Id': id });
 
-  if (!response.ok) throw new PayPalProviderError('paypal refused to create the donation order');
+  if (!response.ok) {
+    logProviderFailure('create order', response, payload);
+    throw new PayPalProviderError('paypal refused to create the donation order');
+  }
 
   const orderId = typeof payload.id === 'string' ? payload.id : '';
   if (!isPayPalOrderId(orderId)) throw new PayPalProviderError('paypal returned an unusable order id');
@@ -220,7 +233,10 @@ export async function captureDonationOrder(
   const read = async () => {
     const { response, payload } = await call(env, 'GET', `/v2/checkout/orders/${orderId}`);
     if (response.status === 404) throw new DonationNotCapturableError('paypal has no such order');
-    if (!response.ok) throw new PayPalProviderError('paypal could not read the order');
+    if (!response.ok) {
+      logProviderFailure('read order', response, payload);
+      throw new PayPalProviderError('paypal could not read the order');
+    }
     return payload;
   };
 
