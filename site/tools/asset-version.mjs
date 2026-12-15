@@ -28,16 +28,26 @@ let changed = 0;
 for (const file of targets) {
   const path = join(ROOT, file);
   const src = readFileSync(path, 'utf8');
-  const out = src.replace(/((?:\.\.\/)?assets\/[\w./-]+?\.(?:css|js))(\?v=[^"&]*)?/g, (m, asset) => {
-    const rel = asset.replace(/^\.\.\//, '');
-    if (!readdirSync(join(ROOT, 'assets')).length) return m;
-    try {
-      readFileSync(join(ROOT, rel));
-    } catch {
-      return m; // vendor paths that do not resolve locally stay untouched
-    }
-    return `${asset}?${version(rel)}`;
-  });
+  const out = src
+    .replace(/((?:\.\.\/)?assets\/[\w./-]+?\.(?:css|js))(\?v=[^"&]*)?/g, (m, asset) => {
+      const rel = asset.replace(/^\.\.\//, '');
+      if (!readdirSync(join(ROOT, 'assets')).length) return m;
+      try {
+        readFileSync(join(ROOT, rel));
+      } catch {
+        return m; // vendor paths that do not resolve locally stay untouched
+      }
+      return `${asset}?${version(rel)}`;
+    })
+    .replace(/(<link\b[^>]*\brel="(?:icon|apple-touch-icon)"[^>]*\bhref=")([^"?#]+)(?:\?v=[0-9a-f]{10})?(")/g, (m, pre, asset, post) => {
+      const rel = asset.replace(/^\.\.\//, '').replace(/^\/+/, '');
+      try {
+        readFileSync(join(ROOT, rel));
+      } catch {
+        return m;
+      }
+      return `${pre}${asset}?${version(rel)}${post}`;
+    });
   if (out !== src) {
     writeFileSync(path, out);
     changed++;

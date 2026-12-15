@@ -330,12 +330,13 @@ describe('the brand assets', () => {
     // feature pages live a directory deeper and point at the absolute origin, so a reference resolves
     // three ways: relative to the page, root-absolute, or a full https://prismfilehero.com URL
     const onDisk = (from: string, ref: string) => {
-      if (/^https?:\/\//.test(ref)) {
-        const url = new URL(ref);
+      const clean = ref.split(/[?#]/)[0];
+      if (/^https?:\/\//.test(clean)) {
+        const url = new URL(clean);
         expect(url.hostname, `${ref} points a brand asset at another host`).toBe('prismfilehero.com');
         return join(SITE, url.pathname.replace(/^\/+/, ''));
       }
-      return ref.startsWith('/') ? join(SITE, ref.replace(/^\/+/, '')) : resolve(dirname(from), ref);
+      return clean.startsWith('/') ? join(SITE, clean.replace(/^\/+/, '')) : resolve(dirname(from), clean);
     };
     const referenced = new Set<string>(manifest.icons.map((i) => join(SITE, i.src)));
     for (const file of siteHtml()) {

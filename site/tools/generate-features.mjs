@@ -105,10 +105,11 @@ function page(f) {
 <script src="../assets/vendor/tailwind-jit.js?${v("assets/vendor/tailwind-jit.js")}" integrity="sha384-r6SdLxFNrT+/0GxNHTD+RxE7wK3cZsdzxOJp1T7+PN1TNyyrDk6jn1RDdlObV95f" crossorigin="anonymous"></script>
 <script src="../assets/tw.js?${v("assets/tw.js")}"></script>
 <link rel="stylesheet" href="../assets/site.css?${v("assets/site.css")}">
-<link rel="icon" href="../assets/img/brand/favicon.svg" type="image/svg+xml">
-<link rel="icon" type="image/png" sizes="32x32" href="../assets/img/brand/favicon-32x32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="../assets/img/brand/favicon-16x16.png">
-<link rel="apple-touch-icon" href="../assets/img/brand/apple-touch-icon.png">
+<link rel="icon" href="../assets/img/brand/favicon.svg?${v("assets/img/brand/favicon.svg")}" type="image/svg+xml">
+<link rel="icon" href="../assets/img/brand/favicon.ico?${v("assets/img/brand/favicon.ico")}" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/img/brand/favicon-32x32.png?${v("assets/img/brand/favicon-32x32.png")}">
+<link rel="icon" type="image/png" sizes="16x16" href="../assets/img/brand/favicon-16x16.png?${v("assets/img/brand/favicon-16x16.png")}">
+<link rel="apple-touch-icon" href="../assets/img/brand/apple-touch-icon.png?${v("assets/img/brand/apple-touch-icon.png")}">
 <link rel="manifest" href="../assets/site.webmanifest">
 <script type="application/ld+json">${breadcrumb(f)}</script>
 </head>

@@ -128,6 +128,7 @@ const ICO_SIZES = [16, 32, 48];
 for (const size of ICO_SIZES) if (!buffers.has(size)) buffers.set(size, await raster(ROUNDED, size));
 const icoBuf = ico(ICO_SIZES.map((size) => [size, buffers.get(size)]));
 writeFileSync(join(BRAND, 'favicon.ico'), icoBuf);
+writeFileSync(join(SITE, 'favicon.ico'), icoBuf);
 written.push(['favicon.ico', ICO_SIZES.map((s) => `${s}px`).join(' + '), `${icoBuf.length} bytes`, 'png entries']);
 
 await page.setViewportSize({ width: 1200, height: 630 });
