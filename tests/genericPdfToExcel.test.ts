@@ -110,4 +110,80 @@ describe('genericPdfToExcel', () => {
     await genericPdfToExcel(file);
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+
+  async function drawPdf(draw: (page: any, font: any) => void): Promise<File> {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const page = doc.addPage([612, 792]);
+    draw(page, font);
+    const bytes = await doc.save();
+    return new File([bytes as unknown as BlobPart], 'custom.pdf', { type: 'application/pdf' });
+  }
+
+  it('keeps values in their columns when another column is empty', async () => {
+    const file = await drawPdf((page, font) => {
+      page.drawText('Item', { x: 50, y: 700, size: 11, font });
+      page.drawText('Debit', { x: 250, y: 700, size: 11, font });
+      page.drawText('Credit', { x: 360, y: 700, size: 11, font });
+      page.drawText('Balance', { x: 470, y: 700, size: 11, font });
+      page.drawText('Alpha', { x: 50, y: 660, size: 11, font });
+      page.drawText('10.00', { x: 250, y: 660, size: 11, font });
+      page.drawText('90.00', { x: 470, y: 660, size: 11, font });
+      page.drawText('Beta', { x: 50, y: 620, size: 11, font });
+      page.drawText('20.00', { x: 360, y: 620, size: 11, font });
+      page.drawText('110.00', { x: 470, y: 620, size: 11, font });
+    });
+
+    const result = await genericPdfToExcel(file);
+    const wb = await loadWorkbook(result.blob);
+    const ws = wb.worksheets[0];
+    const cell = (row: number, col: number) => String(ws.getRow(row).getCell(col).value ?? '');
+
+    expect([cell(1, 1), cell(1, 2), cell(1, 3), cell(1, 4)]).toEqual(['Item', 'Debit', 'Credit', 'Balance']);
+    expect([cell(2, 1), cell(2, 2), cell(2, 3), cell(2, 4)]).toEqual(['Alpha', '10.00', '', '90.00']);
+    expect([cell(3, 1), cell(3, 2), cell(3, 3), cell(3, 4)]).toEqual(['Beta', '', '20.00', '110.00']);
+  });
+
+  it('joins word fragments on the same line into one cell', async () => {
+    const file = await drawPdf((page, font) => {
+      const helloWidth = font.widthOfTextAtSize('Hello', 11);
+      page.drawText('Hello', { x: 50, y: 700, size: 11, font });
+      page.drawText('World', { x: 50 + helloWidth + 2.2, y: 700, size: 11, font });
+      const payWidth = font.widthOfTextAtSize('Pay', 11);
+      page.drawText('Pay', { x: 50, y: 660, size: 11, font });
+      page.drawText('Pal', { x: 50 + payWidth, y: 660, size: 11, font });
+    });
+
+    const result = await genericPdfToExcel(file);
+    const wb = await loadWorkbook(result.blob);
+    const ws = wb.worksheets[0];
+    expect(String(ws.getRow(1).getCell(1).value)).toBe('Hello World');
+    expect(String(ws.getRow(2).getCell(1).value)).toBe('PayPal');
+  });
+
+  it('folds a wrapped narrative line into the table row above it', async () => {
+    const file = await drawPdf((page, font) => {
+      page.drawText('Date', { x: 50, y: 700, size: 10, font });
+      page.drawText('Description', { x: 140, y: 700, size: 10, font });
+      page.drawText('Amount', { x: 420, y: 700, size: 10, font });
+      page.drawText('Balance', { x: 500, y: 700, size: 10, font });
+      page.drawText('01 Jan', { x: 50, y: 670, size: 10, font });
+      page.drawText('Alice', { x: 140, y: 670, size: 10, font });
+      page.drawText('10.00', { x: 420, y: 670, size: 10, font });
+      page.drawText('90.00', { x: 500, y: 670, size: 10, font });
+      page.drawText('Transfer from', { x: 140, y: 662, size: 10, font });
+      page.drawText('02 Jan', { x: 50, y: 640, size: 10, font });
+      page.drawText('Bob', { x: 140, y: 640, size: 10, font });
+      page.drawText('5.00', { x: 420, y: 640, size: 10, font });
+      page.drawText('95.00', { x: 500, y: 640, size: 10, font });
+    });
+
+    const result = await genericPdfToExcel(file);
+    const wb = await loadWorkbook(result.blob);
+    const ws = wb.worksheets[0];
+    const cell = (row: number, col: number) => String(ws.getRow(row).getCell(col).value ?? '');
+    expect(ws.rowCount).toBe(3);
+    expect([cell(2, 1), cell(2, 2), cell(2, 3), cell(2, 4)]).toEqual(['01 Jan', 'Alice Transfer from', '10.00', '90.00']);
+    expect([cell(3, 1), cell(3, 2), cell(3, 3), cell(3, 4)]).toEqual(['02 Jan', 'Bob', '5.00', '95.00']);
+  });
 });
