@@ -30,7 +30,7 @@
 body{background:var(--bg);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;}
 main{flex:1 0 auto;}
 #footer-root{margin-top:auto;}
-.logo-img{display:block;width:26px;height:26px;flex:none;border-radius:6px;object-fit:contain;background:#fff;}
+.logo-img{display:block;width:32px;height:32px;flex:none;object-fit:contain;}
 h1,h2,h3{text-wrap:balance;}
 .num{font-variant-numeric:tabular-nums;}
 

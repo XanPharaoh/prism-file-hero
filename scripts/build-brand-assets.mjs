@@ -24,7 +24,7 @@ const { chromium } = require('playwright');
 const markHtml = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <style>
-  html,body{margin:0;width:100%;height:100%;background:#FFFFFF;}
+  html,body{margin:0;width:100%;height:100%;background:transparent;}
   img{display:block;width:100%;height:100%;object-fit:contain;}
 </style></head><body><img src="/assets/img/brand/logo.png" alt=""></body></html>`;
 
@@ -44,8 +44,8 @@ const card = `<!doctype html>
   ul{list-style:none;display:flex;gap:14px;margin:44px 0 0;padding:0}
   li{font-family:'Geist Mono',ui-monospace,monospace;font-size:21px;letter-spacing:.02em;
      border:1px solid var(--line);background:var(--surface);border-radius:9999px;padding:12px 22px;color:var(--ink)}
-  .mark{width:364px;height:364px;object-fit:contain;background:#fff;border:1px solid var(--line);
-        border-radius:56px;padding:22px;box-shadow:0 40px 90px -46px rgba(23,32,42,.45)}
+  .mark{width:390px;height:390px;object-fit:contain;
+        filter:drop-shadow(0 32px 60px rgba(23,32,42,.18))}
 </style></head>
 <body>
   <div class="copy">
