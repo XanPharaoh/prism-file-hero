@@ -161,6 +161,7 @@ describe('the community palette', () => {
         '<meta name="color-scheme" content="light dark">',
       );
       expect(text, `${file} locks Dark Reader out`).not.toContain('<meta name="darkreader-lock">');
+      expect(text, `${file} lacks the Dark Reader style neutralizer`).toContain('style.darkreader');
       expect(text, `${file} lacks a dark browser chrome colour`).toContain(
         '<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">',
       );
