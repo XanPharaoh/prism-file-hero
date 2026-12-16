@@ -52,6 +52,10 @@
             "<span>Prism File Hero</span></a>" +
           '<div class="hidden lg:flex items-center gap-7 text-[15px]">' + linkHtml + "</div>" +
           '<div class="flex items-center gap-2">' +
+            '<button type="button" id="theme-toggle" class="theme-toggle" aria-label="Switch to dark theme" title="Toggle light or dark theme">' +
+              '<svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>' +
+              '<svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>' +
+            "</button>" +
             '<button type="button" id="nav-menu-btn" class="nav-menu-btn" aria-expanded="false" aria-controls="nav-drawer" aria-label="Open menu">' +
               '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg>' +
             "</button>" +
@@ -60,6 +64,128 @@
         "</nav>" +
       "</header>";
     bindNavMenu(root);
+    bindThemeToggle(root);
+  }
+
+  function storedTheme() {
+    try {
+      var t = localStorage.getItem("theme");
+      return t === "light" || t === "dark" ? t : "";
+    } catch (e) { return ""; }
+  }
+
+  function systemDark() {
+    if (typeof document === "undefined" || !document.documentElement) return false;
+    var de = document.documentElement;
+    if (de.getAttribute("data-darkreader-scheme") === "dark") return true;
+    return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+
+  function effectiveTheme() {
+    return storedTheme() || (systemDark() ? "dark" : "light");
+  }
+
+  function applyStoredTheme() {
+    var t = storedTheme();
+    if (t) document.documentElement.setAttribute("data-theme", t);
+  }
+
+  function syncThemeButton(root) {
+    if (!root || typeof root.querySelector !== "function") return;
+    var btn = root.querySelector("#theme-toggle");
+    if (!btn) return;
+    var dark = effectiveTheme() === "dark";
+    btn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+    btn.setAttribute("aria-pressed", dark ? "true" : "false");
+    var sun = btn.querySelector(".theme-sun");
+    var moon = btn.querySelector(".theme-moon");
+    if (sun) sun.hidden = !dark;
+    if (moon) moon.hidden = dark;
+  }
+
+  function starPolygon(cx, cy, radius, vw, vh, ratio) {
+    var pts = [];
+    for (var i = 0; i < 5; i++) {
+      var outer = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+      pts.push(((cx + radius * Math.cos(outer)) / vw) * 100 + "% " + ((cy + radius * Math.sin(outer)) / vh) * 100 + "%");
+      var inner = outer + Math.PI / 5;
+      pts.push(((cx + radius * ratio * Math.cos(inner)) / vw) * 100 + "% " + ((cy + radius * ratio * Math.sin(inner)) / vh) * 100 + "%");
+    }
+    return "polygon(" + pts.join(", ") + ")";
+  }
+
+  function starPaths(cx, cy, maxRadius, vw, vh) {
+    var R = maxRadius * Math.SQRT2 * 1.03;
+    var startR = Math.max(2, R * 0.025);
+    return [starPolygon(cx, cy, startR, vw, vh, 0.42), starPolygon(cx, cy, R, vw, vh, 0.42)];
+  }
+
+  function toggleTheme(root, btn) {
+    var de = document.documentElement;
+    if (de.getAttribute("data-theme-vt") === "active") return;
+    var next = effectiveTheme() === "dark" ? "light" : "dark";
+    var apply = function () {
+      de.setAttribute("data-theme", next);
+      try { localStorage.setItem("theme", next); } catch (e) {}
+      syncThemeButton(root);
+    };
+    var reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof document.startViewTransition !== "function" || reduce) {
+      apply();
+      return;
+    }
+    var rect = btn.getBoundingClientRect();
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var cx = rect.left + rect.width / 2;
+    var cy = rect.top + rect.height / 2;
+    var maxRadius = Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy));
+    var paths = starPaths(cx, cy, maxRadius, vw, vh);
+    var duration = 400;
+    var cleanup = function () {
+      de.removeAttribute("data-theme-vt");
+      de.style.removeProperty("--theme-vt-duration");
+      de.style.removeProperty("--theme-vt-clip-from");
+    };
+    de.setAttribute("data-theme-vt", "active");
+    de.style.setProperty("--theme-vt-duration", duration + "ms");
+    de.style.setProperty("--theme-vt-clip-from", paths[0]);
+    try {
+      var transition = document.startViewTransition(apply);
+      if (transition && transition.ready && typeof transition.ready.then === "function") {
+        transition.ready.then(function () {
+          de.animate(
+            { clipPath: paths },
+            { duration: duration, easing: "linear", fill: "forwards", pseudoElement: "::view-transition-new(root)" }
+          );
+        }).catch(function () {});
+      }
+      if (transition && transition.finished && typeof transition.finished.finally === "function") {
+        transition.finished.finally(cleanup).catch(function () {});
+      } else {
+        cleanup();
+      }
+    } catch (e) {
+      cleanup();
+      apply();
+    }
+  }
+
+  function bindThemeToggle(root) {
+    applyStoredTheme();
+    var btn = root.querySelector("#theme-toggle");
+    if (!btn) return;
+    syncThemeButton(root);
+    btn.addEventListener("click", function () { toggleTheme(root, btn); });
+    if (typeof window.matchMedia === "function") {
+      var mq = window.matchMedia("(prefers-color-scheme: dark)");
+      if (mq && typeof mq.addEventListener === "function") mq.addEventListener("change", function () { syncThemeButton(root); });
+    }
+    if (typeof MutationObserver === "function") {
+      new MutationObserver(function () { syncThemeButton(root); }).observe(document.documentElement, {
+        attributes: true, attributeFilter: ["data-darkreader-scheme", "data-theme"]
+      });
+    }
   }
 
   function bindNavMenu(root) {

@@ -77,6 +77,33 @@ describe('the marketing nav', () => {
     window.close();
   });
 
+  it('toggles light and dark theme with the star button and remembers the choice', async () => {
+    const { window } = await nav('home');
+    const root = navRoot(window);
+    window.localStorage.clear();
+    const btn = root.querySelector('#theme-toggle') as HTMLButtonElement;
+    expect(btn, 'the nav has no theme toggle').toBeTruthy();
+    btn.click();
+    expect(window.document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(window.localStorage.getItem('theme')).toBe('dark');
+    expect(btn.getAttribute('aria-label')).toBe('Switch to light theme');
+    expect((btn.querySelector('.theme-sun') as HTMLElement).hidden).toBe(false);
+    expect((btn.querySelector('.theme-moon') as HTMLElement).hidden).toBe(true);
+    btn.click();
+    expect(window.document.documentElement.getAttribute('data-theme')).toBe('light');
+    expect(window.localStorage.getItem('theme')).toBe('light');
+    expect(btn.getAttribute('aria-label')).toBe('Switch to dark theme');
+    window.close();
+  });
+
+  it('uses the star clip-path view transition stylesheet hooks', () => {
+    const css = readFileSync(resolve(process.cwd(), 'site/assets/site.css'), 'utf8');
+    expect(css).toContain('::view-transition-new(root)');
+    expect(css).toContain('data-theme-vt="active"');
+    expect(css).toContain('html[data-theme="dark"]');
+    expect(css).toContain('html[data-theme="light"]');
+  });
+
   it('opens the drawer from the menu button and closes it again', async () => {
     const { window } = await nav('home');
     const root = navRoot(window);

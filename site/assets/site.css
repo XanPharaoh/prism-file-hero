@@ -320,3 +320,60 @@ html[data-darkreader-scheme="dark"]{
   --mark-teal:#6EE7E7;
 }
 html[data-darkreader-scheme="dark"] .nav-pill{background:rgba(0,0,0,.92);background:color-mix(in srgb, var(--bg) 92%, transparent);}
+
+/* Explicit choice from the theme toggle overrides OS preference and third-party darkeners. */
+html[data-theme="light"]{
+  color-scheme:light;
+  --bg:#FFF9F2;
+  --surface:#FFFFFF;
+  --ink:#17202A;
+  --muted:#5E6B73;
+  --line:#E7E1D8;
+  --line-strong:#8A8178;
+  --accent:#C43C2C;
+  --accent-hover:#A82F23;
+  --on-accent:#FFFFFF;
+  --credit:#17713E;
+  --tint-coral:#FBE7E2;
+  --tint-amber:#FCEFD6;
+  --tint-sky:#E2EEF9;
+  --tint-mint:#DFF2E6;
+  --tint-lavender:#E9E6F8;
+  --tint-teal:#DAEFEF;
+  --mark-amber:#A8630B;
+  --mark-sky:#1F5FA8;
+  --mark-lavender:#5B44B8;
+  --mark-teal:#0F6E74;
+}
+html[data-theme="light"] .nav-pill{background:rgba(255,249,242,.92);background:color-mix(in srgb, var(--bg) 92%, transparent);}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#000000;
+  --surface:#111214;
+  --ink:#F5F2EC;
+  --muted:#B8B4AC;
+  --line:#2A2B30;
+  --line-strong:#8E8880;
+  --accent:#FF7A66;
+  --accent-hover:#FF9888;
+  --on-accent:#000000;
+  --credit:#42D18A;
+  --tint-coral:#3A1E1A;
+  --tint-amber:#382C18;
+  --tint-sky:#152A40;
+  --tint-mint:#123326;
+  --tint-lavender:#241E3D;
+  --tint-teal:#103336;
+  --mark-amber:#FFC266;
+  --mark-sky:#8AB4F8;
+  --mark-lavender:#C4A7FF;
+  --mark-teal:#6EE7E7;
+}
+html[data-theme="dark"] .nav-pill{background:rgba(0,0,0,.92);background:color-mix(in srgb, var(--bg) 92%, transparent);}
+
+/* Star view-transition theme toggle (Magic UI-style star clip reveal). */
+.theme-toggle{display:inline-flex;align-items:center;justify-content:center;width:2rem;height:2rem;border-radius:9999px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;transition:background .2s ease;}
+.theme-toggle:hover{background:color-mix(in srgb, var(--ink) 8%, transparent);}
+.theme-toggle svg{width:16px;height:16px;}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal;}
+html[data-theme-vt="active"]::view-transition-group(root){animation-duration:var(--theme-vt-duration);}
