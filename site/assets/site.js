@@ -99,8 +99,12 @@
     btn.setAttribute("aria-pressed", dark ? "true" : "false");
     var sun = btn.querySelector(".theme-sun");
     var moon = btn.querySelector(".theme-moon");
-    if (sun) sun.hidden = !dark;
-    if (moon) moon.hidden = dark;
+    if (sun) {
+      if (dark) sun.removeAttribute("hidden"); else sun.setAttribute("hidden", "");
+    }
+    if (moon) {
+      if (dark) moon.setAttribute("hidden", ""); else moon.removeAttribute("hidden");
+    }
   }
 
   function starPolygon(cx, cy, radius, vw, vh, ratio) {

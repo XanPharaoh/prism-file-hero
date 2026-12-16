@@ -87,8 +87,8 @@ describe('the marketing nav', () => {
     expect(window.document.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(window.localStorage.getItem('theme')).toBe('dark');
     expect(btn.getAttribute('aria-label')).toBe('Switch to light theme');
-    expect((btn.querySelector('.theme-sun') as HTMLElement).hidden).toBe(false);
-    expect((btn.querySelector('.theme-moon') as HTMLElement).hidden).toBe(true);
+    expect((btn.querySelector('.theme-sun') as Element).hasAttribute('hidden')).toBe(false);
+    expect((btn.querySelector('.theme-moon') as Element).hasAttribute('hidden')).toBe(true);
     btn.click();
     expect(window.document.documentElement.getAttribute('data-theme')).toBe('light');
     expect(window.localStorage.getItem('theme')).toBe('light');
