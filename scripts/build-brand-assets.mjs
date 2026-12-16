@@ -28,7 +28,7 @@ const card = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <link rel="stylesheet" href="/assets/fonts.css">
 <style>
-  :root{--bg:#FFF9F2;--surface:#FFFFFF;--ink:#17202A;--muted:#5E6B73;--line:#E7E1D8;--accent:#C43C2C;}
+  :root{--bg:#FFFFFF;--surface:#FFFFFF;--ink:#17202A;--muted:#5E6B73;--line:#E7E1D8;--accent:#C43C2C;}
   *{box-sizing:border-box}
   html,body{margin:0;width:1200px;height:630px}
   body{background:var(--bg);color:var(--ink);font-family:'Outfit',system-ui,sans-serif;

@@ -3,7 +3,7 @@
    contrast floors it has to clear are gated by tests/communityVisualSystem.test.ts. */
 :root{
   color-scheme:light;
-  --bg:#FFF9F2;
+  --bg:#FFFFFF;
   --surface:#FFFFFF;
   --ink:#17202A;
   --muted:#5E6B73;
@@ -36,10 +36,10 @@ h1,h2,h3{text-wrap:balance;}
 .num{font-variant-numeric:tabular-nums;}
 
 /* nav active link */
-/* The pill the destinations live in. The rgba() literal is the fallback, not the design: it is #FFF9F2 at
+/* The pill the destinations live in. The rgba() literal is the fallback, not the design: it is #FFFFFF at
    .92 spelled without color-mix(), for a browser that discards the token declaration outright. It must
    stay in this class — an inline style would outrank it and the fallback would never be reached. */
-.nav-pill{border-color:var(--line);background:rgba(255,249,242,.92);background:color-mix(in srgb, var(--bg) 92%, transparent);color:var(--ink);box-shadow:0 12px 30px -18px rgba(23,32,42,.45);}
+.nav-pill{border-color:var(--line);background:rgba(255,255,255,.92);background:color-mix(in srgb, var(--bg) 92%, transparent);color:var(--ink);box-shadow:0 12px 30px -18px rgba(23,32,42,.45);}
 .nav-link{position:relative;font-size:15px;letter-spacing:normal;color:var(--ink);transition:color .2s ease;}
 .nav-link:hover{color:var(--ink);}
 .nav-link[aria-current="page"]{color:var(--ink);}
@@ -324,7 +324,7 @@ html[data-darkreader-scheme="dark"] .nav-pill{background:rgba(0,0,0,.92);backgro
 /* Explicit choice from the theme toggle overrides OS preference and third-party darkeners. */
 html[data-theme="light"]{
   color-scheme:light;
-  --bg:#FFF9F2;
+  --bg:#FFFFFF;
   --surface:#FFFFFF;
   --ink:#17202A;
   --muted:#5E6B73;
@@ -345,7 +345,7 @@ html[data-theme="light"]{
   --mark-lavender:#5B44B8;
   --mark-teal:#0F6E74;
 }
-html[data-theme="light"] .nav-pill{background:rgba(255,249,242,.92);background:color-mix(in srgb, var(--bg) 92%, transparent);}
+html[data-theme="light"] .nav-pill{background:rgba(255,255,255,.92);background:color-mix(in srgb, var(--bg) 92%, transparent);}
 html[data-theme="dark"]{
   color-scheme:dark;
   --bg:#000000;

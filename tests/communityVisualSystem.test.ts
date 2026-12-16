@@ -28,7 +28,7 @@ const shell = readFileSync(join(ASSETS, 'site.js'), 'utf8');
 
 /** The approved palette, by name. Changing a value here is a design decision, not a refactor. */
 const TOKENS = {
-  '--bg': '#FFF9F2',
+  '--bg': '#FFFFFF',
   '--surface': '#FFFFFF',
   '--ink': '#17202A',
   '--muted': '#5E6B73',
@@ -419,9 +419,9 @@ describe('the nav pill keeps a background an older engine can still paint', () =
   it('declares the rgba() fallback immediately before the color-mix() background', () => {
     expect(rule, 'site.css has no .nav-pill rule, so the pill has nowhere to declare a fallback').toBeTruthy();
     const body = rule!.body;
-    const fallback = /background:\s*rgba\(\s*255\s*,\s*249\s*,\s*242\s*,\s*\.92\s*\)\s*;/.exec(body);
+    const fallback = /background:\s*rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*\.92\s*\)\s*;/.exec(body);
     const mix = /background:\s*color-mix\(/.exec(body);
-    expect(fallback, 'the .nav-pill rule declares no rgba(255,249,242,.92) fallback').toBeTruthy();
+    expect(fallback, 'the .nav-pill rule declares no rgba(255,255,255,.92) fallback').toBeTruthy();
     expect(mix, 'the .nav-pill rule declares no color-mix() background').toBeTruthy();
     const between = body.slice(fallback!.index + fallback![0].length, mix!.index);
     expect(
