@@ -97,7 +97,7 @@ describe('the marketing nav', () => {
   });
 
 
-  it('registers the root service worker and uses the browser install prompt when offered', async () => {
+  it('registers the root service worker and keeps the install button out of the nav', async () => {
     const sw = readFileSync(resolve(process.cwd(), 'site/sw.js'), 'utf8');
     expect(sw).toContain("addEventListener('fetch'");
     expect(sw).toContain("addEventListener('install'");
@@ -105,21 +105,10 @@ describe('the marketing nav', () => {
 
     const { window } = await nav('home');
     const root = navRoot(window);
-    const btn = root.querySelector('#install-app') as HTMLButtonElement;
-    expect(btn, 'the nav has no install app button').toBeTruthy();
-    expect(btn.hasAttribute('hidden'), 'the install button stays hidden until the browser offers install').toBe(true);
-
+    expect(root.querySelector('#install-app'), 'the nav still renders an install app button').toBeNull();
     const promptEvent = new window.Event('beforeinstallprompt', { cancelable: true });
-    let prompted = 0;
-    (promptEvent as any).prompt = () => { prompted += 1; };
-    (promptEvent as any).userChoice = Promise.resolve({ outcome: 'accepted' });
     window.dispatchEvent(promptEvent);
-    expect(promptEvent.defaultPrevented).toBe(true);
-    expect(btn.hasAttribute('hidden'), 'the install button did not appear after beforeinstallprompt').toBe(false);
-
-    btn.click();
-    expect(prompted).toBe(1);
-    expect(btn.hasAttribute('hidden')).toBe(true);
+    expect(promptEvent.defaultPrevented, 'the page still intercepts the browser install prompt').toBe(false);
     window.close();
   });
 

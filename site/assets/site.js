@@ -52,10 +52,6 @@
             "<span>Prism File Hero</span></a>" +
           '<div class="hidden lg:flex items-center gap-7 text-[15px]">' + linkHtml + "</div>" +
           '<div class="flex items-center gap-2">' +
-            '<button type="button" id="install-app" class="install-app" hidden title="Install Prism File Hero as an app">' +
-              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>' +
-              '<span class="install-app-t">Install app</span>' +
-            "</button>" +
             '<button type="button" id="theme-toggle" class="theme-toggle" aria-label="Switch to dark theme" title="Toggle light or dark theme">' +
               '<svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>' +
               '<svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>' +
@@ -69,47 +65,6 @@
       "</header>";
     bindNavMenu(root);
     bindThemeToggle(root);
-    bindInstall(root);
-  }
-
-  var deferredInstall = null;
-  var installBound = false;
-  function isStandalone() {
-    if (typeof window === "undefined") return false;
-    if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
-    return typeof navigator !== "undefined" && navigator.standalone === true;
-  }
-  function syncInstall(root) {
-    var btn = root && root.querySelector ? root.querySelector("#install-app") : document.getElementById("install-app");
-    if (btn) btn.hidden = !deferredInstall || isStandalone();
-  }
-  function bindInstall(root) {
-    var btn = root.querySelector("#install-app");
-    if (btn) {
-      syncInstall(root);
-      btn.addEventListener("click", function () {
-        if (!deferredInstall) return;
-        var prompt = deferredInstall;
-        deferredInstall = null;
-        btn.hidden = true;
-        try { prompt.prompt(); } catch (e) {}
-        if (prompt.userChoice && typeof prompt.userChoice.then === "function") {
-          prompt.userChoice.then(function () { syncInstall(root); }).catch(function () {});
-        }
-      });
-    }
-    if (typeof window !== "undefined" && !installBound) {
-      installBound = true;
-      window.addEventListener("beforeinstallprompt", function (e) {
-        e.preventDefault();
-        deferredInstall = e;
-        syncInstall();
-      });
-      window.addEventListener("appinstalled", function () {
-        deferredInstall = null;
-        syncInstall();
-      });
-    }
   }
 
   function storedTheme() {
