@@ -54,14 +54,12 @@ describe('the marketing nav', () => {
     const bar = navRoot(window).querySelectorAll('div.hidden a') as NodeListOf<HTMLAnchorElement>;
     const links = [...bar];
     expect(links.map((a) => (a.textContent || '').trim())).toEqual([
-      'Merge PDF',
-      'Compress PDF',
-      'PDF to Word',
+      'Accounting tools',
       'All tools',
       'Donate',
     ]);
     // Extensionless and root-absolute: Pages 308s `/x.html` to `/x`, so a `.html` href costs a redirect.
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/features/merge-pdf', '/features/compress-pdf', '/features/pdf-to-word', '/#tools', '/donate']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/financial', '/#tools', '/donate']);
     const text = navRoot(window).textContent ?? '';
     for (const banned of ['Sign in', 'Pricing', 'Upgrade']) {
       expect(text, `the nav still offers "${banned}"`).not.toContain(banned);

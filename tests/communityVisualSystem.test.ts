@@ -271,9 +271,7 @@ describe('the shared shell', () => {
     const wordmark = c.navAll.find((l) => l.label === 'Prism File Hero');
     expect(wordmark?.href, 'the wordmark must link home').toBe('/');
     expect(c.nav).toEqual([
-      { label: 'Merge PDF', href: '/features/merge-pdf' },
-      { label: 'Compress PDF', href: '/features/compress-pdf' },
-      { label: 'PDF to Word', href: '/features/pdf-to-word' },
+      { label: 'Accounting tools', href: '/financial' },
       { label: 'All tools', href: '/#tools' },
       { label: 'Donate', href: '/donate' },
     ]);
@@ -285,7 +283,7 @@ describe('the shared shell', () => {
 
   it('sells nothing, in either the nav or the footer', () => {
     const c = chrome('home');
-    // "Accounting tools" is a footer destination, so the account ban has to be a whole word.
+    // "Accounting tools" is a nav and footer destination, so the account ban has to be a whole word.
     for (const banned of [/Pricing/, /\bAccount\b/, /\bPro\b/, /Upgrade/, /Sign in/, /Plans/]) {
       expect(banned.test(c.text), `the shell still matches ${banned}`).toBe(false);
     }

@@ -20,23 +20,21 @@
   }
 
   /* ---------------- nav ---------------- */
-  // The same five destinations at every width. Links are root-absolute and extensionless because
+  // The same three destinations at every width. Links are root-absolute and extensionless because
   // Pages 308s /x.html to /x: a .html href would cost a redirect on every click.
   function mountNav() {
     var root = document.getElementById("nav-root");
     if (!root) return;
     var links = [
-      { k: "merge-pdf", t: "Merge PDF", href: "/features/merge-pdf" },
-      { k: "compress-pdf", t: "Compress PDF", href: "/features/compress-pdf" },
-      { k: "pdf-to-word", t: "PDF to Word", href: "/features/pdf-to-word" },
+      { k: "financial", t: "Accounting tools", href: "/financial" },
       { k: "tools", t: "All tools", href: "/#tools" },
       { k: "donate", t: "Donate", href: "/donate" }
     ];
     var page = document.body.getAttribute("data-page") || "";
     var mount = document.querySelector("[data-tool]");
     var slug = mount ? mount.getAttribute("data-tool") : "";
-    // "All tools" is not a page a visitor is on: it is the catalogue anchor. Only the three tool pages in
-    // the bar, and /donate, mark themselves.
+    // "All tools" is not a page a visitor is on: it is the catalogue anchor. The accounting section
+    // (its landing page and its financial tools) and /donate mark themselves.
     function current(k) { return k === "tools" ? false : (k === page || k === slug); }
     function hrefOf(l) { return l.href.indexOf("/") === 0 ? l.href : BASE + l.href; }
     var linkHtml = links.map(function (l) {

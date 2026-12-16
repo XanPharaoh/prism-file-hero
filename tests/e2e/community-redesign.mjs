@@ -211,7 +211,7 @@ for (const [tag, viewport] of VIEWPORTS) {
     });
     if (!info) break;
     order.push(`${info.tag}#${info.id || info.label}`);
-    if (info.href === '/#tools' || info.href === '/features/merge-pdf' || info.href === '/donate') seen.nav = true;
+    if (info.href === '/#tools' || info.href === '/financial' || info.href === '/donate') seen.nav = true;
     if (info.label === 'All') seen.pill = true;
     if (/^\/features\//.test(info.href)) seen.tool = true;
     if (info.label === 'All') {

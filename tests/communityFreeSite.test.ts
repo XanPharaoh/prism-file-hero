@@ -161,10 +161,10 @@ describe('the shipped scripts hold no auth surface', () => {
 
   it('offers the tools, the bank engine and support, and no way to sign in', () => {
     const c = chrome();
-    for (const want of ['Merge PDF', 'Compress PDF', 'PDF to Word', 'All tools', 'Donate']) {
+    for (const want of ['Accounting tools', 'All tools', 'Donate']) {
       expect(c.navLabels, `no nav link labelled "${want}"`).toContain(want);
     }
-    // "Accounting tools" is a footer destination, so the account ban has to be a whole word.
+    // "Accounting tools" is a nav and footer destination, so the account ban has to be a whole word.
     for (const banned of [/Sign in/, /Pricing/, /Account/]) {
       expect(banned.test(c.text), `nav or footer still matches ${banned}`).toBe(false);
     }
