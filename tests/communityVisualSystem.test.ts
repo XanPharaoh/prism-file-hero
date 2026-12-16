@@ -151,15 +151,16 @@ describe('the community palette', () => {
     expect(rootRule()).toContain('color-scheme:light');
   });
 
-  it('supports a black OS dark mode and locks Dark Reader out of tinting it', () => {
+  it('supports black dark mode for OS dark mode and Dark Reader', () => {
     expect(css).toMatch(/@media\s*\(prefers-color-scheme:\s*dark\)/);
     expect(css).toMatch(/@media\s*\(prefers-color-scheme:\s*dark\)\{[\s\S]*--bg:\s*#000000/i);
+    expect(css).toMatch(/html\[data-darkreader-scheme="dark"\]\{[\s\S]*--bg:\s*#000000/i);
     for (const file of siteHtml()) {
       const text = readFileSync(file, 'utf8');
       expect(text, `${file} lacks the light/dark color-scheme meta`).toContain(
         '<meta name="color-scheme" content="light dark">',
       );
-      expect(text, `${file} lacks the Dark Reader lock`).toContain('<meta name="darkreader-lock">');
+      expect(text, `${file} locks Dark Reader out`).not.toContain('<meta name="darkreader-lock">');
       expect(text, `${file} lacks a dark browser chrome colour`).toContain(
         '<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">',
       );

@@ -91,7 +91,6 @@ function page(f) {
 <meta name="description" content="${meta(f.seoDescription)}">
 <link rel="canonical" href="${SITE_URL}/features/${f.slug}">
 <meta name="color-scheme" content="light dark">
-<meta name="darkreader-lock">
 <meta name="theme-color" content="#C43C2C" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
