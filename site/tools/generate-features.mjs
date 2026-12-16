@@ -91,6 +91,9 @@ function page(f) {
 <meta name="description" content="${meta(f.seoDescription)}">
 <link rel="canonical" href="${SITE_URL}/features/${f.slug}">
 <meta name="color-scheme" content="light dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Prism File Hero">
 <script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}
 (function(){function d(){var els=document.querySelectorAll('style.darkreader,link.darkreader,style[class*="darkreader"],link[class*="darkreader"],style[id*="darkreader"],link[id*="darkreader"],style[data-darkreader],link[data-darkreader]');for(var i=0;i<els.length;i++){var e=els[i];try{if(e.sheet)e.sheet.disabled=true;e.disabled=true}catch(x){}if(e.getAttribute("media")!=="not all")e.setAttribute("media","not all")}}d();try{new MutationObserver(d).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["media"]})}catch(x){}})();</script>
 <meta name="theme-color" content="#C43C2C" media="(prefers-color-scheme: light)">

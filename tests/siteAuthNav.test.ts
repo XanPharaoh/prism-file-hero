@@ -96,6 +96,33 @@ describe('the marketing nav', () => {
     window.close();
   });
 
+
+  it('registers the root service worker and uses the browser install prompt when offered', async () => {
+    const sw = readFileSync(resolve(process.cwd(), 'site/sw.js'), 'utf8');
+    expect(sw).toContain("addEventListener('fetch'");
+    expect(sw).toContain("addEventListener('install'");
+    expect(script).toContain('navigator.serviceWorker.register("/sw.js"');
+
+    const { window } = await nav('home');
+    const root = navRoot(window);
+    const btn = root.querySelector('#install-app') as HTMLButtonElement;
+    expect(btn, 'the nav has no install app button').toBeTruthy();
+    expect(btn.hasAttribute('hidden'), 'the install button stays hidden until the browser offers install').toBe(true);
+
+    const promptEvent = new window.Event('beforeinstallprompt', { cancelable: true });
+    let prompted = 0;
+    (promptEvent as any).prompt = () => { prompted += 1; };
+    (promptEvent as any).userChoice = Promise.resolve({ outcome: 'accepted' });
+    window.dispatchEvent(promptEvent);
+    expect(promptEvent.defaultPrevented).toBe(true);
+    expect(btn.hasAttribute('hidden'), 'the install button did not appear after beforeinstallprompt').toBe(false);
+
+    btn.click();
+    expect(prompted).toBe(1);
+    expect(btn.hasAttribute('hidden')).toBe(true);
+    window.close();
+  });
+
   it('uses the star clip-path view transition stylesheet hooks', () => {
     const css = readFileSync(resolve(process.cwd(), 'site/assets/site.css'), 'utf8');
     expect(css).toContain('::view-transition-new(root)');

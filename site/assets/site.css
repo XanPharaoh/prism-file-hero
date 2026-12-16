@@ -371,6 +371,11 @@ html[data-theme="dark"]{
 }
 html[data-theme="dark"] .nav-pill{background:rgba(0,0,0,.92);background:color-mix(in srgb, var(--bg) 92%, transparent);}
 
+.install-app{display:inline-flex;align-items:center;justify-content:center;gap:.35rem;height:2rem;padding:0 .75rem;border-radius:9999px;border:1px solid var(--line);background:transparent;color:var(--ink);font-family:'Outfit',ui-sans-serif,sans-serif;font-size:13px;font-weight:600;cursor:pointer;transition:background .2s ease;}
+.install-app:hover{background:color-mix(in srgb, var(--ink) 8%, transparent);}
+.install-app svg{width:15px;height:15px;}
+@media (max-width:640px){.install-app{padding:0 .55rem;}.install-app-t{display:none;}}
+
 /* Star view-transition theme toggle (Magic UI-style star clip reveal). */
 .theme-toggle{display:inline-flex;align-items:center;justify-content:center;width:2rem;height:2rem;border-radius:9999px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;transition:background .2s ease;}
 .theme-toggle:hover{background:color-mix(in srgb, var(--ink) 8%, transparent);}

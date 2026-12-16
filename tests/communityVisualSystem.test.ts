@@ -347,9 +347,13 @@ describe('the brand assets', () => {
   const BRAND = join(ASSETS, 'img', 'brand');
   const svg = readFileSync(join(BRAND, 'favicon.svg'), 'utf8');
   const manifest = JSON.parse(readFileSync(join(ASSETS, 'site.webmanifest'), 'utf8')) as {
+    id: string;
+    start_url: string;
+    scope: string;
+    display: string;
     theme_color: string;
     background_color: string;
-    icons: { src: string }[];
+    icons: { src: string; sizes: string; purpose?: string }[];
   };
 
   it('ships the 16px stacked-card favicon mark and master logo', () => {
@@ -377,6 +381,21 @@ describe('the brand assets', () => {
     expect(manifest.background_color.toUpperCase()).toBe(TOKENS['--bg']);
   });
 
+  it('declares a root-scoped installable app with root-relative icons', () => {
+    expect(manifest.id).toBe('/');
+    expect(manifest.start_url).toBe('/');
+    expect(manifest.scope).toBe('/');
+    expect(manifest.display).toBe('standalone');
+    const sizes = manifest.icons.map((i) => i.sizes);
+    expect(sizes).toContain('192x192');
+    expect(sizes).toContain('512x512');
+    for (const icon of manifest.icons) {
+      expect(icon.src, 'icon paths must resolve from the manifest at /assets/site.webmanifest').toMatch(
+        /^\/assets\/img\/brand\//,
+      );
+    }
+  });
+
   it('ships every icon and card the pages and the manifest point at', () => {
     // feature pages live a directory deeper and point at the absolute origin, so a reference resolves
     // three ways: relative to the page, root-absolute, or a full https://prismfilehero.com URL
@@ -389,7 +408,7 @@ describe('the brand assets', () => {
       }
       return clean.startsWith('/') ? join(SITE, clean.replace(/^\/+/, '')) : resolve(dirname(from), clean);
     };
-    const referenced = new Set<string>(manifest.icons.map((i) => join(SITE, i.src)));
+    const referenced = new Set<string>(manifest.icons.map((i) => join(SITE, i.src.replace(/^\/+/, ''))));
     for (const file of siteHtml()) {
       const text = readFileSync(file, 'utf8');
       for (const m of text.matchAll(/<link\b[^>]*>/g)) {
