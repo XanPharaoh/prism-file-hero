@@ -295,4 +295,5 @@ input::placeholder,textarea::placeholder{color:var(--muted);}
     --mark-teal:#6EE7E7;
   }
   .nav-pill{background:rgba(0,0,0,.92);background:color-mix(in srgb, var(--bg) 92%, transparent);}
+  .logo-img{filter:drop-shadow(0 0 0.8px var(--ink)) drop-shadow(0 0 0.4px var(--ink));}
 }
