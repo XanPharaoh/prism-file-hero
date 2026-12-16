@@ -151,15 +151,64 @@ describe('the community palette', () => {
     expect(rootRule()).toContain('color-scheme:light');
   });
 
-  it('keeps the browser out of a colour scheme it no longer has', () => {
-    for (const banned of ['prefers-color-scheme', 'data-theme']) {
-      expect(css, `site.css still branches on ${banned}`).not.toContain(banned);
-    }
+  it('supports a black OS dark mode and locks Dark Reader out of tinting it', () => {
+    expect(css).toMatch(/@media\s*\(prefers-color-scheme:\s*dark\)/);
+    expect(css).toMatch(/@media\s*\(prefers-color-scheme:\s*dark\)\{[\s\S]*--bg:\s*#000000/i);
     for (const file of siteHtml()) {
       const text = readFileSync(file, 'utf8');
-      for (const banned of ['prefers-color-scheme', 'data-theme']) {
-        expect(text, `${file} still branches on ${banned}`).not.toContain(banned);
-      }
+      expect(text, `${file} lacks the light/dark color-scheme meta`).toContain(
+        '<meta name="color-scheme" content="light dark">',
+      );
+      expect(text, `${file} lacks the Dark Reader lock`).toContain('<meta name="darkreader-lock">');
+      expect(text, `${file} lacks a dark browser chrome colour`).toContain(
+        '<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">',
+      );
+    }
+  });
+
+  it('keeps the black dark-mode palette above the contrast floors', () => {
+    const dark = {
+      '--bg': '#000000',
+      '--surface': '#111214',
+      '--ink': '#F5F2EC',
+      '--muted': '#B8B4AC',
+      '--line-strong': '#8E8880',
+      '--accent': '#FF7A66',
+      '--accent-hover': '#FF9888',
+      '--on-accent': '#000000',
+      '--credit': '#42D18A',
+      '--tint-coral': '#3A1E1A',
+      '--tint-amber': '#382C18',
+      '--tint-sky': '#152A40',
+      '--tint-mint': '#123326',
+      '--tint-lavender': '#241E3D',
+      '--tint-teal': '#103336',
+      '--mark-amber': '#FFC266',
+      '--mark-sky': '#8AB4F8',
+      '--mark-lavender': '#C4A7FF',
+      '--mark-teal': '#6EE7E7',
+    } as const;
+    for (const [token, value] of Object.entries(dark)) {
+      expect(css.toLowerCase(), `dark mode does not declare ${token}:${value}`).toContain(
+        `${token}:${value.toLowerCase()}`,
+      );
+    }
+    for (const pair of [
+      ['--ink', '--bg'], ['--muted', '--bg'], ['--muted', '--surface'],
+      ['--on-accent', '--accent'], ['--on-accent', '--accent-hover'],
+      ['--accent-hover', '--tint-coral'], ['--muted', '--tint-coral'],
+    ] as const) {
+      const ratio = contrast(dark[pair[0]], dark[pair[1]]);
+      expect(ratio, `dark ${pair[0]} on ${pair[1]} is ${ratio.toFixed(2)}:1, needs 4.5:1`).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const pair of [
+      ['--line-strong', '--bg'], ['--line-strong', '--surface'],
+      ['--accent', '--tint-coral'], ['--mark-amber', '--tint-amber'],
+      ['--mark-sky', '--tint-sky'], ['--credit', '--tint-mint'],
+      ['--mark-lavender', '--tint-lavender'], ['--mark-teal', '--tint-teal'],
+    ] as const) {
+      const ratio = contrast(dark[pair[0]], dark[pair[1]]);
+      expect(ratio, `dark ${pair[0]} on ${pair[1]} is ${ratio.toFixed(2)}:1, needs 3:1`).toBeGreaterThanOrEqual(3);
     }
   });
 

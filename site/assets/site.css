@@ -25,6 +25,7 @@
   --mark-sky:#1F5FA8;
   --mark-lavender:#5B44B8;
   --mark-teal:#0F6E74;
+
 }
 
 body{background:var(--bg);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;}
@@ -264,4 +265,34 @@ input::placeholder,textarea::placeholder{color:var(--muted);}
 .tool-coffee-a:hover{color:var(--accent-hover);}
 @media (max-width:480px){
   .tool-pick,.tool-run,.tool-result-dl{width:100%;}
+}
+
+/* Black dark mode. The site is light-first; when the OS asks for dark, use a pure black ground
+   and lift the accent/marks so every token pair stays above the same contrast floors. Dark Reader
+   is locked out in the pages so it cannot tint these values. */
+@media (prefers-color-scheme: dark){
+  html[lang]{
+    color-scheme:dark;
+    --bg:#000000;
+    --surface:#111214;
+    --ink:#F5F2EC;
+    --muted:#B8B4AC;
+    --line:#2A2B30;
+    --line-strong:#8E8880;
+    --accent:#FF7A66;
+    --accent-hover:#FF9888;
+    --on-accent:#000000;
+    --credit:#42D18A;
+    --tint-coral:#3A1E1A;
+    --tint-amber:#382C18;
+    --tint-sky:#152A40;
+    --tint-mint:#123326;
+    --tint-lavender:#241E3D;
+    --tint-teal:#103336;
+    --mark-amber:#FFC266;
+    --mark-sky:#8AB4F8;
+    --mark-lavender:#C4A7FF;
+    --mark-teal:#6EE7E7;
+  }
+  .nav-pill{background:rgba(0,0,0,.92);background:color-mix(in srgb, var(--bg) 92%, transparent);}
 }

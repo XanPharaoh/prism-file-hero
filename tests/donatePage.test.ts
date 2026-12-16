@@ -411,7 +411,8 @@ describe('the page itself', () => {
     expect(HTML).not.toMatch(/<script[^>]+src="[^"]*paypal/i);
     expect(HTML).not.toMatch(/<iframe[^>]+paypal/i);
     expect(HTML).not.toMatch(/paypal\.com[^"']*\.(js|css)/i);
-    expect(HTML).not.toMatch(/gradient\s*\(|#0b0f16|prefers-color-scheme/i);
+    expect(HTML).not.toMatch(/gradient\s*\(|#0b0f16/i);
+    expect(HTML).toContain('<meta name="darkreader-lock">');
   });
 
   it('keeps the status region announced and the form usable without javascript claims', () => {

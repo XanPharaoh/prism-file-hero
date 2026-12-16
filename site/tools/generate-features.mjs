@@ -90,7 +90,10 @@ function page(f) {
 <title>${meta(f.seoTitle)}</title>
 <meta name="description" content="${meta(f.seoDescription)}">
 <link rel="canonical" href="${SITE_URL}/features/${f.slug}">
-<meta name="theme-color" content="#C43C2C">
+<meta name="color-scheme" content="light dark">
+<meta name="darkreader-lock">
+<meta name="theme-color" content="#C43C2C" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Prism File Hero">
 <meta property="og:url" content="${SITE_URL}/features/${f.slug}">
@@ -130,7 +133,7 @@ function page(f) {
   <section class="mx-auto max-w-4xl px-6 pb-16">
     <h2 class="font-display font-bold tracking-tight text-ink text-2xl">${esc(f.howTitle)}</h2>
     <ol class="mt-4 space-y-3">
-      ${steps.map(function (s, i) { return '<li class="flex gap-3 text-[15px] leading-relaxed text-muted"><span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white" style="background:var(--accent);">' + (i + 1) + "</span><span>" + esc(s) + "</span></li>"; }).join("")}
+      ${steps.map(function (s, i) { return '<li class="flex gap-3 text-[15px] leading-relaxed text-muted"><span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold" style="background:var(--accent);color:var(--on-accent);">' + (i + 1) + "</span><span>" + esc(s) + "</span></li>"; }).join("")}
     </ol>
   </section>
 

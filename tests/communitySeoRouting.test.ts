@@ -127,9 +127,10 @@ describe('the core pages', () => {
       const html = read(rel);
       expect(html.toLowerCase(), `${rel} still paints the dark ground`).not.toContain('#0b0f16');
       expect(html, `${rel} paints a gradient`).not.toMatch(/gradient\s*\(/i);
-      expect(html, `${rel} branches on a colour scheme`).not.toMatch(/prefers-color-scheme|data-theme/);
+      expect(html, `${rel} lacks the light/dark color-scheme meta`).toContain('<meta name="color-scheme" content="light dark">');
+      expect(html, `${rel} lacks the Dark Reader lock`).toContain('<meta name="darkreader-lock">');
       expect(html, `${rel} still animates a hero entrance`).not.toMatch(/hero-in|gsap|scrolltrigger/i);
-      expect(html, `${rel} declares a dark theme-color`).toContain('<meta name="theme-color" content="#C43C2C">');
+      expect(html, `${rel} declares a black dark theme-color`).toContain('<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">');
     }
   });
 

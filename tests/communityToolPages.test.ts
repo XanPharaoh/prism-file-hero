@@ -183,7 +183,8 @@ describe('the generated tool pages', () => {
       const html = pages[t.slug];
       expect(html, `${t.slug} paints a gradient`).not.toMatch(/gradient\s*\(/i);
       expect(html.toLowerCase(), `${t.slug} still carries the dark ground`).not.toContain('#0b0f16');
-      expect(html, `${t.slug} branches on a colour scheme`).not.toMatch(/prefers-color-scheme|data-theme/);
+      expect(html, `${t.slug} lacks the light/dark color-scheme meta`).toContain('<meta name="color-scheme" content="light dark">');
+      expect(html, `${t.slug} lacks the Dark Reader lock`).toContain('<meta name="darkreader-lock">');
       expect(html, `${t.slug} still animates a hero entrance`).not.toContain('hero-in');
       expect(html, `${t.slug} loads GSAP`).not.toMatch(/gsap|scrolltrigger/i);
     }
