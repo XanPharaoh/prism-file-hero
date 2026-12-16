@@ -30,8 +30,7 @@
 body{background:var(--bg);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;}
 main{flex:1 0 auto;}
 #footer-root{margin-top:auto;}
-.logo-mark{position:relative;display:inline-flex;}
-.logo-mark::after{content:"PDF";position:absolute;right:-.5rem;bottom:-.4rem;padding:.05rem .18rem;border-radius:.18rem;background:var(--accent);color:var(--on-accent);font-family:'Outfit',ui-sans-serif,sans-serif;font-size:7px;font-weight:700;line-height:1.1;letter-spacing:.02em;}
+.logo-img{display:block;width:26px;height:26px;flex:none;border-radius:6px;object-fit:contain;background:#fff;}
 h1,h2,h3{text-wrap:balance;}
 .num{font-variant-numeric:tabular-nums;}
 

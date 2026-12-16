@@ -301,19 +301,20 @@ describe('the brand assets', () => {
     icons: { src: string }[];
   };
 
-  it('names the mark PDF where a tab is 16 pixels wide', () => {
-    const labels = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1].trim());
-    expect(labels, 'the favicon carries no PDF label as text').toContain('PDF');
+  it('ships the supplied stacked-card artwork as the tab mark', () => {
     expect(svg).toMatch(/<title[^>]*>[^<]*favicon[^<]*<\/title>/i);
+    expect(svg, 'the favicon is not carrying the supplied logo artwork').toMatch(
+      /<image[^>]+href="data:image\/png;base64,/i,
+    );
+    expect(existsSync(join(BRAND, 'logo.png')), 'the master logo source is missing').toBe(true);
   });
 
-  it('paints the mark only with the approved palette', () => {
-    const used = [...svg.matchAll(/(?:fill|stroke|stop-color)\s*=\s*"([^"]*)"/g)]
-      .map((m) => m[1].trim().toUpperCase())
-      .filter((v) => v.startsWith('#'));
-    expect(used.length, 'the favicon declares no colours').toBeGreaterThan(2);
-    for (const colour of new Set(used)) {
-      expect(APPROVED_COLOURS, `the favicon invents ${colour}`).toContain(colour);
+  it('rebuilds every icon family from the master logo', () => {
+    for (const name of [
+      'logo.png', 'favicon.svg', 'favicon.ico', 'favicon-16x16.png', 'favicon-32x32.png',
+      'apple-touch-icon.png', 'icon-192.png', 'icon-512.png',
+    ]) {
+      expect(existsSync(join(BRAND, name)), `${name} is missing`).toBe(true);
     }
   });
 

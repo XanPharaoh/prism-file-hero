@@ -48,9 +48,7 @@
       '<header class="fixed top-4 inset-x-0 z-50 px-4 pointer-events-none">' +
         '<nav class="nav-pill relative pointer-events-auto mx-auto max-w-5xl flex items-center justify-between gap-4 rounded-full border px-5 py-2.5 backdrop-blur-md">' +
           '<a href="/" class="flex items-center gap-2 font-display font-semibold tracking-tight text-sm">' +
-            '<span class="logo-mark" aria-hidden="true">' +
-              '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg>' +
-            "</span>" +
+            '<img class="logo-img" src="' + BASE + 'assets/img/brand/logo.png" width="26" height="26" alt="">' +
             "<span>Prism File Hero</span></a>" +
           '<div class="hidden lg:flex items-center gap-7 text-[15px]">' + linkHtml + "</div>" +
           '<div class="flex items-center gap-2">' +
