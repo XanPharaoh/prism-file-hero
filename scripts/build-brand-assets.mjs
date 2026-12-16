@@ -53,12 +53,21 @@ const card = `<!doctype html>
   <img class="mark" src="/assets/img/brand/logo.png" alt="Prism File Hero logo">
 </body></html>`;
 
+const badge = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+  html,body{margin:0;width:100%;height:100%;background:transparent;}
+  .tile{width:100%;height:100%;box-sizing:border-box;border-radius:22%;background:#FFF9F2;padding:2%;}
+  img{display:block;width:100%;height:100%;object-fit:contain;}
+</style></head><body><div class="tile"><img src="/assets/img/brand/logo.png" alt=""></div></body></html>`;
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript',
   '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.ico': 'image/x-icon',
 };
 const VIRTUAL = {
   '/__brand__/card.html': { type: TYPES['.html'], body: card },
+  '/__brand__/badge.html': { type: TYPES['.html'], body: badge },
 };
 const server = createServer((req, res) => {
   const path = decodeURIComponent(req.url.split('?')[0]);
@@ -136,6 +145,16 @@ writeFileSync(join(SITE, 'favicon.ico'), icoBuf);
 written.push(['favicon.ico', ICO_SIZES.map((s) => `${s}px`).join(' + '), `${icoBuf.length} bytes`, 'png entries']);
 
 written.push(['favicon.svg', 'vector', `${readFileSync(join(BRAND, 'favicon.svg')).length} bytes`, '16px mark']);
+
+await page.setViewportSize({ width: 256, height: 256 });
+await page.goto(at('/__brand__/badge.html'), { waitUntil: 'networkidle' });
+await page.evaluate(async () => {
+  const img = document.querySelector('img');
+  if (img && !img.complete) await new Promise((r) => { img.onload = r; img.onerror = r; });
+});
+const badgeBuf = await page.screenshot({ omitBackground: true });
+writeFileSync(join(BRAND, 'logo-badge.png'), badgeBuf);
+written.push(['logo-badge.png', '256×256', `${badgeBuf.length} bytes`, 'cream tile for nav']);
 
 await page.setViewportSize({ width: 1200, height: 630 });
 await page.goto(at('/__brand__/card.html'), { waitUntil: 'load' });
