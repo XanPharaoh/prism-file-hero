@@ -1,8 +1,9 @@
-// Renders the brand from one source of truth: site/assets/img/brand/logo.png.
+// Renders the brand from two sources: site/assets/img/brand/favicon.svg for the 16px-optimised tab/app
+// mark, and site/assets/img/brand/logo.png for the full stacked-card logo on the social card.
 //
-// Every favicon, PNG, the ICO, favicon.svg and og-image.png come from that file, so a mark change is a
-// one-file edit and a run of this script — never a hunt through the generated binaries. Chromium does the
-// rasterising because it is already the project's rendering engine and resamples the logo the way a tab will.
+// Every favicon, PNG and the ICO come from favicon.svg; og-image.png uses logo.png. A mark change is a
+// one-file edit and a run of this script — never a hunt through generated binaries. Chromium does the
+// rasterising because it is already the project's rendering engine and resamples the way a tab will.
 //
 //   node scripts/build-brand-assets.mjs
 //
@@ -21,12 +22,7 @@ const require = createRequire(join(REPO, 'package.json'));
 for (const k of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy']) delete process.env[k];
 const { chromium } = require('playwright');
 
-const markHtml = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<style>
-  html,body{margin:0;width:100%;height:100%;background:transparent;}
-  img{display:block;width:100%;height:100%;object-fit:contain;}
-</style></head><body><img src="/assets/img/brand/logo.png" alt=""></body></html>`;
+const faviconSvgUrl = '/assets/img/brand/favicon.svg';
 
 const card = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -62,7 +58,6 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.ico': 'image/x-icon',
 };
 const VIRTUAL = {
-  '/__brand__/mark.html': { type: TYPES['.html'], body: markHtml },
   '/__brand__/card.html': { type: TYPES['.html'], body: card },
 };
 const server = createServer((req, res) => {
@@ -84,19 +79,17 @@ const browser = await chromium.launch({ args: ['--no-sandbox'] });
 const page = await browser.newPage({ deviceScaleFactor: 1 });
 const written = [];
 
-/** Rasterise the mark HTML to an exact square PNG buffer. */
+/** Rasterise the favicon SVG to an exact square PNG buffer. */
 async function raster(src, size) {
   await page.setViewportSize({ width: size, height: size });
   await page.goto(src, { waitUntil: 'networkidle' });
   await page.evaluate(async () => {
-    const img = document.querySelector('img');
-    if (img && !img.complete) await new Promise((r) => { img.onload = r; img.onerror = r; });
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
   });
-  return page.screenshot();
+  return page.screenshot({ clip: { x: 0, y: 0, width: size, height: size }, omitBackground: true });
 }
 
-const MARK = at('/__brand__/mark.html');
+const MARK = at(faviconSvgUrl);
 const targets = [
   ['favicon-16x16.png', 16],
   ['favicon-32x32.png', 32],
@@ -109,7 +102,7 @@ for (const [out, size] of targets) {
   const buf = await raster(MARK, size);
   buffers.set(size, buf);
   writeFileSync(join(BRAND, out), buf);
-  written.push([out, `${size}×${size}`, `${buf.length} bytes`, 'logo.png']);
+  written.push([out, `${size}×${size}`, `${buf.length} bytes`, 'favicon.svg']);
 }
 
 // ICO with PNG-compressed entries (Vista and every browser since accept them).
@@ -142,17 +135,7 @@ writeFileSync(join(BRAND, 'favicon.ico'), icoBuf);
 writeFileSync(join(SITE, 'favicon.ico'), icoBuf);
 written.push(['favicon.ico', ICO_SIZES.map((s) => `${s}px`).join(' + '), `${icoBuf.length} bytes`, 'png entries']);
 
-// Self-contained SVG wrapper so browsers that prefer SVG favicons still get the supplied artwork.
-const svgPng = await raster(MARK, 256);
-const svg = `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="t d">
-  <title id="t">Prism File Hero favicon</title>
-  <desc id="d">Three stacked document cards labelled PDF, EXCEL and WORD behind a bold PFH monogram.</desc>
-  <image width="512" height="512" href="data:image/png;base64,${svgPng.toString('base64')}"/>
-</svg>
-`;
-writeFileSync(join(BRAND, 'favicon.svg'), svg);
-written.push(['favicon.svg', '256px embedded', `${Buffer.byteLength(svg)} bytes`, 'svg wrapper']);
+written.push(['favicon.svg', 'vector', `${readFileSync(join(BRAND, 'favicon.svg')).length} bytes`, '16px mark']);
 
 await page.setViewportSize({ width: 1200, height: 630 });
 await page.goto(at('/__brand__/card.html'), { waitUntil: 'load' });
@@ -166,4 +149,4 @@ server.close();
 
 const width = Math.max(...written.map((r) => r[0].length));
 for (const [file, size, bytes, label] of written) console.log(`  ${file.padEnd(width)}  ${size.padEnd(14)}  ${bytes.padStart(11)}  ${label}`);
-console.log(`\n${written.length} brand files rebuilt from site/assets/img/brand/logo.png`);
+console.log(`\n${written.length} brand files rebuilt from favicon.svg and logo.png`);

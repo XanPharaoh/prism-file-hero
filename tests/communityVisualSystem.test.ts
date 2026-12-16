@@ -301,11 +301,12 @@ describe('the brand assets', () => {
     icons: { src: string }[];
   };
 
-  it('ships the supplied stacked-card artwork as the tab mark', () => {
+  it('ships the 16px stacked-card favicon mark and master logo', () => {
     expect(svg).toMatch(/<title[^>]*>[^<]*favicon[^<]*<\/title>/i);
-    expect(svg, 'the favicon is not carrying the supplied logo artwork').toMatch(
-      /<image[^>]+href="data:image\/png;base64,/i,
-    );
+    expect(svg).toMatch(/<text[^>]*>PFH<\/text>/i);
+    expect(svg).toMatch(/#FF3130/i);
+    expect(svg).toMatch(/#01BF63/i);
+    expect(svg).toMatch(/#004AAC/i);
     expect(existsSync(join(BRAND, 'logo.png')), 'the master logo source is missing').toBe(true);
   });
 
