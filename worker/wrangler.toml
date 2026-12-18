@@ -72,3 +72,15 @@ FRONTEND_URL = "https://prism-file-hero-staging.pages.dev"
 [[env.staging.kv_namespaces]]
 binding = "KV"
 id = "638dafd65847402c8271625f9182d582"
+
+# Observability: invocation logs + issue grouping stay enabled across deploys so 404/error traffic is auditable.
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+persist = true
+
+[observability.issues]
+enabled = true
