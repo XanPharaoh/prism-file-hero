@@ -7,6 +7,26 @@
   var B = (document.body.getAttribute("data-base")) || "";
   var PDFLIB = B + "assets/vendor/pdf-lib.min.js";
   var PDFLIB_SRI = "sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI";
+  function track(event, extra) {
+    try {
+      if (window.PRISM_METRICS && typeof window.PRISM_METRICS.track === "function") window.PRISM_METRICS.track(event, extra || {});
+    } catch (e) {}
+  }
+  function elapsedMs(start) {
+    var now = window.performance && typeof window.performance.now === "function" ? window.performance.now() : Date.now();
+    return Math.max(0, Math.round(now - start));
+  }
+  function errorKind(err) {
+    if (err && Array.isArray(err.reasons) && err.reasons.length) return "reconcile";
+    var msg = String((err && err.message) || "").toLowerCase();
+    if (/password|encrypted|decrypt/.test(msg)) return "password";
+    if (/no readable text|no text|ocr found/.test(msg)) return "no_text";
+    if (/no embedded images/.test(msg)) return "no_images";
+    if (/didn.t add up|reconcil|balance/.test(msg)) return "reconcile";
+    if (/not a pdf|invalid|unsupported|corrupt/.test(msg)) return "invalid_file";
+    if (/empty|no files|no pages/.test(msg)) return "empty_file";
+    return "unknown";
+  }
 
   function loadScript(src, integrity) {
     return new Promise(function (res, rej) {
@@ -777,6 +797,7 @@
     wrap.appendChild(done);
 
     host.appendChild(wrap);
+    track("tool_open", { tool: slug });
 
     var files = [];
     function refresh() {
@@ -842,6 +863,8 @@
       chosen.hidden = true;
       working.hidden = false;
       outCol.innerHTML = "";
+      var startedAt = window.performance && typeof window.performance.now === "function" ? window.performance.now() : Date.now();
+      track("tool_run", { tool: slug });
       var opts = {};
       (cfg.opts || []).forEach(function (o) {
         var c = document.getElementById("opt-" + o.key);
@@ -850,12 +873,14 @@
       Promise.resolve().then(function () { return cfg.run(files, opts); }).then(function (outs) {
         working.hidden = true;
         done.hidden = false;
+        track("tool_success", { tool: slug, durationMs: elapsedMs(startedAt) });
         outCol.appendChild(el("p", "tool-done-t", "Your file is ready."));
         var first = outs.filter(function (o) { return !o.note; })[0];
         outs.forEach(function (o) {
           if (o.note) { outCol.appendChild(el("p", "tool-result-note", o.note)); return; }
           var a = el("a", "tool-result-dl", downloadLabel(o.name));
           a.href = URL.createObjectURL(o.blob); a.download = o.name;
+          a.addEventListener("click", function () { track("download_click", { tool: slug }); });
           outCol.appendChild(a);
         });
         var again = el("button", "tool-start-over", "Start over"); again.type = "button";
@@ -872,6 +897,7 @@
       }).catch(function (err) {
         working.hidden = true;
         done.hidden = false;
+        track("tool_error", { tool: slug, kind: errorKind(err), durationMs: elapsedMs(startedAt) });
         var reasons = err && Array.isArray(err.reasons) ? err.reasons : null;
         if (!reasons) {
           outCol.appendChild(el("p", "tool-error", (err && err.message) || "This file could not be processed. Try another file."));

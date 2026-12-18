@@ -170,6 +170,112 @@ async function readBoundedJson(request: Request, maxBytes: number): Promise<unkn
   try { return JSON.parse(body); } catch { return null; }
 }
 
+// ---- anonymous product telemetry ----
+// Counts only. No file names, document contents, account identifiers or raw IP addresses are stored here.
+// The general /api/ throttle above already hashes the edge IP for abuse control; these counters do not.
+const TELEMETRY_EVENTS = [
+  'page_view',
+  'tool_open',
+  'tool_run',
+  'tool_success',
+  'tool_error',
+  'download_click',
+  'js_error',
+] as const;
+const TELEMETRY_PAGES = ['home', 'financial', 'donate', 'support', 'legal', 'tools', 'other'] as const;
+const TELEMETRY_KINDS = [
+  'password',
+  'no_text',
+  'no_images',
+  'reconcile',
+  'invalid_file',
+  'empty_file',
+  'type_error',
+  'reference_error',
+  'range_error',
+  'syntax_error',
+  'unhandled',
+  'unknown',
+] as const;
+
+const TelemetrySchema = z.object({
+  event: z.enum(TELEMETRY_EVENTS),
+  tool: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).optional(),
+  page: z.enum(TELEMETRY_PAGES).optional(),
+  kind: z.enum(TELEMETRY_KINDS).optional(),
+  durationMs: z.number().int().min(0).max(600_000).optional(),
+}).strict();
+
+type TelemetryEvent = z.infer<typeof TelemetrySchema>;
+type TelemetryToolStat = {
+  open: number;
+  run: number;
+  success: number;
+  error: number;
+  download: number;
+  durationMs: number;
+  durationCount: number;
+};
+type TelemetrySummary = {
+  month: string;
+  events: Record<string, number>;
+  tools: Record<string, TelemetryToolStat>;
+  pages: Record<string, number>;
+  errors: Record<string, number>;
+  days: Record<string, Record<string, number>>;
+  updatedAt: string;
+};
+
+function emptyTelemetryTool(): TelemetryToolStat {
+  return { open: 0, run: 0, success: 0, error: 0, download: 0, durationMs: 0, durationCount: 0 };
+}
+
+function telemetryMonthKey(month: string): string {
+  return `metrics:v1:month:${month}`;
+}
+
+async function recordTelemetry(env: Env, data: TelemetryEvent): Promise<void> {
+  const now = new Date();
+  const month = now.toISOString().slice(0, 7);
+  const day = now.toISOString().slice(0, 10);
+  const key = telemetryMonthKey(month);
+  const existing = env.KV ? (await env.KV.get(key, 'json')) as TelemetrySummary | null : null;
+  const summary: TelemetrySummary = existing && existing.month === month
+    ? existing
+    : { month, events: {}, tools: {}, pages: {}, errors: {}, days: {}, updatedAt: now.toISOString() };
+
+  summary.events[data.event] = (summary.events[data.event] || 0) + 1;
+  if (data.page) summary.pages[data.page] = (summary.pages[data.page] || 0) + 1;
+  if (data.kind) summary.errors[data.kind] = (summary.errors[data.kind] || 0) + 1;
+
+  if (data.tool) {
+    // A bounded tool map keeps a malformed or hostile caller from growing one KV value without limit.
+    if (!summary.tools[data.tool] && Object.keys(summary.tools).length < 200) {
+      summary.tools[data.tool] = emptyTelemetryTool();
+    }
+    const tool = summary.tools[data.tool];
+    if (tool) {
+      if (data.event === 'tool_open') tool.open += 1;
+      if (data.event === 'tool_run') tool.run += 1;
+      if (data.event === 'tool_success') tool.success += 1;
+      if (data.event === 'tool_error') tool.error += 1;
+      if (data.event === 'download_click') tool.download += 1;
+      if (typeof data.durationMs === 'number') {
+        tool.durationMs += data.durationMs;
+        tool.durationCount += 1;
+      }
+    }
+  }
+
+  const dayStat = summary.days[day] || (summary.days[day] = {});
+  dayStat[data.event] = (dayStat[data.event] || 0) + 1;
+  summary.updatedAt = now.toISOString();
+
+  // Log only safe dimensions to Workers Logs (now enabled); never the request body.
+  console.log('[telemetry]', data.event, data.tool || '', data.page || '', data.kind || '', typeof data.durationMs === 'number' ? data.durationMs : '');
+  if (env.KV) await env.KV.put(key, JSON.stringify(summary), { expirationTtl: 60 * 60 * 24 * 400 });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = request.headers.get('Origin');
@@ -198,6 +304,18 @@ export default {
         if (!(await allowCounter(env, `api-rate:${await sha256Base64Url(ipAddress)}`, 180, 60))) {
           return Response.json({ error: 'Too many requests' }, { status: 429, headers: cors });
         }
+      }
+
+      // --- POST /api/telemetry ---
+      // Same-origin only, strict schema, bounded body. The response is deliberately empty.
+      if (url.pathname === '/api/telemetry' && request.method === 'POST') {
+        if (!isAllowed) return Response.json({ error: 'Forbidden' }, { status: 403, headers: cors });
+        const parsed = TelemetrySchema.safeParse(await readBoundedJson(request, 512));
+        if (!parsed.success || (parsed.data.event.startsWith('tool_') && !parsed.data.tool)) {
+          return Response.json({ error: 'Invalid telemetry event' }, { status: 400, headers: cors });
+        }
+        await recordTelemetry(env, parsed.data);
+        return new Response(null, { status: 204, headers: cors });
       }
 
       // --- POST /api/internal/activate ---

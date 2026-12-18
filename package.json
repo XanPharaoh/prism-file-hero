@@ -41,7 +41,8 @@
     "android:open": "npx cap open android",
     "android:build": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug",
     "android:bundle": "npm run build && npx cap sync android && cd android && ./gradlew bundleRelease",
-    "build:financial": "node site/tools/build-financial.mjs"
+    "build:financial": "node site/tools/build-financial.mjs",
+    "metrics:report": "node scripts/metrics-report.mjs"
   },
   "dependencies": {
     "@capacitor-mlkit/document-scanner": "^8.1.0",

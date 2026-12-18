@@ -120,6 +120,8 @@ describe('the core pages', () => {
     expect(html, 'the privacy policy claims a CDN fetch the site no longer makes').not.toMatch(/jsDelivr|jsdelivr/i);
     expect(html, 'the privacy policy claims a theme choice the site no longer offers').not.toMatch(/theme choice/i);
     expect(html).toMatch(/no cookie|does not store anything in your browser/i);
+    expect(html, 'the privacy policy lost the anonymous telemetry disclosure').toMatch(/anonymous aggregate usage counts/i);
+    expect(html, 'the privacy policy lost the no-third-party-analytics statement').toMatch(/No third-party analytics/i);
   });
 
   it('leaves the abandoned dark paint out of the core pages', () => {

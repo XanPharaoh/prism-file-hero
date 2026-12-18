@@ -12,6 +12,81 @@
   var ALL = (typeof window !== "undefined" && window.PRISM && window.PRISM.ALL) || [];
   var GROUP_LABEL = { organize: "Organize", convert: "Convert", optimize: "Optimize", security: "Security", ocr: "Scan to text" };
 
+  /* ---------------- anonymous product telemetry ---------------- */
+  // First-party only: counters for which tools are opened/run and coarse failure categories. No file names,
+  // document contents, account identifiers or cookies. Global Privacy Control / Do Not Track disables it.
+  var TELEMETRY_HOSTS = { "prismfilehero.com": true, "www.prismfilehero.com": true };
+  var jsErrorReported = false;
+
+  function telemetryPage() {
+    var page = (typeof document !== "undefined" && document.body && document.body.getAttribute("data-page")) || "other";
+    return ({ home: "home", financial: "financial", donate: "donate", support: "support", legal: "legal", tools: "tools" })[page] || "other";
+  }
+
+  function telemetryTool() {
+    var mount = typeof document !== "undefined" && document.querySelector("[data-tool]");
+    return mount ? mount.getAttribute("data-tool") || "" : "";
+  }
+
+  function telemetryJsKind(name) {
+    var n = String(name || "");
+    if (n === "TypeError") return "type_error";
+    if (n === "ReferenceError") return "reference_error";
+    if (n === "RangeError") return "range_error";
+    if (n === "SyntaxError") return "syntax_error";
+    return n ? "unhandled" : "unknown";
+  }
+
+  function telemetryAllowed() {
+    try {
+      if (typeof window === "undefined" || typeof navigator === "undefined" || typeof fetch !== "function") return false;
+      if (window.location.protocol !== "https:" || !TELEMETRY_HOSTS[window.location.hostname]) return false;
+      if (/jsdom/i.test(navigator.userAgent || "")) return false;
+      if (navigator.globalPrivacyControl === true || navigator.doNotTrack === "1" || navigator.doNotTrack === "yes") return false;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function sendTelemetry(event, detail) {
+    try {
+      if (!telemetryAllowed()) return;
+      var worker = (typeof window !== "undefined" && window.PRISM && window.PRISM.WORKER) || "";
+      if (!/^https:\/\//.test(worker)) return;
+      var payload = { event: event };
+      if (detail && detail.tool) payload.tool = String(detail.tool).slice(0, 64);
+      if (detail && detail.page) payload.page = detail.page;
+      if (detail && detail.kind) payload.kind = detail.kind;
+      if (detail && typeof detail.durationMs === "number" && isFinite(detail.durationMs)) {
+        payload.durationMs = Math.max(0, Math.min(600000, Math.round(detail.durationMs)));
+      }
+      fetch(worker + "/api/telemetry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        mode: "cors",
+        credentials: "omit",
+        keepalive: true,
+        referrerPolicy: "no-referrer"
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  function reportJsError(name) {
+    if (jsErrorReported) return;
+    jsErrorReported = true;
+    sendTelemetry("js_error", { page: telemetryPage(), tool: telemetryTool(), kind: telemetryJsKind(name) });
+  }
+
+  if (typeof window !== "undefined") {
+    window.PRISM_METRICS = { track: sendTelemetry, page: telemetryPage };
+    window.addEventListener("error", function (event) {
+      reportJsError(event && event.error && event.error.name);
+    });
+    window.addEventListener("unhandledrejection", function (event) {
+      reportJsError(event && event.reason && event.reason.name);
+    });
+  }
+
   /* ---------------- helpers ---------------- */
   function el(html) {
     var t = document.createElement("template");
@@ -374,6 +449,7 @@
   /* ---------------- boot ---------------- */
   function boot() {
     mountNav(); mountFooter(); mountHomeCatalogue(); motion();
+    if (!document.querySelector("[data-tool]")) sendTelemetry("page_view", { page: telemetryPage() });
   }
   if (typeof navigator !== "undefined" && "serviceWorker" in navigator && typeof window !== "undefined") {
     window.addEventListener("load", function () {
