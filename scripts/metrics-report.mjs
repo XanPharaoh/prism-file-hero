@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Monthly product report from the Worker's anonymous KV counters.
-// This reads Cloudflare KV through the locally authenticated Wrangler session and prints Markdown.
+// Reads Cloudflare KV through the locally authenticated Wrangler session and prints Markdown.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -18,6 +18,12 @@ if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
   process.exit(2);
 }
 
+const previousMonth = (() => {
+  const [year, monthNumber] = month.split('-').map(Number);
+  const date = new Date(Date.UTC(year, monthNumber - 2, 1));
+  return date.toISOString().slice(0, 7);
+})();
+
 const featureScope = {};
 try {
   new Function('window', readFileSync(join(ROOT, 'site', 'assets', 'features.data.js'), 'utf8'))(featureScope);
@@ -34,36 +40,65 @@ if (!namespaceId) {
 }
 
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-let raw = '';
-try {
-  raw = execFileSync(npx, [
-    '--yes', 'wrangler', 'kv', 'key', 'get', `metrics:v1:month:${month}`,
-    '--namespace-id', namespaceId, '--remote', '--text', '--config', 'worker/wrangler.toml',
-  ], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-} catch (error) {
-  const detail = `${error.stderr || ''}${error.stdout || ''}`;
-  if (!/404: Not Found|not found/i.test(detail)) {
-    console.error(detail.trim() || error.message);
+function readSummary(targetMonth) {
+  let raw = '';
+  try {
+    raw = execFileSync(npx, [
+      '--yes', 'wrangler', 'kv', 'key', 'get', `metrics:v1:month:${targetMonth}`,
+      '--namespace-id', namespaceId, '--remote', '--text', '--config', 'worker/wrangler.toml',
+    ], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  } catch (error) {
+    const detail = `${error.stderr || ''}${error.stdout || ''}`;
+    if (!/404: Not Found|not found/i.test(detail)) {
+      console.error(detail.trim() || error.message);
+      process.exit(1);
+    }
+  }
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (error) {
+    console.error(`The KV value for ${targetMonth} is not valid JSON:`, error.message);
     process.exit(1);
   }
 }
 
-let summary = null;
-if (raw) {
-  try { summary = JSON.parse(raw); } catch (error) {
-    console.error('The KV value is not valid JSON:', error.message);
-    process.exit(1);
-  }
-}
+const summary = readSummary(month);
+const previous = readSummary(previousMonth);
 
 const label = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
 const num = (n) => Number(n || 0).toLocaleString('en');
 const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+const growth = (currentValue, previousValue) => {
+  if (!previousValue) return 'n/a';
+  const delta = ((currentValue - previousValue) / previousValue) * 100;
+  return `${delta >= 0 ? '+' : ''}${Math.round(delta)}%`;
+};
 const table = (headers, rows) => [
   `| ${headers.join(' | ')} |`,
   `| ${headers.map(() => '---').join(' | ')} |`,
   ...rows.map((row) => `| ${row.join(' | ')} |`),
 ].join('\n');
+
+const dayCounts = (source, day) => {
+  const entry = source && source.days && source.days[day];
+  if (!entry || typeof entry !== 'object') return {};
+  return entry.events && typeof entry.events === 'object' ? entry.events : entry;
+};
+const dayVisitors = (source, day) => {
+  const entry = source && source.days && source.days[day];
+  return entry && Array.isArray(entry.visitors) ? entry.visitors : [];
+};
+const weekKey = (day) => {
+  const date = new Date(`${day}T00:00:00Z`);
+  const offset = (date.getUTCDay() + 6) % 7;
+  date.setUTCDate(date.getUTCDate() - offset);
+  return date.toISOString().slice(0, 10);
+};
+const unionSize = (sets) => {
+  const merged = new Set();
+  for (const set of sets) for (const value of set) merged.add(value);
+  return merged.size;
+};
+const eventTotal = (source) => Object.values(source?.events || {}).reduce((total, count) => total + Number(count || 0), 0);
 
 let body;
 if (!summary) {
@@ -73,38 +108,90 @@ if (!summary) {
   const pages = summary.pages || {};
   const errors = summary.errors || {};
   const tools = summary.tools || {};
-  const toolsUsed = Object.keys(tools).length;
+  const days = Object.keys(summary.days || {}).sort();
+  const dailyVisitorSets = days.map((day) => new Set(dayVisitors(summary, day)));
+  const dailyUnique = days.map((day, index) => dailyVisitorSets[index].size);
+  const activeDays = days.filter((day, index) => eventTotal({ events: dayCounts(summary, day) }) > 0);
+  const monthlyVisitors = new Set(dailyVisitorSets.flatMap((set) => [...set]));
+  const previousMonthlyVisitors = new Set(
+    Object.keys(previous?.days || {}).flatMap((day) => dayVisitors(previous, day)),
+  );
+  const weekly = new Map();
+  for (let i = 0; i < days.length; i += 1) {
+    const key = weekKey(days[i]);
+    if (!weekly.has(key)) weekly.set(key, { visitors: new Set(), events: 0 });
+    const entry = weekly.get(key);
+    for (const visitor of dailyVisitorSets[i]) entry.visitors.add(visitor);
+    entry.events += eventTotal({ events: dayCounts(summary, days[i]) });
+  }
+  const weekRows = [...weekly.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const weeklyUnique = weekRows.map(([, entry]) => entry.visitors.size);
+  const averageDaily = dailyUnique.length ? dailyUnique.reduce((a, b) => a + b, 0) / dailyUnique.length : 0;
+  const averageWeekly = weeklyUnique.length ? weeklyUnique.reduce((a, b) => a + b, 0) / weeklyUnique.length : 0;
+  const latestWeek = weeklyUnique.at(-1) || 0;
+  const priorWeek = weeklyUnique.at(-2) || 0;
+  const newVisitors = [...monthlyVisitors].filter((visitor) => !previousMonthlyVisitors.has(visitor)).length;
+  const returningVisitors = previousMonthlyVisitors.size
+    ? [...monthlyVisitors].filter((visitor) => previousMonthlyVisitors.has(visitor)).length
+    : 0;
+
   const opens = events.tool_open || 0;
   const runs = events.tool_run || 0;
   const successes = events.tool_success || 0;
   const failures = events.tool_error || 0;
   const downloads = events.download_click || 0;
-  const rows = Object.entries(tools)
+  const toolRows = Object.entries(tools)
     .sort((a, b) => (b[1].run || 0) - (a[1].run || 0) || (b[1].open || 0) - (a[1].open || 0))
-    .map(([slug, t]) => [
+    .map(([slug, tool]) => [
       nameBySlug.get(slug) || slug,
-      num(t.open), num(t.run), num(t.success), num(t.error), num(t.download),
-      t.durationCount ? `${Math.round(t.durationMs / t.durationCount)} ms` : '—',
+      num(tool.open), num(tool.run), num(tool.success), num(tool.error), num(tool.download),
+      tool.durationCount ? `${Math.round(tool.durationMs / tool.durationCount)} ms` : '—',
     ]);
   const errorRows = Object.entries(errors).sort((a, b) => b[1] - a[1]).map(([kind, count]) => [kind, num(count)]);
-  const dayRows = Object.entries(summary.days || {}).sort(([a], [b]) => a.localeCompare(b)).map(([day, counts]) => [
-    day,
-    ...['page_view', 'tool_open', 'tool_run', 'tool_success', 'tool_error', 'download_click', 'js_error'].map((e) => num(counts[e])),
+  const dayRows = days.map((day) => {
+    const counts = dayCounts(summary, day);
+    return [
+      day,
+      num(dayVisitors(summary, day).length),
+      num(counts.page_view), num(counts.tool_open), num(counts.tool_run), num(counts.tool_success),
+      num(counts.tool_error), num(counts.download_click), num(counts.js_error),
+    ];
+  });
+  const weekTableRows = weekRows.map(([start, entry]) => [
+    start,
+    num(entry.visitors.size),
+    num(entry.events),
   ]);
+  const visitorNote = monthlyVisitors.size
+    ? ''
+    : '\n> Unique-visitor counts need the anonymous visitor ID added in this release; events recorded before it have no visitor count.\n';
+
   body = [
-    `- Total recorded events: **${num(Object.values(events).reduce((a, b) => a + b, 0))}**`,
-    `- Tools used / tool pages opened: **${num(toolsUsed)} / ${num(opens)}**`,
-    `- Runs started: **${num(runs)}**; successes: **${num(successes)}**; failures: **${num(failures)}**`,
-    `- Run → success: **${pct(successes, runs)}**; tool open → run: **${pct(runs, opens)}**; downloads clicked: **${num(downloads)}**`,
+    '### Audience',
+    `- **Monthly unique visitors:** **${num(monthlyVisitors.size)}**`,
+    `- **Average daily unique visitors:** **${averageDaily.toFixed(1)}** across **${num(activeDays.length)}** active day(s)`,
+    `- **Average weekly unique visitors:** **${averageWeekly.toFixed(1)}** across **${num(weekRows.length)}** observed week(s)`,
+    `- **Week-over-week unique growth:** **${growth(latestWeek, priorWeek)}** (${num(latestWeek)} this week vs ${num(priorWeek)} last week)`,
+    `- **Month-over-month unique growth:** **${growth(monthlyVisitors.size, previousMonthlyVisitors.size)}** (${num(monthlyVisitors.size)} vs ${num(previousMonthlyVisitors.size)} in ${previousMonth})`,
+    `- **New vs returning visitors:** **${num(newVisitors)} new / ${num(returningVisitors)} returning** compared with ${previousMonth}`,
+    visitorNote,
+    '',
+    '### Product funnel',
+    `- Page views: **${num(events.page_view || 0)}**; tool opens: **${num(opens)}**; runs started: **${num(runs)}**`,
+    `- Successes: **${num(successes)}**; failures: **${num(failures)}**; downloads clicked: **${num(downloads)}**`,
+    `- Run → success: **${pct(successes, runs)}**; tool open → run: **${pct(runs, opens)}**; download → success: **${pct(downloads, successes)}**`,
     '',
     '### Tools',
-    table(['Tool', 'Opens', 'Runs', 'Success', 'Errors', 'Downloads', 'Avg run'], rows.length ? rows : [['No tool events', '0', '0', '0', '0', '0', '—']]),
+    table(['Tool', 'Opens', 'Runs', 'Success', 'Errors', 'Downloads', 'Avg run'], toolRows.length ? toolRows : [['No tool events', '0', '0', '0', '0', '0', '—']]),
+    '',
+    '### Weekly audience',
+    table(['Week starting', 'Unique visitors', 'Events'], weekTableRows.length ? weekTableRows : [['No weeks recorded', '0', '0']]),
+    '',
+    '### Daily activity',
+    table(['Day', 'Unique', 'Page views', 'Opens', 'Runs', 'Success', 'Errors', 'Downloads', 'JS errors'], dayRows.length ? dayRows : [['No events', '0', '0', '0', '0', '0', '0', '0', '0']]),
     '',
     '### Failure categories',
     table(['Category', 'Count'], errorRows.length ? errorRows : [['No failures recorded', '0']]),
-    '',
-    '### Daily activity',
-    table(['Day', 'Page views', 'Opens', 'Runs', 'Success', 'Errors', 'Downloads', 'JS errors'], dayRows.length ? dayRows : [['No events', '0', '0', '0', '0', '0', '0', '0']]),
     '',
     '### Pages',
     table(['Page', 'Views'], Object.entries(pages).sort((a, b) => b[1] - a[1]).length
@@ -113,7 +200,7 @@ if (!summary) {
   ].join('\n');
 }
 
-const report = `# Prism File Hero — ${label}\n\n> Anonymous first-party telemetry. No file names, document contents, account identifiers or IP addresses are recorded. Counts are approximate aggregates and may miss events under concurrent writes or when a visitor sends Global Privacy Control / Do Not Track.\n\n${body}\n`;
+const report = `# Prism File Hero — ${label}\n\n> Anonymous first-party telemetry. No file names, document contents, account identifiers or IP addresses are recorded. "Unique visitors" are counted from a random local visitor ID, are aggregate and approximate, and may undercount visitors who opt out via Global Privacy Control / Do Not Track or clear site data. Growth is only meaningful after more than one period has data.\n\n${body}\n`;
 const out = valueOf('--out');
 if (out) {
   writeFileSync(out, report, 'utf8');

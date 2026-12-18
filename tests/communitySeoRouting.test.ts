@@ -122,6 +122,7 @@ describe('the core pages', () => {
     expect(html).toMatch(/no cookie|does not store anything in your browser/i);
     expect(html, 'the privacy policy lost the anonymous telemetry disclosure').toMatch(/anonymous aggregate usage counts/i);
     expect(html, 'the privacy policy lost the no-third-party-analytics statement').toMatch(/No third-party analytics/i);
+    expect(html, 'the privacy policy lost the anonymous visitor ID disclosure').toMatch(/anonymous visitor ID/i);
   });
 
   it('leaves the abandoned dark paint out of the core pages', () => {

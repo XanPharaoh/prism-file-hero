@@ -47,12 +47,28 @@
     } catch (e) { return false; }
   }
 
+  function telemetryVisitor() {
+    try {
+      var key = "prism-visitor-v1";
+      var id = localStorage.getItem(key);
+      if (!/^[A-Za-z0-9_-]{16,64}$/.test(id || "")) {
+        id = (window.crypto && typeof window.crypto.randomUUID === "function")
+          ? window.crypto.randomUUID()
+          : "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 14);
+        localStorage.setItem(key, id);
+      }
+      return id;
+    } catch (e) { return ""; }
+  }
+
   function sendTelemetry(event, detail) {
     try {
       if (!telemetryAllowed()) return;
       var worker = (typeof window !== "undefined" && window.PRISM && window.PRISM.WORKER) || "";
       if (!/^https:\/\//.test(worker)) return;
       var payload = { event: event };
+      var visitor = telemetryVisitor();
+      if (visitor) payload.visitor = visitor;
       if (detail && detail.tool) payload.tool = String(detail.tool).slice(0, 64);
       if (detail && detail.page) payload.page = detail.page;
       if (detail && detail.kind) payload.kind = detail.kind;

@@ -204,6 +204,7 @@ const TelemetrySchema = z.object({
   page: z.enum(TELEMETRY_PAGES).optional(),
   kind: z.enum(TELEMETRY_KINDS).optional(),
   durationMs: z.number().int().min(0).max(600_000).optional(),
+  visitor: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
 }).strict();
 
 type TelemetryEvent = z.infer<typeof TelemetrySchema>;
@@ -216,13 +217,17 @@ type TelemetryToolStat = {
   durationMs: number;
   durationCount: number;
 };
+type TelemetryDay = {
+  events: Record<string, number>;
+  visitors: string[];
+};
 type TelemetrySummary = {
   month: string;
   events: Record<string, number>;
   tools: Record<string, TelemetryToolStat>;
   pages: Record<string, number>;
   errors: Record<string, number>;
-  days: Record<string, Record<string, number>>;
+  days: Record<string, TelemetryDay>;
   updatedAt: string;
 };
 
@@ -267,8 +272,20 @@ async function recordTelemetry(env: Env, data: TelemetryEvent): Promise<void> {
     }
   }
 
-  const dayStat = summary.days[day] || (summary.days[day] = {});
-  dayStat[data.event] = (dayStat[data.event] || 0) + 1;
+  let dayStat = summary.days[day] as unknown as TelemetryDay | Record<string, number> | undefined;
+  if (!dayStat || typeof dayStat !== 'object' || Array.isArray(dayStat) || !('events' in dayStat)) {
+    dayStat = { events: (dayStat as Record<string, number>) || {}, visitors: [] };
+    summary.days[day] = dayStat as TelemetryDay;
+  }
+  const today = dayStat as TelemetryDay;
+  today.events[data.event] = (today.events[data.event] || 0) + 1;
+
+  if (data.visitor) {
+    const visitorHash = await sha256Base64Url(data.visitor);
+    if (!today.visitors.includes(visitorHash) && today.visitors.length < 10_000) {
+      today.visitors.push(visitorHash);
+    }
+  }
   summary.updatedAt = now.toISOString();
 
   // Log only safe dimensions to Workers Logs (now enabled); never the request body.

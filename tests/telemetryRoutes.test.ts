@@ -81,6 +81,30 @@ describe('anonymous telemetry', () => {
     expect(summary.pages.home).toBe(1);
   });
 
+
+  it('counts distinct anonymous visitors per day and stores only hashes', async () => {
+    const env = createEnv();
+    for (const visitor of [
+      'visitor-aaaaaaaa-1111-2222-3333-444444444444',
+      'visitor-aaaaaaaa-1111-2222-3333-444444444444',
+      'visitor-bbbbbbbb-1111-2222-3333-444444444444',
+    ]) {
+      await workerHandler.fetch(
+        new Request('https://worker.example/api/telemetry', {
+          method: 'POST',
+          headers: { origin: ORIGIN, 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.9' },
+          body: JSON.stringify({ event: 'page_view', page: 'home', visitor }),
+        }),
+        env,
+      );
+    }
+    const summary = metrics(env);
+    const day = Object.keys(summary.days)[0];
+    expect(summary.days[day].visitors).toHaveLength(2);
+    expect(summary.events.page_view).toBe(3);
+    expect(JSON.stringify(summary)).not.toContain('visitor-aaaaaaaa-1111-2222-3333-444444444444');
+  });
+
   it('rejects unknown origins, unknown event names, and tool events without a tool', async () => {
     const env = createEnv();
     await expect(post({ event: 'tool_open', tool: 'merge-pdf' }, 'https://evil.example')).resolves.toMatchObject({ status: 403 });
