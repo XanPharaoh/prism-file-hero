@@ -43,7 +43,7 @@
   <section id="top" class="mx-auto max-w-3xl px-6 pt-28 pb-6 md:pt-36">
     <div>
       <h1 class="font-display font-bold tracking-tight text-ink leading-[1.04]" style="font-size:clamp(2.1rem,4.6vw,3.2rem);">Terms &amp; privacy.</h1>
-      <p class="mt-6 max-w-2xl text-lg leading-relaxed text-muted">The terms for using Prism File Hero, what happens to your documents when you run a tool, and the choices you have.</p>
+      <p class="mt-6 max-w-2xl text-lg leading-relaxed text-muted">The terms for using Prism File Hero, what happens to your documents, what we track, and the choices you have.</p>
       <nav aria-label="On this page" class="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm font-semibold">
         <a href="#terms" class="text-accent underline-offset-4 hover:underline">Terms of Service</a>
         <a href="#privacy" class="text-accent underline-offset-4 hover:underline">Privacy Policy</a>
@@ -73,34 +73,46 @@
   <section id="privacy" aria-labelledby="privacy-heading" class="border-t border-line">
     <div class="mx-auto max-w-3xl px-6 py-16 md:py-20">
       <h2 id="privacy-heading" class="font-display font-bold tracking-tight leading-tight" style="font-size:clamp(1.9rem,3.4vw,2.8rem);">Privacy Policy</h2>
-      <p class="mt-2 text-sm text-muted">Effective 3 December 2026</p>
+      <p class="mt-2 text-sm text-muted">Effective 18 December 2026</p>
 
       <h3 class="mt-10 font-display font-semibold text-lg tracking-tight">Your documents</h3>
       <p class="mt-3 leading-relaxed text-muted">Every tool on this site runs in your browser. The file you drop in is read by code running on your own machine, and the finished document is handed back to you from there. Your document contents are not uploaded, copied to a server, or read by us.</p>
       <p class="mt-3 leading-relaxed text-muted">The code that does the work is served from this site itself: every library a tool needs is stored with the page, so running a tool asks this site for files and asks nothing of a third-party content network. Your browser still sends ordinary request details to the site it is talking to, and never the document you are working on.</p>
       <p class="mt-3 leading-relaxed text-muted">The one place a document can leave your device is the contact form: anything you type or paste into a message goes to us with it. Please do not include sensitive, confidential or regulated information there.</p>
 
-      <h3 class="mt-10 font-display font-semibold text-lg tracking-tight">What we do collect</h3>
-      <p class="mt-3 leading-relaxed text-muted">There is no sign-in, so there is no profile, browsing history or document record held against your name. Nothing about the files you process is reported to us from the page.</p>
-      <p class="mt-3 leading-relaxed text-muted">We keep anonymous aggregate usage counts through our own Cloudflare Worker: which tool page was opened, whether a run started or finished, how long it took, and a broad error category. These counts contain no file names, document contents, account identifiers, IP addresses or advertising identifiers, and they are used only to understand reliability and improve the tools. No third-party analytics or tracking cookie is involved. If your browser sends Global Privacy Control or Do Not Track, the site sends no usage counts.</p>
-      <p class="mt-3 leading-relaxed text-muted">The one other thing we receive is what you choose to send. The contact form on the support page passes your name, email address, chosen topic and message to us through Formspree so that we can answer it.</p>
+      <h3 class="mt-10 font-display font-semibold text-lg tracking-tight">What we track</h3>
+      <p class="mt-3 leading-relaxed text-muted">There is no sign-in, so there is no profile, browsing history or document record held against your name. Nothing about the files you process is reported to us from the page. The document tools read your file in memory on your device; the document contents, file name and page text never leave it.</p>
+      <p class="mt-3 leading-relaxed text-muted">If you choose <strong>Accept analytics</strong>, we record anonymous product events through our own Cloudflare Worker:</p>
+      <ul class="mt-3 list-disc space-y-2 pl-5 text-[15px] leading-relaxed text-muted">
+        <li>which page or tool was opened;</li>
+        <li>whether a run started, finished, failed, or produced an output flagged for review;</li>
+        <li>whether a download link was clicked;</li>
+        <li>how long a run took;</li>
+        <li>a broad error category or JavaScript error type;</li>
+        <li>a random anonymous visitor ID kept in your browser and hashed before storage.</li>
+      </ul>
+      <p class="mt-3 leading-relaxed text-muted">Those anonymous aggregate usage counts let us count daily, weekly and monthly unique visitors, see where tools come up short or produce inconsistent output, and produce aggregate monthly product reports. We do not record file names, document contents, page text, transaction details, account identifiers, IP addresses, advertising identifiers or a cross-site identity. If you choose <strong>Necessary only</strong>, or your browser sends Global Privacy Control or Do Not Track, no analytics events or visitor ID are sent.</p>
+      <p class="mt-3 leading-relaxed text-muted">No third-party analytics, advertising pixels or data brokers are used, and we do not sell usage data. The one other thing we receive is what you choose to send: the support form passes your name, email address, chosen topic and message to us through Formspree so that we can answer it.</p>
 
-      <h3 class="mt-10 font-display font-semibold text-lg tracking-tight">Service providers and browser storage</h3>
-      <p class="mt-3 leading-relaxed text-muted">Prism File Hero is hosted on Cloudflare Pages, which records the usual request details for the traffic it serves &mdash; IP address, user agent, timing and the page asked for &mdash; for as long as its platform retains them. A contact message is relayed by Formspree. Each handles data under its own terms and privacy policy.</p>
-      <p class="mt-3 leading-relaxed text-muted">No cookie is set and no document content is saved anywhere. The only things kept in local storage on this device are the light or dark theme you choose, so pages remember it, and a random anonymous visitor ID used to count repeat visits. Neither contains personal information, and clearing site data removes both. A file you drop into a tool is read in memory for that task; it is not sent anywhere and is gone when you close the tab.</p>
-      <p class="mt-3 leading-relaxed text-muted">Cloudflare, our host, may set security cookies such as <code>__cf_bm</code> or <code>cf_clearance</code> when its bot protection evaluates a request; those are controlled by Cloudflare and are necessary for security. PayPal may set its own cookies if you choose to visit its checkout, and Formspree may do so when you submit the contact form. Those third-party services apply their own cookie and privacy policies; the document tools on this site do not involve them.</p>
+      <h3 class="mt-10 font-display font-semibold text-lg tracking-tight">Service providers, sharing and browser storage</h3>
+      <p class="mt-3 leading-relaxed text-muted">Prism File Hero is served through Cloudflare's network and Worker platform. Cloudflare records the usual request details for the traffic it serves &mdash; IP address, user agent, timing, the page or asset asked for and security events &mdash; for as long as its platform retains them. Cloudflare may set necessary security cookies such as <code>__cf_bm</code> or <code>cf_clearance</code> when its bot protection evaluates a request. We do not load a third-party analytics script. A contact message is relayed by Formspree, and a donation is handled by PayPal only if you choose to visit its checkout; each provider handles data under its own terms and privacy policy.</p>
+      <p class="mt-3 leading-relaxed text-muted">We set no tracking or advertising cookies. The only things kept in local storage on this device are the light or dark theme you choose, your cookie choice, and &mdash; only after you accept analytics &mdash; the random anonymous visitor ID. None of them contains personal information, and clearing site data removes them. Choosing <strong>Necessary only</strong> removes the visitor ID. A file you drop into a tool is read in memory for that task; it is not sent anywhere and is gone when you close the tab.</p>
+      <p class="mt-3 leading-relaxed text-muted">We do not share analytics data with advertisers, data brokers or other third parties. Our providers process hosting, security, contact-form and donation data as service providers; they may process it outside your country under their own safeguards. We do not build advertising profiles or make automated decisions about you.</p>
 
       <h3 id="cookies" class="mt-10 font-display font-semibold text-lg tracking-tight">Cookie Policy</h3>
-      <p class="mt-3 leading-relaxed text-muted">Prism File Hero does not use advertising cookies or third-party analytics cookies. We do not set a cookie to remember your choice; consent and preferences are kept in local storage on your device.</p>
+      <p class="mt-3 leading-relaxed text-muted">Prism File Hero does not use advertising cookies or third-party analytics cookies. No cookie is set for analytics or advertising; we remember your choice in local storage instead; consent and preferences are kept in local storage on your device.</p>
       <ul class="mt-3 list-disc space-y-2 pl-5 text-[15px] leading-relaxed text-muted">
         <li><strong>Theme preference</strong> — remembers light or dark mode; necessary and always available.</li>
         <li><strong>Consent choice</strong> — remembers whether you accepted anonymous analytics; necessary.</li>
         <li><strong>Anonymous visitor ID</strong> — a random identifier used only when you accept analytics, so repeat visits can be counted without identifying you.</li>
+        <li><strong>Cloudflare security cookies</strong> — may be set by our host when bot protection evaluates a request; necessary for security and controlled by Cloudflare.</li>
+        <li><strong>PayPal and Formspree</strong> — these third-party services may set their own cookies only when you choose to donate or contact us; their policies apply.</li>
       </ul>
       <p class="mt-3 leading-relaxed text-muted">You can change your choice at any time with <strong>Cookie settings</strong> in the footer. Clearing site data removes the local storage entries. If your browser sends Global Privacy Control or Do Not Track, analytics stays off regardless of the banner choice.</p>
 
       <h3 class="mt-10 font-display font-semibold text-lg tracking-tight">How data is used and retained</h3>
-      <p class="mt-3 leading-relaxed text-muted">We use a contact message to answer you and, where it helps, to fix the problem you reported. Hosting records are used to keep the site running and to defend it from abuse. Anonymous usage counts are aggregated for monthly product reporting and are not tied to a visitor. There is no account or payment record to retain, because nothing on this site is metered or billed.</p>
+      <p class="mt-3 leading-relaxed text-muted">Analytics events are aggregated into monthly counters and retained for up to 400 days in our Cloudflare KV store; operational request and error logs are retained under Cloudflare's platform settings. Contact messages are kept only as long as needed to answer you and handle the issue. Donation details are handled by PayPal; this site does not store a payment record, account or profile. Local storage remains on your device until you clear it or choose <strong>Necessary only</strong>.</p>
+      <p class="mt-3 leading-relaxed text-muted">Where data protection law requires a legal basis, we rely on your consent for anonymous analytics, necessary storage and security for the theme, consent choice and Cloudflare safeguards, and our legitimate interest in keeping the service reliable and secure. We use contact information to answer you and improve the tools; we do not use it for advertising.</p>
 
       <h3 class="mt-10 font-display font-semibold text-lg tracking-tight">Your choices and rights</h3>
       <p class="mt-3 leading-relaxed text-muted">You can use every tool here without telling us anything at all, and you can close the page at any point and take your files with you. For the personal information you did send in a message, you can ask for access, a correction or deletion by writing to <a href="mailto:support@prismfilehero.com" class="font-semibold text-accent underline-offset-4 hover:underline">support@prismfilehero.com</a>. Available rights and any limits depend on applicable law.</p>
