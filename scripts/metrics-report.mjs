@@ -159,7 +159,7 @@ if (!summary) {
     .filter(([, tool]) => Number(tool.warning) > 0)
     .sort((a, b) => b[1].warning - a[1].warning)
     .slice(0, 5)
-    .map(([slug, tool]) => `${nameBySlug.get(slug) || slug} — ${tool.warning} draft/review output(s)`);
+    .map(([slug, tool]) => `${nameBySlug.get(slug) || slug} — ${tool.warning} draft/review of ${tool.success} success(es)`);
   const dropOff = Object.entries(tools)
     .filter(([, tool]) => Number(tool.open) > 0 && Number(tool.run) < Number(tool.open))
     .sort((a, b) => (a[1].run / a[1].open) - (b[1].run / b[1].open))
@@ -170,7 +170,7 @@ if (!summary) {
     .sort((a, b) => (b[1].durationMs / b[1].durationCount) - (a[1].durationMs / a[1].durationCount))
     .slice(0, 5)
     .map(([slug, tool]) => `${nameBySlug.get(slug) || slug} — ${Math.round(tool.durationMs / tool.durationCount)} ms average`);
-  const bullets = (items, empty) => (items.length ? items.map((item) => `- ${item}`) : [`- ${empty}`]);
+  const bullets = (items, empty) => (items.length ? items.map((item) => `  - ${item}`) : [`  - ${empty}`]);
   const dayRows = days.map((day) => {
     const counts = dayCounts(summary, day);
     return [
@@ -206,7 +206,7 @@ if (!summary) {
     '',
     '### Where we come up short',
     `- **Failed runs:** **${num(failures)}** of **${num(runs)}** (${pct(failures, runs)}); reconciliation failures: **${num(errors.reconcile || 0)}**`,
-    `- **Draft / unverified outputs:** **${num(drafts)}** (${pct(drafts, successes)} of successes) — outputs the engine flagged for review instead of claiming checked`,
+    `- **Draft / unverified outputs:** **${num(drafts)}** (${pct(drafts, successes)} of successful runs) — outputs the engine flagged for review instead of claiming checked`,
     '- **Highest failure rates:**',
     ...bullets(failureHotspots, 'none recorded'),
     '- **Draft / review hotspots:**',
