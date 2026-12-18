@@ -139,6 +139,7 @@ function page(f) {
     <ol class="mt-4 space-y-3">
       ${steps.map(function (s, i) { return '<li class="flex gap-3 text-[15px] leading-relaxed text-muted"><span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold" style="background:var(--accent);color:var(--on-accent);">' + (i + 1) + "</span><span>" + esc(s) + "</span></li>"; }).join("")}
     </ol>
+    <p class="mt-5 text-[15px] leading-relaxed text-muted">${esc(f.name)} is free to use. ${esc(f.tag)} No account is needed, and your file is handled in the browser and not sent anywhere.</p>
   </section>
 
   ${f.slug === "pdf-to-excel" ? `<section class="mx-auto max-w-4xl px-6 pb-10">
