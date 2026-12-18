@@ -121,6 +121,7 @@ describe('the core pages', () => {
     expect(html, 'the legal page lost the accessibility statement').toMatch(/id="accessibility"/);
     expect(html, 'the legal page lost the children section').toMatch(/Children and age/i);
     expect(html, 'the legal page lost the operator identity').toContain('Prism Tech Ventures');
+    expect(html, 'the legal page lost the CIPC registration number').toContain('2021/517656/07');
     expect(html).toContain('Formspree');
     // the libraries are vendored same-origin, so a policy that still names a CDN fetch is a false statement
     expect(html, 'the privacy policy claims a CDN fetch the site no longer makes').not.toMatch(/jsDelivr|jsdelivr/i);
