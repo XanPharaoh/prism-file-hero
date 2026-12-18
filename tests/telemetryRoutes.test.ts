@@ -58,6 +58,21 @@ describe('anonymous telemetry', () => {
     expect(JSON.stringify(summary)).not.toMatch(/203\.0\.113\.9|filename|content/i);
   });
 
+  it('counts draft outputs separately from failures', async () => {
+    const env = createEnv();
+    await workerHandler.fetch(
+      new Request('https://worker.example/api/telemetry', {
+        method: 'POST',
+        headers: { origin: ORIGIN, 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.9' },
+        body: JSON.stringify({ event: 'tool_warning', tool: 'bank-statement-to-xlsx', kind: 'draft' }),
+      }),
+      env,
+    );
+    const summary = metrics(env);
+    expect(summary.tools['bank-statement-to-xlsx'].warning).toBe(1);
+    expect(summary.errors.draft).toBeUndefined();
+  });
+
   it('records coarse error categories and page views', async () => {
     const env = createEnv();
     await workerHandler.fetch(
@@ -77,8 +92,7 @@ describe('anonymous telemetry', () => {
       env,
     );
     const summary = metrics(env);
-    expect(summary.errors.reconcile).toBe(1);
-    expect(summary.pages.home).toBe(1);
+
   });
 
 

@@ -874,6 +874,7 @@
         working.hidden = true;
         done.hidden = false;
         track("tool_success", { tool: slug, durationMs: elapsedMs(startedAt) });
+        if (outs.some(function (o) { return o && o.note; })) track("tool_warning", { tool: slug, kind: "draft" });
         outCol.appendChild(el("p", "tool-done-t", "Your file is ready."));
         var first = outs.filter(function (o) { return !o.note; })[0];
         outs.forEach(function (o) {

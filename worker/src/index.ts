@@ -179,6 +179,7 @@ const TELEMETRY_EVENTS = [
   'tool_run',
   'tool_success',
   'tool_error',
+  'tool_warning',
   'download_click',
   'js_error',
 ] as const;
@@ -190,6 +191,7 @@ const TELEMETRY_KINDS = [
   'reconcile',
   'invalid_file',
   'empty_file',
+  'draft',
   'type_error',
   'reference_error',
   'range_error',
@@ -213,6 +215,7 @@ type TelemetryToolStat = {
   run: number;
   success: number;
   error: number;
+  warning: number;
   download: number;
   durationMs: number;
   durationCount: number;
@@ -232,7 +235,7 @@ type TelemetrySummary = {
 };
 
 function emptyTelemetryTool(): TelemetryToolStat {
-  return { open: 0, run: 0, success: 0, error: 0, download: 0, durationMs: 0, durationCount: 0 };
+  return { open: 0, run: 0, success: 0, error: 0, warning: 0, download: 0, durationMs: 0, durationCount: 0 };
 }
 
 function telemetryMonthKey(month: string): string {
@@ -250,8 +253,10 @@ async function recordTelemetry(env: Env, data: TelemetryEvent): Promise<void> {
     : { month, events: {}, tools: {}, pages: {}, errors: {}, days: {}, updatedAt: now.toISOString() };
 
   summary.events[data.event] = (summary.events[data.event] || 0) + 1;
-  if (data.page) summary.pages[data.page] = (summary.pages[data.page] || 0) + 1;
-  if (data.kind) summary.errors[data.kind] = (summary.errors[data.kind] || 0) + 1;
+  if (data.page && data.event === 'page_view') summary.pages[data.page] = (summary.pages[data.page] || 0) + 1;
+  if (data.kind && (data.event === 'tool_error' || data.event === 'js_error')) {
+    summary.errors[data.kind] = (summary.errors[data.kind] || 0) + 1;
+  }
 
   if (data.tool) {
     // A bounded tool map keeps a malformed or hostile caller from growing one KV value without limit.
@@ -264,6 +269,7 @@ async function recordTelemetry(env: Env, data: TelemetryEvent): Promise<void> {
       if (data.event === 'tool_run') tool.run += 1;
       if (data.event === 'tool_success') tool.success += 1;
       if (data.event === 'tool_error') tool.error += 1;
+      if (data.event === 'tool_warning') tool.warning += 1;
       if (data.event === 'download_click') tool.download += 1;
       if (typeof data.durationMs === 'number') {
         tool.durationMs += data.durationMs;

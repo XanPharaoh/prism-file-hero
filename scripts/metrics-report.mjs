@@ -139,22 +139,45 @@ if (!summary) {
   const runs = events.tool_run || 0;
   const successes = events.tool_success || 0;
   const failures = events.tool_error || 0;
+  const drafts = events.tool_warning || 0;
   const downloads = events.download_click || 0;
   const toolRows = Object.entries(tools)
     .sort((a, b) => (b[1].run || 0) - (a[1].run || 0) || (b[1].open || 0) - (a[1].open || 0))
     .map(([slug, tool]) => [
       nameBySlug.get(slug) || slug,
-      num(tool.open), num(tool.run), num(tool.success), num(tool.error), num(tool.download),
+      num(tool.open), num(tool.run), num(tool.success), num(tool.error), num(tool.warning), num(tool.download),
       tool.durationCount ? `${Math.round(tool.durationMs / tool.durationCount)} ms` : '—',
     ]);
   const errorRows = Object.entries(errors).sort((a, b) => b[1] - a[1]).map(([kind, count]) => [kind, num(count)]);
+  const runTools = Object.entries(tools).filter(([, tool]) => Number(tool.run) > 0);
+  const failureHotspots = runTools
+    .filter(([, tool]) => Number(tool.error) > 0)
+    .sort((a, b) => (b[1].error / b[1].run) - (a[1].error / a[1].run) || b[1].error - a[1].error)
+    .slice(0, 5)
+    .map(([slug, tool]) => `${nameBySlug.get(slug) || slug} — ${tool.error}/${tool.run} failed (${pct(tool.error, tool.run)})`);
+  const draftHotspots = runTools
+    .filter(([, tool]) => Number(tool.warning) > 0)
+    .sort((a, b) => b[1].warning - a[1].warning)
+    .slice(0, 5)
+    .map(([slug, tool]) => `${nameBySlug.get(slug) || slug} — ${tool.warning} draft/review output(s)`);
+  const dropOff = Object.entries(tools)
+    .filter(([, tool]) => Number(tool.open) > 0 && Number(tool.run) < Number(tool.open))
+    .sort((a, b) => (a[1].run / a[1].open) - (b[1].run / b[1].open))
+    .slice(0, 5)
+    .map(([slug, tool]) => `${nameBySlug.get(slug) || slug} — ${tool.run}/${tool.open} opened then run (${pct(tool.run, tool.open)})`);
+  const slowTools = Object.entries(tools)
+    .filter(([, tool]) => Number(tool.durationCount) > 0)
+    .sort((a, b) => (b[1].durationMs / b[1].durationCount) - (a[1].durationMs / a[1].durationCount))
+    .slice(0, 5)
+    .map(([slug, tool]) => `${nameBySlug.get(slug) || slug} — ${Math.round(tool.durationMs / tool.durationCount)} ms average`);
+  const bullets = (items, empty) => (items.length ? items.map((item) => `- ${item}`) : [`- ${empty}`]);
   const dayRows = days.map((day) => {
     const counts = dayCounts(summary, day);
     return [
       day,
       num(dayVisitors(summary, day).length),
       num(counts.page_view), num(counts.tool_open), num(counts.tool_run), num(counts.tool_success),
-      num(counts.tool_error), num(counts.download_click), num(counts.js_error),
+      num(counts.tool_error), num(counts.tool_warning), num(counts.download_click), num(counts.js_error),
     ];
   });
   const weekTableRows = weekRows.map(([start, entry]) => [
@@ -181,14 +204,27 @@ if (!summary) {
     `- Successes: **${num(successes)}**; failures: **${num(failures)}**; downloads clicked: **${num(downloads)}**`,
     `- Run → success: **${pct(successes, runs)}**; tool open → run: **${pct(runs, opens)}**; download → success: **${pct(downloads, successes)}**`,
     '',
+    '### Where we come up short',
+    `- **Failed runs:** **${num(failures)}** of **${num(runs)}** (${pct(failures, runs)}); reconciliation failures: **${num(errors.reconcile || 0)}**`,
+    `- **Draft / unverified outputs:** **${num(drafts)}** (${pct(drafts, successes)} of successes) — outputs the engine flagged for review instead of claiming checked`,
+    '- **Highest failure rates:**',
+    ...bullets(failureHotspots, 'none recorded'),
+    '- **Draft / review hotspots:**',
+    ...bullets(draftHotspots, 'none recorded'),
+    '- **Biggest open → run drop-off:**',
+    ...bullets(dropOff, 'none recorded'),
+    '- **Slowest average runs:**',
+    ...bullets(slowTools, 'no completed runs recorded'),
+    `- **Client-side JS errors:** **${num(events.js_error || 0)}**`,
+    '',
     '### Tools',
-    table(['Tool', 'Opens', 'Runs', 'Success', 'Errors', 'Downloads', 'Avg run'], toolRows.length ? toolRows : [['No tool events', '0', '0', '0', '0', '0', '—']]),
+    table(['Tool', 'Opens', 'Runs', 'Success', 'Errors', 'Draft', 'Downloads', 'Avg run'], toolRows.length ? toolRows : [['No tool events', '0', '0', '0', '0', '0', '0', '—']]),
     '',
     '### Weekly audience',
     table(['Week starting', 'Unique visitors', 'Events'], weekTableRows.length ? weekTableRows : [['No weeks recorded', '0', '0']]),
     '',
     '### Daily activity',
-    table(['Day', 'Unique', 'Page views', 'Opens', 'Runs', 'Success', 'Errors', 'Downloads', 'JS errors'], dayRows.length ? dayRows : [['No events', '0', '0', '0', '0', '0', '0', '0', '0']]),
+    table(['Day', 'Unique', 'Page views', 'Opens', 'Runs', 'Success', 'Errors', 'Drafts', 'Downloads', 'JS errors'], dayRows.length ? dayRows : [['No events', '0', '0', '0', '0', '0', '0', '0', '0', '0']]),
     '',
     '### Failure categories',
     table(['Category', 'Count'], errorRows.length ? errorRows : [['No failures recorded', '0']]),
