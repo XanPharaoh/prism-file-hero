@@ -15,7 +15,7 @@ const script = readFileSync(resolve(process.cwd(), 'site/assets/site.js'), 'utf8
 
 /** Boot the real `site.js` in a page whose `data-page` is `page`, and hand back its nav plus the domready hook. */
 function bootNav(page: string) {
-  const dom = new JSDOM(`<body data-page="${page}"><div id="nav-root"></div></body>`, {
+  const dom = new JSDOM(`<body data-page="${page}"><div id="nav-root"></div><div id="footer-root"></div></body>`, {
     url: 'https://prismfilehero.com/',
     runScripts: 'outside-only',
   });
@@ -109,6 +109,27 @@ describe('the marketing nav', () => {
     const promptEvent = new window.Event('beforeinstallprompt', { cancelable: true });
     window.dispatchEvent(promptEvent);
     expect(promptEvent.defaultPrevented, 'the page still intercepts the browser install prompt').toBe(false);
+    window.close();
+  });
+
+  it('asks for analytics consent and exposes the choice in the footer', async () => {
+    const { window } = await nav('home');
+    const banner = window.document.getElementById('cookie-banner') as HTMLElement;
+    expect(banner, 'the cookie banner is missing').toBeTruthy();
+    expect(banner.hasAttribute('hidden'), 'the first visit must show the choice').toBe(false);
+
+    (banner.querySelector('[data-consent="analytics"]') as HTMLButtonElement).click();
+    expect(window.localStorage.getItem('prism-consent-v1')).toBe('analytics');
+    expect(banner.hasAttribute('hidden'), 'accepting must dismiss the banner').toBe(true);
+
+    const settings = window.document.querySelector('#footer-root [data-cookie-settings]') as HTMLButtonElement;
+    expect(settings, 'the footer has no Cookie settings control').toBeTruthy();
+    settings.click();
+    expect(banner.hasAttribute('hidden'), 'Cookie settings must reopen the choice').toBe(false);
+
+    (banner.querySelector('[data-consent="necessary"]') as HTMLButtonElement).click();
+    expect(window.localStorage.getItem('prism-consent-v1')).toBe('necessary');
+    expect(banner.hasAttribute('hidden')).toBe(true);
     window.close();
   });
 

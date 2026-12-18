@@ -16,7 +16,13 @@
   // First-party only: counters for which tools are opened/run and coarse failure categories. No file names,
   // document contents, account identifiers or cookies. Global Privacy Control / Do Not Track disables it.
   var TELEMETRY_HOSTS = { "prismfilehero.com": true, "www.prismfilehero.com": true };
+  var CONSENT_KEY = "prism-consent-v1";
+  var VISITOR_KEY = "prism-visitor-v1";
   var jsErrorReported = false;
+
+  function storedConsent() {
+    try { return localStorage.getItem(CONSENT_KEY) || ""; } catch (e) { return ""; }
+  }
 
   function telemetryPage() {
     var page = (typeof document !== "undefined" && document.body && document.body.getAttribute("data-page")) || "other";
@@ -41,6 +47,7 @@
     try {
       if (typeof window === "undefined" || typeof navigator === "undefined" || typeof fetch !== "function") return false;
       if (window.location.protocol !== "https:" || !TELEMETRY_HOSTS[window.location.hostname]) return false;
+      if (storedConsent() !== "analytics") return false;
       if (/jsdom/i.test(navigator.userAgent || "")) return false;
       if (navigator.globalPrivacyControl === true || navigator.doNotTrack === "1" || navigator.doNotTrack === "yes") return false;
       return true;
@@ -49,7 +56,7 @@
 
   function telemetryVisitor() {
     try {
-      var key = "prism-visitor-v1";
+      var key = VISITOR_KEY;
       var id = localStorage.getItem(key);
       if (!/^[A-Za-z0-9_-]{16,64}$/.test(id || "")) {
         id = (window.crypto && typeof window.crypto.randomUUID === "function")
@@ -325,10 +332,13 @@
               '<a href="/support" ' + link + ">Contact</a>" +
               '<a href="/legal#privacy" ' + link + ">Privacy</a>" +
               '<a href="/legal#terms" ' + link + ">Terms</a>" +
+              '<button type="button" class="footer-cookie" data-cookie-settings="true">Cookie settings</button>' +
             "</nav>" +
           "</div>" +
         "</div>" +
       "</footer>";
+    var settings = root.querySelector("[data-cookie-settings]");
+    if (settings) settings.addEventListener("click", function () { showCookieBanner(); });
   }
 
   /* ---------------- homepage: heading, filter pills, one flat grid ---------------- */
@@ -462,9 +472,58 @@
     });
   }
 
+  /* ---------------- cookie / analytics consent ---------------- */
+  function setConsent(value) {
+    var previous = storedConsent();
+    try {
+      localStorage.setItem(CONSENT_KEY, value);
+      if (value !== "analytics") localStorage.removeItem(VISITOR_KEY);
+    } catch (e) {}
+    var banner = document.getElementById("cookie-banner");
+    if (banner) banner.setAttribute("hidden", "");
+    if (value === "analytics" && previous !== "analytics") {
+      var tool = telemetryTool();
+      sendTelemetry(tool ? "tool_open" : "page_view", tool ? { tool: tool, page: telemetryPage() } : { page: telemetryPage() });
+    }
+  }
+
+  function showCookieBanner() {
+    var banner = document.getElementById("cookie-banner");
+    if (banner) banner.removeAttribute("hidden");
+  }
+
+  function mountCookieBanner() {
+    if (typeof document === "undefined" || !document.body) return;
+    var existing = document.getElementById("cookie-banner");
+    if (existing) {
+      if (!storedConsent()) existing.removeAttribute("hidden");
+      return;
+    }
+    var banner = el(
+      '<div id="cookie-banner" class="cookie-banner" role="dialog" aria-label="Cookie and privacy choices" hidden>' +
+        '<div class="cookie-banner-copy">' +
+          '<p class="cookie-banner-title">Cookies and privacy</p>' +
+          '<p>No advertising cookies. With your choice, we keep a random visitor ID in this browser and send anonymous tool and error counts to improve Prism File Hero. Necessary storage keeps your theme and this choice.</p>' +
+          '<a href="/legal#cookies">Cookie policy</a>' +
+        '</div>' +
+        '<div class="cookie-banner-actions">' +
+          '<button type="button" class="cookie-btn cookie-btn-quiet" data-consent="necessary">Necessary only</button>' +
+          '<button type="button" class="cookie-btn cookie-btn-primary" data-consent="analytics">Accept analytics</button>' +
+        '</div>' +
+      '</div>'
+    );
+    document.body.appendChild(banner);
+    var buttons = banner.querySelectorAll("[data-consent]");
+    for (var i = 0; i < buttons.length; i += 1) {
+      buttons[i].addEventListener("click", function () { setConsent(this.getAttribute("data-consent")); });
+    }
+    if (!storedConsent()) banner.removeAttribute("hidden");
+    window.PRISM_COOKIE_SETTINGS = { show: showCookieBanner };
+  }
+
   /* ---------------- boot ---------------- */
   function boot() {
-    mountNav(); mountFooter(); mountHomeCatalogue(); motion();
+    mountNav(); mountFooter(); mountHomeCatalogue(); motion(); mountCookieBanner();
     if (!document.querySelector("[data-tool]")) sendTelemetry("page_view", { page: telemetryPage() });
   }
   if (typeof navigator !== "undefined" && "serviceWorker" in navigator && typeof window !== "undefined") {

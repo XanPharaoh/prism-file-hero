@@ -115,6 +115,8 @@ describe('the core pages', () => {
     const html = read('legal.html');
     expect(html).toMatch(/id="terms"/);
     expect(html).toMatch(/id="privacy"/);
+    expect(html, 'the legal page lost the cookie policy anchor').toMatch(/id="cookies"/);
+    expect(html, 'the legal page lost the cookie policy link').toMatch(/href="#cookies"[^>]*>Cookie Policy<\/a>/);
     expect(html).toContain('Formspree');
     // the libraries are vendored same-origin, so a policy that still names a CDN fetch is a false statement
     expect(html, 'the privacy policy claims a CDN fetch the site no longer makes').not.toMatch(/jsDelivr|jsdelivr/i);
