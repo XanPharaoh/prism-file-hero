@@ -303,7 +303,7 @@ describe('the release router redirects the retired pages', () => {
 });
 
 describe('the sitemap advertises only free pages', () => {
-  it('lists 40 urls and none of them paid', () => {
+  it('lists 46 urls and none of them paid', () => {
     const dir = mkdtempSync(join(tmpdir(), 'prism-free-sitemap-'));
     try {
       const res = spawnSync(process.execPath, [resolve(SITE, 'tools/generate-sitemap.mjs')], {
@@ -314,12 +314,12 @@ describe('the sitemap advertises only free pages', () => {
       const urls = Array.from(
         readFileSync(join(dir, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)
       ).map((m) => m[1]);
-      expect(urls.length).toBe(40);
+      expect(urls.length).toBe(46);
       expect(urls.filter((u) => /(pricing|upgrade|account|usage|receipts|checkout|billing)\.html/.test(u))).toEqual([]);
       // C7 retired tools.html (the homepage is the catalogue) and added support and legal, which were
       // never in the core list. Every URL is extensionless because Pages 308s `X.html` down to `X`, so the
       // sitemap now points at the canonical form instead of at a redirect.
-      expect(urls.filter((u) => !u.includes('/features/')).sort()).toEqual([
+      expect(urls.filter((u) => !u.includes('/features/') && !u.includes('/guides/')).sort()).toEqual([
         'https://prismfilehero.com/',
         'https://prismfilehero.com/financial',
         'https://prismfilehero.com/legal',

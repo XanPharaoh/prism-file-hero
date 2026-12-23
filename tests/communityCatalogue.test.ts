@@ -39,6 +39,11 @@ function catalogue(): Entry[] {
   new Function('window', dataSrc)(sandbox);
   return sandbox.PRISM.ALL as Entry[];
 }
+function guideSlugs(): string[] {
+  const scope: any = {};
+  new Function('window', readFileSync(resolve(ROOT, 'site/assets/guides.data.js'), 'utf8'))(scope);
+  return (scope.PRISM_GUIDES as Array<{ slug: string }>).map((g) => g.slug);
+}
 
 // The seven pruned slugs come from `scripts/retired-feature-slugs.mjs`, the one list both this gate and
 // the artifact's 404 probes read.
@@ -256,10 +261,12 @@ describe('one catalogue, generated pages, shared parity', () => {
       expect(res.status, res.stderr.slice(0, 500)).toBe(0);
       const xml = readFileSync(join(dir, 'sitemap.xml'), 'utf8');
       const urls = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g)).map((m) => m[1]);
-      expect(urls.length).toBe(40);
+      expect(urls.length).toBe(46);
       expect(urls.filter((u) => u.includes('/features/')).sort())
         .toEqual(catalogue().map((t) => `https://prismfilehero.com/features/${t.slug}`).sort());
-      expect(urls.filter((u) => !u.includes('/features/')).sort()).toEqual([
+      expect(urls.filter((u) => u.includes('/guides/')).sort())
+        .toEqual(guideSlugs().map((s) => `https://prismfilehero.com/guides/${s}`).sort());
+      expect(urls.filter((u) => !u.includes('/features/') && !u.includes('/guides/')).sort()).toEqual([
         'https://prismfilehero.com/',
         'https://prismfilehero.com/financial',
         'https://prismfilehero.com/legal',

@@ -8,7 +8,9 @@ import { dirname, join } from "path";
 
 const require = createRequire(import.meta.url);
 require("../assets/features.data.js");
+require("../assets/guides.data.js");
 const PRISM = globalThis.PRISM;
+const GUIDES = globalThis.PRISM_GUIDES || [];
 const SITE = (process.env.PRF_SITE_URL || "https://prismfilehero.com").replace(/\/+$/, "");
 const here = dirname(fileURLToPath(import.meta.url));
 const SITE_DIR = process.env.PRISM_SITE_OUT || join(here, "..");
@@ -22,12 +24,14 @@ const SITE_DIR = process.env.PRISM_SITE_OUT || join(here, "..");
 // sitemap that lists the redirected form asks crawlers to follow a redirect to reach a page it could link directly.
 const CORE = ["", "financial", "support", "legal"];
 const featureSlugs = (PRISM.ALL || []).map(f => f.slug).filter(Boolean);
+const guideSlugs = (GUIDES || []).map(g => g.slug).filter(Boolean);
 
 const urls = [];
 for (const p of CORE) {
   urls.push(p === "" ? `${SITE}/` : `${SITE}/${p}`);
 }
 for (const s of featureSlugs) urls.push(`${SITE}/features/${s}`);
+for (const s of guideSlugs) urls.push(`${SITE}/guides/${s}`);
 
 // de-dup, keep order, drop obvious dupes
 const seen = new Set();

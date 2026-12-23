@@ -97,10 +97,10 @@ describe('the donation entry points', () => {
     expect(coffee, 'tool.js lost the quiet donation link').toBeGreaterThan(ready);
   });
 
-  it('keeps the sitemap at 40 URLs and out of it', () => {
+  it('keeps the sitemap at 46 URLs and out of it', () => {
     const xml = readFileSync(join(SITE, 'sitemap.xml'), 'utf8');
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    expect(locs.length).toBe(40);
+    expect(locs.length).toBe(46);
     expect(locs.some((u) => u.includes('donate')), 'a noindex page must not be in the sitemap').toBe(false);
   });
 

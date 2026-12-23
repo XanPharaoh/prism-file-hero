@@ -52,16 +52,32 @@
       action: "Repair PDF", howTitle: "How to repair a PDF" },
     { slug: "remove-blank-pages", name: "Remove Blank Pages", family: "Optimize", group: "optimize", tag: "Delete empty pages automatically.", seoTitle: "Remove Blank Pages from PDF Online Free | Prism File Hero", seoDescription: "Remove blank pages from a PDF online: choose a PDF and get back a PDF with the empty pages taken out.",
       action: "Remove blank pages", howTitle: "How to remove blank pages from a PDF" },
-    { slug: "auto-rotate-pages", name: "Fix Page Orientation", family: "Organize", group: "organize", tag: "Straighten sideways pages automatically.", seoTitle: "Fix PDF Page Orientation Online Free | Prism File Hero", seoDescription: "Fix PDF page orientation online: choose a PDF and get it back with the sideways pages turned upright.",
-      action: "Fix orientation", howTitle: "How to fix PDF page orientation" },
+    { slug: "auto-rotate-pages", name: "Auto Rotate PDF Pages", family: "Organize", group: "organize", tag: "Automatically turn sideways pages upright.", seoTitle: "Auto Rotate PDF Pages Online Free | Prism File Hero", seoDescription: "Auto rotate PDF pages online: choose a PDF and Prism automatically turns sideways pages upright, then lets you download the fixed file.",
+      action: "Auto rotate PDF", howTitle: "How to auto rotate PDF pages",
+      article: [
+        { h: "Auto rotate PDF pages automatically", p: "Auto rotate PDF pages when a document has sideways pages saved in landscape orientation. Prism checks each page's stored dimensions, turns the sideways pages upright, and gives you the fixed PDF to download." },
+        { h: "For mixed-orientation documents", p: "Useful for mixed-orientation PDFs, scanned batches and pages that were turned sideways before export. The tool works page by page, so upright portrait pages are left alone and only sideways pages are rotated." }
+      ],
+      faq: [
+        { q: "Does the auto rotate tool need an account?", a: "No. The tool is free, needs no account, and handles the PDF in your browser." },
+        { q: "Will it rotate pages that are already upright?", a: "No. It only changes pages whose stored page size is landscape; upright portrait pages stay as they are." }
+      ] },
     { slug: "extract-images", name: "Extract Images", family: "Convert", group: "convert", tag: "Save the pictures inside a PDF.", seoTitle: "Extract Images from PDF Online Free | Prism File Hero", seoDescription: "Extract images from a PDF online: choose a PDF and get the pictures inside it as separate image files.",
       action: "Extract images", howTitle: "How to extract images from a PDF" },
     { slug: "pdf-to-plain-text", name: "PDF to Text", family: "Convert", group: "convert", tag: "Copy all the text out of a PDF.", seoTitle: "PDF to Text Online Free | Prism File Hero", seoDescription: "Convert PDF to text online: choose a PDF and get all the words out as plain text you can copy and paste.",
       action: "Convert to text", howTitle: "How to convert PDF to text" },
     { slug: "ocr-to-markdown", name: "Scan to Text", family: "Scan to text", group: "ocr", tag: "Get the text out of a scanned PDF.", seoTitle: "Scan to Text from PDF Online Free | Prism File Hero", seoDescription: "Get text from a scanned PDF online: choose a scan and get the words out as text you can copy and edit.",
       action: "Get text", howTitle: "How to get text from a scanned PDF" },
-    { slug: "edit-metadata", name: "Edit PDF Properties", family: "Security", group: "security", tag: "Change the title, author and other details.", seoTitle: "Edit PDF Properties Online Free | Prism File Hero", seoDescription: "Edit PDF properties online: choose a PDF, change the title, author or date, and get the PDF back with those details.",
-      action: "Save properties", howTitle: "How to edit PDF properties", demo: "meta" },
+    { slug: "edit-metadata", name: "Edit PDF Metadata", family: "Security", group: "security", tag: "Change the title, author, subject and keywords.", seoTitle: "Edit PDF Metadata Online Free | Prism File Hero", seoDescription: "Edit PDF metadata online: choose a PDF, change the title, author, subject or keywords, then save the updated file.",
+      action: "Save metadata", howTitle: "How to edit PDF metadata", demo: "meta",
+      article: [
+        { h: "Edit PDF metadata and document properties", p: "Change PDF metadata before sharing or archiving: set the title, author, subject and keywords, or leave a field blank to clear it. Prism updates the document information fields and gives you a new PDF to download." },
+        { h: "Change file metadata without changing the page", p: "Editing PDF properties changes the document information fields, not the visible page content. It is useful when a document has the wrong title or author and you need to change file metadata before sending it." }
+      ],
+      faq: [
+        { q: "Which PDF metadata fields can I change?", a: "You can set or clear the title, author, subject and keywords. Hidden producer and creator fields are cleared when the updated PDF is saved." },
+        { q: "Is my PDF uploaded when I edit metadata?", a: "No. The metadata edit happens in your browser and the file is not sent anywhere." }
+      ] },
     { slug: "flatten-pdf", name: "Flatten PDF", family: "Security", group: "security", tag: "Lock form fields so they can't be changed.", seoTitle: "Flatten PDF Online Free | Prism File Hero", seoDescription: "Flatten a PDF online: choose a PDF with form fields and get it back with the fields locked in place.",
       action: "Flatten PDF", howTitle: "How to flatten a PDF" },
     { slug: "sanitize-pdf", name: "Clean PDF", family: "Security", group: "security", tag: "Remove hidden scripts and attachments.", seoTitle: "Clean PDF Online Free | Prism File Hero", seoDescription: "Clean a PDF online: choose a PDF and get it back with hidden scripts and attachments taken out.",

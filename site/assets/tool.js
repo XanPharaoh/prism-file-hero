@@ -233,11 +233,18 @@
         });
       }); } },
     "edit-metadata": { accept: ".pdf,application/pdf", multi: false, min: 1,
-      run: function (f) { return pdfLib().then(function (L) {
+      opts: [
+        { key: "title", label: "Title", type: "text", def: "", hint: "leave blank to clear the title" },
+        { key: "author", label: "Author", type: "text", def: "", hint: "leave blank to clear the author" },
+        { key: "subject", label: "Subject", type: "text", def: "", hint: "leave blank to clear the subject" },
+        { key: "keywords", label: "Keywords", type: "text", def: "", hint: "comma-separated; leave blank to clear keywords" }
+      ],
+      run: function (f, o) { return pdfLib().then(function (L) {
         return bytes(f[0]).then(function (b) { return loadForRebuild(L, b, "This tool"); }).then(function (d) {
-          ["setTitle", "setAuthor", "setSubject", "setProducer", "setCreator"].forEach(function (m) { try { d[m](""); } catch (e) {} });
-          try { d.setKeywords([]); } catch (e) {}
-          return d.save().then(function (b2) { return [{ blob: new Blob([b2], { type: "application/pdf" }), name: "clean.pdf" }]; });
+          try { d.setTitle((o.title || "").trim()); d.setAuthor((o.author || "").trim()); d.setSubject((o.subject || "").trim()); } catch (e) {}
+          try { d.setKeywords((o.keywords || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean)); } catch (e) {}
+          ["setProducer", "setCreator"].forEach(function (m) { try { d[m](""); } catch (e) {} });
+          return d.save().then(function (b2) { return [{ blob: new Blob([b2], { type: "application/pdf" }), name: "metadata.pdf" }]; });
         });
       }); } },
     "compress-pdf": { accept: ".pdf,application/pdf", multi: false, min: 1,

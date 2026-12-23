@@ -24,6 +24,11 @@ const PRISM: { ALL: Array<{ slug: string; name: string; group: string }> } = (()
   new Function('window', read('assets/features.data.js'))(scope);
   return scope.PRISM;
 })();
+const GUIDES: Array<{ slug: string }> = (() => {
+  const scope: any = {};
+  new Function('window', read('assets/guides.data.js'))(scope);
+  return scope.PRISM_GUIDES;
+})();
 
 // The guide's seven retired paths, each of which Pages also answers without the extension.
 const RETIRED: Array<[string, string]> = [
@@ -52,6 +57,7 @@ describe('the sitemap', () => {
       `${ORIGIN}/support`,
       `${ORIGIN}/legal`,
       ...PRISM.ALL.map((t) => `${ORIGIN}/features/${t.slug}`),
+      ...GUIDES.map((g) => `${ORIGIN}/guides/${g.slug}`),
     ];
     expect(locs.sort()).toEqual([...wanted].sort());
     expect(locs.filter((u) => u === `${ORIGIN}/`).length, 'the root must appear once').toBe(1);
@@ -68,7 +74,7 @@ describe('the sitemap', () => {
   });
 
   it('lists only pages that exist and declare themselves canonical', () => {
-    expect(locs.length).toBe(40);
+    expect(locs.length).toBe(46);
     for (const loc of locs) {
       const rel = fileFor(loc);
       expect(existsSync(join(SITE, rel)), `${loc} has no ${rel}`).toBe(true);

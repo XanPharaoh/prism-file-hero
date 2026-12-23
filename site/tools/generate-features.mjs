@@ -6,12 +6,15 @@ import { writeFileSync, mkdirSync, readFileSync, readdirSync, rmSync } from "fs"
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { createHash } from "crypto";
+import { generateGuides } from "./generate-guides.mjs";
 
 const require = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA = process.env.PRISM_FEATURE_DATA || join(HERE, "..", "assets", "features.data.js");
 require(DATA);
 const PRISM = globalThis.PRISM;
+try { require(join(HERE, "..", "assets", "guides.data.js")); } catch {}
+const BANK_GUIDES = globalThis.PRISM_GUIDES || [];
 const OUT = process.env.PRISM_FEATURE_OUT || join(HERE, "..", "features");
 mkdirSync(OUT, { recursive: true });
 
@@ -52,6 +55,25 @@ function toolTiles(slugs) {
       '<span class="block mt-0.5 text-sm text-muted">' + esc(f.tag) + '</span></span>' +
       '<span class="text-accent transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span></a>';
   }).join("");
+}
+
+function articleBlock(f) {
+  if (!f.article || !f.article.length) return "";
+  const faq = f.faq && f.faq.length
+    ? '<div class="mt-8 rounded-xl border border-line bg-surface p-5"><h2 class="font-display font-bold tracking-tight text-ink text-xl">Frequently asked</h2><div class="mt-4 space-y-4">' +
+      f.faq.map(function (q) { return '<div><h3 class="font-display font-semibold text-[15px] text-ink">' + esc(q.q) + '</h3><p class="mt-1 text-[15px] leading-relaxed text-muted">' + esc(q.a) + "</p></div>"; }).join("") +
+      "</div></div>"
+    : "";
+  return '<section class="mx-auto max-w-4xl px-6 pb-16"><div class="space-y-8">' +
+    f.article.map(function (a) { return '<div><h2 class="font-display font-bold tracking-tight text-ink text-2xl">' + esc(a.h) + '</h2><p class="mt-3 text-[15px] leading-relaxed text-muted">' + esc(a.p) + "</p></div>"; }).join("") +
+    faq + "</div></section>";
+}
+
+function bankGuidesBlock() {
+  if (!BANK_GUIDES.length) return "";
+  return '<section class="mx-auto max-w-4xl px-6 pb-14"><h2 class="font-display font-bold tracking-tight text-ink text-2xl">Bank statement guides</h2><p class="mt-2 text-[15px] leading-relaxed text-muted">Working with a specific South African bank? Open the guide for that bank.</p><div class="mt-5 grid gap-3 sm:grid-cols-2">' +
+    BANK_GUIDES.map(function (g) { return '<a href="/guides/' + g.slug + '" class="tool-card group flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-5 py-4 transition-colors hover:border-[color:var(--accent)]"><span><span class="block font-display font-semibold text-[15px] text-ink">' + esc(g.name) + '</span><span class="block mt-0.5 text-sm text-muted">' + esc(g.lede) + '</span></span><span class="text-accent transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span></a>'; }).join("") +
+    "</div></section>";
 }
 
 // Four neighbours from the tool's own group, in catalogue order.
@@ -142,6 +164,10 @@ function page(f) {
     <p class="mt-5 text-[15px] leading-relaxed text-muted">${esc(f.name)} is free to use. ${esc(f.tag)} No account is needed, and your file is handled in the browser and not sent anywhere.</p>
   </section>
 
+  ${articleBlock(f)}
+
+  ${f.slug === "bank-statement-to-xlsx" ? bankGuidesBlock() : ""}
+
   ${f.slug === "pdf-to-excel" ? `<section class="mx-auto max-w-4xl px-6 pb-10">
     <p class="text-base leading-relaxed text-muted">Working with a bank statement? Try <a href="/features/bank-statement-to-xlsx" class="underline underline-offset-4 hover:text-ink">Bank Statement to Excel</a>.</p>
   </section>` : ""}
@@ -183,3 +209,8 @@ readdirSync(OUT).forEach(function (name) {
   dropped++;
 });
 console.log("wrote", n, "feature pages to", OUT, "- removed", dropped, "stale");
+if (!process.env.PRISM_FEATURE_OUT || process.env.PRISM_GUIDE_OUT) {
+  const guideOut = process.env.PRISM_GUIDE_OUT || join(HERE, "..", "guides");
+  const guides = generateGuides({ outDir: guideOut, siteUrl: SITE_URL, version: v });
+  console.log("wrote", guides.count, "bank guide pages to", guideOut, "- removed", guides.dropped, "stale");
+}
