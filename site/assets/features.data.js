@@ -15,7 +15,15 @@
     { slug: "pdf-to-word", name: "PDF to Word", family: "Convert", group: "convert", tag: "Turn a PDF into an editable Word document.", seoTitle: "PDF to Word Online Free | Prism File Hero", seoDescription: "Convert PDF to Word online: choose a PDF and get a DOCX Word document back that you can edit and reformat.",
       action: "Convert to Word", howTitle: "How to convert PDF to Word" },
     { slug: "pdf-to-excel", name: "PDF to Excel", family: "Convert", group: "convert", tag: "Turn PDF tables into an Excel spreadsheet.", seoTitle: "PDF to Excel Online Free | Prism File Hero", seoDescription: "Convert PDF to Excel online: choose a PDF with tables and get an XLSX spreadsheet with the rows and columns filled in.",
-      action: "Convert to Excel", howTitle: "How to convert PDF to Excel" },
+      action: "Convert to Excel", howTitle: "How to convert PDF to Excel",
+      article: [
+        { h: "Convert PDF tables to an Excel spreadsheet", p: "PDF to Excel reads the text on each PDF page, lays it out into rows and columns, and saves the result as an XLSX workbook with one sheet per page. Choose a PDF with a table and download the spreadsheet." },
+        { h: "For statements, invoices and reports", p: "Works well when the PDF has selectable text arranged in columns. If a page is a scan with no text layer, the tool sends it through OCR first so the words can still be placed into the sheet." }
+      ],
+      faq: [
+        { q: "Does PDF to Excel keep the original layout?", a: "It rebuilds the table as cells, one sheet per PDF page, so the columns can be sorted and edited in Excel. The exact spacing and styling of the PDF are not copied." },
+        { q: "Will scanned pages work?", a: "If a page has no selectable text, the tool runs OCR on the page first, then places the recognised words into the sheet." }
+      ] },
     { slug: "pdf-to-jpg", name: "PDF to JPG", family: "Convert", group: "convert", tag: "Save each page as a JPG image.", seoTitle: "PDF to JPG Online Free | Prism File Hero", seoDescription: "Convert PDF to JPG online: choose a PDF and get a JPG image of each page, ready to share or paste anywhere.",
       action: "Convert to JPG", howTitle: "How to convert PDF to JPG" },
     { slug: "jpg-to-pdf", name: "JPG to PDF", family: "Convert", group: "convert", tag: "Turn images into a PDF.", seoTitle: "JPG to PDF Online Free | Prism File Hero", seoDescription: "Convert JPG to PDF online: choose JPG or PNG images and get one PDF with a page for every image.",
@@ -45,7 +53,15 @@
     { slug: "add-stamp-badge", name: "Stamp PDF", family: "Organize", group: "organize", tag: "Add a stamp like APPROVED or PAID.", seoTitle: "Stamp PDF Online Free | Prism File Hero", seoDescription: "Stamp a PDF online: choose a PDF, add a stamp like APPROVED or PAID, and get the PDF back with it on the page.",
       action: "Add stamp", howTitle: "How to add a stamp to a PDF" },
     { slug: "header-and-footer", name: "Add Header & Footer", family: "Organize", group: "organize", tag: "Add text to the top or bottom of every page.", seoTitle: "Add Header & Footer to PDF Online Free | Prism File Hero", seoDescription: "Add a header or footer to a PDF online: choose a PDF, type the text, and get it at the top or bottom of every page.",
-      action: "Add header & footer", howTitle: "How to add a header and footer to a PDF" },
+      action: "Add header & footer", howTitle: "How to add a header and footer to a PDF",
+      article: [
+        { h: "Add a header and page numbers to a PDF", p: "Use Add Header & Footer when a document needs a running label across the top or numbered pages at the bottom. Enter the header text, and Prism places it at the top of every page and adds a Page X of Y footer." },
+        { h: "Consistent labels for contracts, reports and handouts", p: "A repeated header makes long documents easier to identify after printing or forwarding. The tool works through the whole file page by page, keeps the original page size, and gives you a new PDF to download." }
+      ],
+      faq: [
+        { q: "Can I leave the header text blank?", a: "Yes. Clear the header text if you only want page numbers at the bottom of each page." },
+        { q: "Does it change the rest of the page?", a: "The header and page number are drawn on top of the existing page. The rest of the page content is left as it was." }
+      ] },
     { slug: "multi-page-layout", name: "Pages per Sheet", family: "Organize", group: "organize", tag: "Fit several pages on one sheet.", seoTitle: "Pages per Sheet PDF Online Free | Prism File Hero", seoDescription: "Put PDF pages on one sheet online: choose a PDF, pick how many pages per sheet, and get a compact PDF back.",
       action: "Arrange pages", howTitle: "How to fit PDF pages on one sheet" },
     { slug: "repair-pdf", name: "Repair PDF", family: "Optimize", group: "optimize", tag: "Fix a damaged PDF.", seoTitle: "Repair PDF Online Free | Prism File Hero", seoDescription: "Repair a PDF online: choose a damaged PDF and get back a PDF that opens and reads the way it should.",
@@ -83,7 +99,15 @@
     { slug: "sanitize-pdf", name: "Clean PDF", family: "Security", group: "security", tag: "Remove hidden scripts and attachments.", seoTitle: "Clean PDF Online Free | Prism File Hero", seoDescription: "Clean a PDF online: choose a PDF and get it back with hidden scripts and attachments taken out.",
       action: "Clean PDF", howTitle: "How to clean a PDF" },
     { slug: "invert-colors", name: "Invert PDF Colors", family: "Optimize", group: "optimize", tag: "Light text on a dark background.", seoTitle: "Invert PDF Colors Online Free | Prism File Hero", seoDescription: "Invert PDF colors online: choose a PDF and get it back with dark pages that are easier to read at night.",
-      action: "Invert colors", howTitle: "How to invert PDF colors" },
+      action: "Invert colors", howTitle: "How to invert PDF colors",
+      article: [
+        { h: "Invert PDF colors for dark reading", p: "Turn a bright PDF into a dark version by inverting every page's colors. The tool renders each page, flips the light and dark pixels, and builds a new PDF you can download." },
+        { h: "When an inverted PDF helps", p: "Useful for long reports, scanned pages and sheets you read at night. Each page is rebuilt as an image, so the inverted copy keeps the layout and is intended for reading rather than selecting or editing text." }
+      ],
+      faq: [
+        { q: "Will the text still be selectable?", a: "No. Invert PDF Colors rebuilds each page as an image so it can flip the pixels, which means the inverted PDF is for reading rather than selecting text." },
+        { q: "Is my PDF sent to a server?", a: "No. The tool handles the PDF in your browser and the file is not sent anywhere." }
+      ] },
     { slug: "scanner-paper-look", name: "Make It Look Scanned", family: "Optimize", group: "optimize", tag: "Give a PDF a scanned-paper look.", seoTitle: "Make a PDF Look Scanned Online Free | Prism File Hero", seoDescription: "Make a PDF look scanned online: choose a PDF and get it back with the look of a paper scan, grain and all.",
       action: "Make it look scanned", howTitle: "How to make a PDF look scanned" },
     { slug: "pdf-to-markdown", name: "PDF to Markdown", family: "Convert", group: "convert", tag: "Turn a PDF into Markdown text.", seoTitle: "PDF to Markdown Online Free | Prism File Hero", seoDescription: "Convert PDF to Markdown online: choose a PDF and get the text back as Markdown you can paste into a document.",

@@ -191,6 +191,12 @@ describe('the route table', () => {
     expect(src).toContain('status: 301, headers: { location: REDIRECTS[url.pathname] }');
   });
 
+  it('redirects the www host to the apex origin with a 301', () => {
+    expect(src).toContain('url.hostname === "www.prismfilehero.com"');
+    expect(src).toContain('location: "https://prismfilehero.com" + url.pathname + url.search');
+    expect(src).toContain('status: 301, headers: { location: "https://prismfilehero.com"');
+  });
+
   it('keeps tools.html retired and out of the build', () => {
     expect(existsSync(join(SITE, 'tools.html')), 'site/tools.html still exists').toBe(false);
     expect(src.includes("join(SITE, 'tools.html')"), 'the builder still copies tools.html').toBe(false);
