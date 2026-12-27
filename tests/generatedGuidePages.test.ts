@@ -44,4 +44,12 @@ describe('the bank guide pages', () => {
       expect(html).toContain('href="/features/bank-statement-to-xlsx"');
     }
   });
+
+  it('gives the FNB and ABSA guides article and FAQ depth', () => {
+    for (const slug of ['fnb-statement-to-excel', 'absa-statement-to-excel']) {
+      const html = readFileSync(join(COMMITTED, `${slug}.html`), 'utf8');
+      expect(html, `${slug} lost its FAQ`).toContain('Frequently asked');
+      expect((html.match(/<h2\b/g) || []).length, `${slug} has no article headings`).toBeGreaterThanOrEqual(4);
+    }
+  });
 });

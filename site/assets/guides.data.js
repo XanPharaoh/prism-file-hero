@@ -34,7 +34,16 @@
       lede: "Turn an FNB PDF statement into a checked Excel spreadsheet.",
       intro: "Prism File Hero includes an FNB statement reader for FNB South Africa account statements. Drop the PDF above, keep the Checked spreadsheet mode, and Prism extracts the transaction rows and balances for you on your own device, then hands back an Excel file you can download.",
       handles: "FNB South Africa account statement PDFs with dates, descriptions, debits, credits and running balances.",
-      note: "If an FNB statement uses an unusual layout, Prism may offer a draft for review or flag rows that do not reconcile instead of pretending they are checked. Always verify important figures before relying on them."
+      note: "If an FNB statement uses an unusual layout, Prism may offer a draft for review or flag rows that do not reconcile instead of pretending they are checked. Always verify important figures before relying on them.",
+      article: [
+        { h: "What gets extracted from an FNB statement", p: "FNB statement pages are read row by row into a Transactions sheet with the date, description, debit, credit and running balance for each entry. A Summary sheet records the validation result, balance checks and the source opening and closing balances." },
+        { h: "Why an FNB statement may be flagged for review", p: "Statement templates change from time to time. If the extracted rows do not add up from the opening balance to the closing balance, or a layout is unfamiliar, the checked export stops and reports the reason. Switch to Draft only when you want to inspect and correct the rows yourself; the draft is clearly marked as unverified." }
+      ],
+      faq: [
+        { q: "Which FNB statements can I convert?", a: "FNB South Africa account statement PDFs with transaction rows and running balances. Download the statement as a PDF from FNB online banking before uploading it." },
+        { q: "Why does the checked export stop?", a: "Checked spreadsheet mode refuses to produce a workbook when the extracted rows do not reconcile or need review. That keeps unchecked figures from being treated as final." },
+        { q: "Is my FNB statement uploaded?", a: "No. The statement is processed in your browser and is not sent to a server." }
+      ]
     },
     {
       slug: "absa-statement-to-excel",
@@ -45,7 +54,16 @@
       lede: "Turn an ABSA PDF statement into a checked Excel spreadsheet.",
       intro: "Prism File Hero includes an ABSA statement reader for ABSA South Africa account statements. Choose the PDF above, keep Checked spreadsheet selected, and Prism parses the transactions and balances on your device into a spreadsheet ready to download.",
       handles: "ABSA South Africa account statement PDFs, including statement rows with dates, descriptions, charges, debits, credits and balances.",
-      note: "If an ABSA statement uses an unfamiliar template, Prism may return a draft for review or flag rows that do not reconcile instead of claiming they are checked. Verify important figures before relying on them."
+      note: "If an ABSA statement uses an unfamiliar template, Prism may return a draft for review or flag rows that do not reconcile instead of claiming they are checked. Verify important figures before relying on them.",
+      article: [
+        { h: "What gets extracted from an ABSA statement", p: "ABSA account statement pages are read into one row per transaction with dates, descriptions, charges, debits, credits and running balances. The values are placed in separate columns so you can sort, filter and total the rows in Excel." },
+        { h: "Checking an ABSA statement before export", p: "Checked spreadsheet mode compares the running balances as it reads the PDF. If a row or template does not fit, the tool flags the statement for review instead of passing off unchecked totals; use Draft to inspect and correct the rows with a clear unverified marker." }
+      ],
+      faq: [
+        { q: "Which ABSA statements can I convert?", a: "ABSA South Africa account statement PDFs with dates, descriptions, charges, debits, credits and running balances. Download the statement as a PDF from ABSA online banking first." },
+        { q: "What is Draft mode for?", a: "Use Draft when the checked export flags review reasons and you want to inspect or edit the extracted rows. Draft workbooks carry an unverified draft marker." },
+        { q: "Can I use this for an investment statement?", a: "No. It is built for ABSA account statements with transaction rows and running balances. For investment holdings, use Investment Statement to Excel." }
+      ]
     },
     {
       slug: "capitec-statement-to-excel",

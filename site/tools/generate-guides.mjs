@@ -43,6 +43,21 @@ export function generateGuides(options = {}) {
       '<span class="text-accent transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span></a>'
   ).join("");
 
+  function depthBlock(guide) {
+    const hasArticle = guide.article && guide.article.length;
+    const hasFaq = guide.faq && guide.faq.length;
+    if (!hasArticle && !hasFaq) return "";
+    const article = hasArticle
+      ? guide.article.map((a) => '<div><h2 class="font-display font-bold tracking-tight text-ink text-2xl">' + esc(a.h) + '</h2><p class="mt-3 text-[15px] leading-relaxed text-muted">' + esc(a.p) + "</p></div>").join("")
+      : "";
+    const faq = hasFaq
+      ? '<div class="mt-8 rounded-xl border border-line bg-surface p-5"><h2 class="font-display font-bold tracking-tight text-ink text-xl">Frequently asked</h2><div class="mt-4 space-y-4">' +
+        guide.faq.map((q) => '<div><h3 class="font-display font-semibold text-[15px] text-ink">' + esc(q.q) + '</h3><p class="mt-1 text-[15px] leading-relaxed text-muted">' + esc(q.a) + "</p></div>").join("") +
+        "</div></div>"
+      : "";
+    return '\n    <div class="mt-10 space-y-8">' + article + faq + "</div>";
+  }
+
   const page = (guide) => {
     const canonical = `${siteUrl}/guides/${guide.slug}`;
     const others = guides.filter((o) => o.slug !== guide.slug).slice(0, 4).map((o) =>
@@ -125,7 +140,7 @@ export function generateGuides(options = {}) {
       <li class="flex gap-3 text-[15px] leading-relaxed text-muted"><span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold" style="background:var(--accent);color:var(--on-accent);">3</span><span>Review the spreadsheet and click <strong>Download Excel file</strong>.</span></li>
     </ol>
     <p class="mt-6 text-[15px] leading-relaxed text-muted">${esc(guide.note)}</p>
-    <p class="mt-4 text-[15px] leading-relaxed text-muted">Every tool on Prism File Hero is free. No account is needed, and your statement is handled in the browser and not sent anywhere.</p>
+    <p class="mt-4 text-[15px] leading-relaxed text-muted">Every tool on Prism File Hero is free. No account is needed, and your statement is handled in the browser and not sent anywhere.</p>${depthBlock(guide)}
     <p class="mt-4 text-[15px] leading-relaxed text-muted">Need to check the figures first? Use <a href="/features/ledger-guard" class="underline underline-offset-4 hover:text-ink">Check a Ledger</a> to test the exported rows against the opening and closing balance. For the general tool page, visit <a href="/features/bank-statement-to-xlsx" class="underline underline-offset-4 hover:text-ink">Bank Statement to Excel</a>.</p>
   </section>
 
