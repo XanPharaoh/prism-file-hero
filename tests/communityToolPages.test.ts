@@ -61,6 +61,15 @@ describe('the generated tool pages', () => {
     }
   });
 
+  it('gives every tool page an article and a frequently asked section', () => {
+    for (const t of PRISM.ALL) {
+      const html = pages[t.slug];
+      expect(html, `${t.slug} has no frequently asked section`).toContain('Frequently asked');
+      const article = html.slice(html.indexOf('How to '), html.indexOf('More PDF tools'));
+      expect((article.match(/<h2\b/g) || []).length, `${t.slug} has no article headings`).toBeGreaterThanOrEqual(4);
+    }
+  });
+
   it('carries no retired vocabulary in the template or the pages it writes', () => {
     // The AI tools are gone and every entry runs in the browser, so the "AI Labs" family blurb and the
     // Desktop/Android run labels describe products this one does not have. Nothing renders them — which
