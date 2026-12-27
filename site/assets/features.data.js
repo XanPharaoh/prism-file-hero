@@ -47,7 +47,9 @@
       ],
       faq: [
         { q: "Will a scanned PDF work?", a: "Only if the scan has a readable text layer. A scanned image with no text cannot be converted directly; run OCR PDF first to add searchable text, then convert the result." },
-        { q: "Does PDF to Word keep images and columns?", a: "No. It produces a clean text-focused DOCX with paragraphs and page headings, not a visual replica of the original layout." }
+        { q: "Does PDF to Word keep images and columns?", a: "No. It produces a clean text-focused DOCX with paragraphs and page headings, not a visual replica of the original layout." },
+        { q: "Can I edit the Word file after conversion?", a: "Yes. The output is a standard DOCX with paragraphs you can open and edit in Word or another word processor." },
+        { q: "Will tables come across?", a: "Table text is placed as lines and paragraphs rather than a Word table, so a heavily tabulated page may need tidying after conversion." }
       ]
     },
     { slug: "pdf-to-excel", name: "PDF to Excel", family: "Convert", group: "convert", tag: "Turn PDF tables into an Excel spreadsheet.", seoTitle: "PDF to Excel Online Free | Prism File Hero", seoDescription: "Convert PDF to Excel online: choose a PDF with tables and get an XLSX spreadsheet with the rows and columns filled in.",
@@ -266,7 +268,9 @@
       ],
       faq: [
         { q: "Does the auto rotate tool need an account?", a: "No. The tool is free, needs no account, and handles the PDF in your browser." },
-        { q: "Will it rotate pages that are already upright?", a: "No. It only changes pages whose stored page size is landscape; upright portrait pages stay as they are." }
+        { q: "Will it rotate pages that are already upright?", a: "No. It only changes pages whose stored page size is landscape; upright portrait pages stay as they are." },
+        { q: "What counts as a sideways page?", a: "A page whose stored width is noticeably larger than its height is treated as sideways and turned upright. Square and portrait pages are left alone." },
+        { q: "Does auto rotate change the page size or content?", a: "No. It sets each sideways page's rotation so it displays upright; the text, images and page dimensions are unchanged." }
       ] },
     { slug: "extract-images", name: "Extract Images", family: "Convert", group: "convert", tag: "Save the pictures inside a PDF.", seoTitle: "Extract Images from PDF Online Free | Prism File Hero", seoDescription: "Extract images from a PDF online: choose a PDF and download each embedded picture as a separate PNG image in one ZIP file.",
       action: "Extract images", howTitle: "How to extract images from a PDF",
@@ -276,7 +280,9 @@
       ],
       faq: [
         { q: "What format are the extracted images?", a: "Each embedded image is saved as a PNG file inside a ZIP download, named image-001.png and so on." },
-        { q: "Why did the tool say no images were found?", a: "Some PDFs contain only text or vector drawings. If a page has no embedded raster image, there is nothing for Extract Images to save." }
+        { q: "Why did the tool say no images were found?", a: "Some PDFs contain only text or vector drawings. If a page has no embedded raster image, there is nothing for Extract Images to save." },
+        { q: "Are images extracted at full quality?", a: "Each embedded picture is written out at its stored size as a PNG, so you get the original image rather than a page screenshot." },
+        { q: "Can I get a picture of the whole page instead?", a: "For a full-page image use PDF to JPG, which renders each page as a JPG. Extract Images only pulls the images embedded inside the file." }
       ]
     },
     { slug: "pdf-to-plain-text", name: "PDF to Text", family: "Convert", group: "convert", tag: "Copy all the text out of a PDF.", seoTitle: "PDF to Text Online Free | Prism File Hero", seoDescription: "Convert PDF to text online: choose a PDF and get all the words out as plain text you can copy and paste.",
@@ -309,7 +315,9 @@
       ],
       faq: [
         { q: "Which PDF metadata fields can I change?", a: "You can set or clear the title, author, subject and keywords. Hidden producer and creator fields are cleared when the updated PDF is saved." },
-        { q: "Is my PDF uploaded when I edit metadata?", a: "No. The metadata edit happens in your browser and the file is not sent anywhere." }
+        { q: "Is my PDF uploaded when I edit metadata?", a: "No. The metadata edit happens in your browser and the file is not sent anywhere." },
+        { q: "Will changing metadata affect the visible pages?", a: "No. Metadata is document information such as title and author; the visible page content and layout are not modified." },
+        { q: "Can I clear a metadata field?", a: "Yes. Leave a field blank to clear it. The producer and creator fields are emptied when you save the updated PDF." }
       ] },
     { slug: "flatten-pdf", name: "Flatten PDF", family: "Security", group: "security", tag: "Lock form fields so they can't be changed.", seoTitle: "Flatten PDF Online Free | Prism File Hero", seoDescription: "Flatten a PDF online: choose a PDF with form fields and get it back with the fields locked in place.",
       action: "Flatten PDF", howTitle: "How to flatten a PDF",
@@ -372,7 +380,9 @@
       ],
       faq: [
         { q: "What is the difference between Checked spreadsheet and Draft?", a: "Checked spreadsheet exports a validated workbook and refuses to continue when rows need review. Draft exports the workbook with a clear unverified draft marker so you can inspect and correct it." },
-        { q: "What if my statement does not show an opening balance?", a: "Enter the opening balance in the optional field. If the statement does include it, leave the field blank and the tool reads it from the statement." }
+        { q: "What if my statement does not show an opening balance?", a: "Enter the opening balance in the optional field. If the statement does include it, leave the field blank and the tool reads it from the statement." },
+        { q: "Which banks does it handle?", a: "It is built for South African bank statement layouts, including TymeBank, Standard Bank, FNB, ABSA, Capitec and Nedbank. Open a bank-specific guide for that bank's layout." },
+        { q: "Can I use it on a scanned statement?", a: "Yes. Scanned statements are read with OCR first, then the rows are checked. If a scan is unclear, the checked export flags it for review instead of guessing." }
       ]
     },
     { slug: "ledger-guard", name: "Check a Ledger", family: "Financial", group: "financial", tag: "Find mistakes in a ledger before you export it.", seoTitle: "Check a Ledger Online Free | Prism File Hero", seoDescription: "Check a ledger online: choose a spreadsheet and get a report of the rows that don't add up before you export.",

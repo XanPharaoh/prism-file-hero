@@ -100,6 +100,32 @@ function breadcrumb(f) {
   }).replace(/</g, "\\u003c");
 }
 
+// FAQPage + HowTo structured data: the reels' "schema markup" and "answer the buyer's next
+// question" tactics. Both are emitted only when the entry actually carries that content, and the
+// BreadcrumbList stays the first block so the existing crumb test keeps reading it.
+function faqSchema(f) {
+  if (!f.faq || !f.faq.length) return "";
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: f.faq.map(function (q) {
+      return { "@type": "Question", name: q.q, acceptedAnswer: { "@type": "Answer", text: q.a } };
+    }),
+  }).replace(/</g, "\\u003c");
+}
+
+function howToSchema(f) {
+  var steps = ["Select your PDF.", "Click " + f.action + ".", "Download your file."];
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "HowTo",
+    name: f.howTitle,
+    step: steps.map(function (s, i) {
+      return { "@type": "HowToStep", position: i + 1, name: s };
+    }),
+  }).replace(/</g, "\\u003c");
+}
+
 function page(f) {
   const more = moreTools(f);
   const steps = ["Select your PDF.", "Click " + f.action + ".", "Download your file."];
@@ -188,7 +214,7 @@ function page(f) {
 <script src="../assets/features.data.js?${v("assets/features.data.js")}"></script>
 <script src="../assets/site.js?${v("assets/site.js")}"></script>
 <script src="../assets/tool.js?${v("assets/tool.js")}"></script>
-</body>
+${faqSchema(f) ? `<script type="application/ld+json">${faqSchema(f)}</script>\n` : ""}${howToSchema(f) ? `<script type="application/ld+json">${howToSchema(f)}</script>\n` : ""}</body>
 </html>
 `;
 }

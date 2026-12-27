@@ -136,6 +136,18 @@ describe('the generated tool pages', () => {
     }
   });
 
+  it('carries FAQPage and HowTo structured data alongside the breadcrumb', () => {
+    for (const t of PRISM.ALL) {
+      const html = pages[t.slug];
+      const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+        .map((m) => JSON.parse(m[1].replace(/\\u003c/g, '<')));
+      expect(blocks.map((b) => b['@type']), `${t.slug} structured data order`).toEqual(['BreadcrumbList', 'FAQPage', 'HowTo']);
+      const faq = blocks.find((b) => b['@type'] === 'FAQPage');
+      expect(faq.mainEntity.length, `${t.slug} FAQPage lost an entry`).toBe(t.faq.length);
+      expect(faq.mainEntity.every((q: any) => q.acceptedAnswer?.text), `${t.slug} FAQPage missing an answer`).toBe(true);
+    }
+  });
+
   it('declares itself a website, not an article', () => {
     for (const [slug, html] of Object.entries(pages)) {
       expect(html, `${slug} still declares og:type article`).toContain('<meta property="og:type" content="website">');

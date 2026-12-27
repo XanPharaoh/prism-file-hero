@@ -76,6 +76,15 @@ export function generateGuides(options = {}) {
       ],
     }).replace(/</g, "\\u003c");
     const description = guide.seoDescription;
+    const faqJson = (guide.faq && guide.faq.length)
+      ? JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: guide.faq.map(function (q) {
+            return { "@type": "Question", name: q.q, acceptedAnswer: { "@type": "Answer", text: q.a } };
+          }),
+        }).replace(/</g, "\\u003c")
+      : "";
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -113,6 +122,7 @@ export function generateGuides(options = {}) {
 <link rel="apple-touch-icon" href="../assets/img/brand/apple-touch-icon.png?${v("assets/img/brand/apple-touch-icon.png")}">
 <link rel="manifest" href="../assets/site.webmanifest">
 <script type="application/ld+json">${crumb}</script>
+${faqJson ? `<script type="application/ld+json">${faqJson}</script>` : ""}
 </head>
 <body data-page="financial" data-base="../">
 <div id="nav-root"></div>
