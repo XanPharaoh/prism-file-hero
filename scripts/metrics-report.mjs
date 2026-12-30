@@ -1,10 +1,13 @@
 #!/usr/bin/env node
-// Monthly product report from the Worker's anonymous KV counters.
-// Reads Cloudflare KV through the locally authenticated Wrangler session and prints Markdown.
+// Monthly product report from the Worker's anonymous telemetry events.
+// Reads Cloudflare KV through the locally authenticated Wrangler session and prints Markdown. Each event is
+// its own key, so a month is listed by prefix and totaled by scripts/lib/telemetry-aggregate.mjs.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { aggregateTelemetry, telemetryEventPrefix } from './lib/telemetry-aggregate.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -40,25 +43,60 @@ if (!namespaceId) {
 }
 
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+function wrangler(args) {
+  return execFileSync(npx, ['--yes', 'wrangler', ...args, '--namespace-id', namespaceId, '--remote', '--config', 'worker/wrangler.toml'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
+// Wrangler prints a banner to stderr and the payload to stdout, but the payload is not always the whole
+// stdout, so the JSON is taken from its outermost delimiters rather than assumed to be everything.
+function parseJson(out, open, close) {
+  const start = out.indexOf(open);
+  const end = out.lastIndexOf(close);
+  if (start < 0 || end < start) return null;
+  try { return JSON.parse(out.slice(start, end + 1)); } catch { return null; }
+}
+
+const keyFile = join(tmpdir(), `prism-metrics-keys-${process.pid}.json`);
+
 function readSummary(targetMonth) {
-  let raw = '';
+  let listed;
   try {
-    raw = execFileSync(npx, [
-      '--yes', 'wrangler', 'kv', 'key', 'get', `metrics:v1:month:${targetMonth}`,
-      '--namespace-id', namespaceId, '--remote', '--text', '--config', 'worker/wrangler.toml',
-    ], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    listed = parseJson(wrangler(['kv', 'key', 'list', '--prefix', telemetryEventPrefix(targetMonth)]), '[', ']') || [];
   } catch (error) {
     const detail = `${error.stderr || ''}${error.stdout || ''}`;
     if (!/404: Not Found|not found/i.test(detail)) {
       console.error(detail.trim() || error.message);
       process.exit(1);
     }
+    return null;
   }
-  if (!raw) return null;
-  try { return JSON.parse(raw); } catch (error) {
-    console.error(`The KV value for ${targetMonth} is not valid JSON:`, error.message);
-    process.exit(1);
+  const keys = listed.map((entry) => entry && entry.name).filter(Boolean);
+  // Wrangler returns a page of 1,000 keys and offers no cursor, so a month that fills a page exactly may be
+  // incomplete. Saying so beats reporting a quiet undercount as the truth.
+  if (keys.length && keys.length % 1000 === 0) {
+    console.error(`warning: ${targetMonth} listed exactly ${keys.length} keys, so the month may be truncated.`);
   }
+  if (!keys.length) return null;
+
+  const records = [];
+  try {
+    for (let i = 0; i < keys.length; i += 1000) {
+      const chunk = keys.slice(i, i + 1000);
+      writeFileSync(keyFile, JSON.stringify(chunk), 'utf8');
+      const values = parseJson(wrangler(['kv', 'bulk', 'get', keyFile]), '{', '}') || {};
+      for (const key of chunk) {
+        if (typeof values[key] !== 'string') continue;
+        try { records.push(JSON.parse(values[key])); } catch {}
+      }
+    }
+  } finally {
+    rmSync(keyFile, { force: true });
+  }
+  return records.length ? aggregateTelemetry(records) : null;
 }
 
 const summary = readSummary(month);

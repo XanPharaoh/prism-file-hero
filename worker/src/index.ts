@@ -210,93 +210,46 @@ const TelemetrySchema = z.object({
 }).strict();
 
 type TelemetryEvent = z.infer<typeof TelemetrySchema>;
-type TelemetryToolStat = {
-  open: number;
-  run: number;
-  success: number;
-  error: number;
-  warning: number;
-  download: number;
-  durationMs: number;
-  durationCount: number;
-};
-type TelemetryDay = {
-  events: Record<string, number>;
-  visitors: string[];
-};
-type TelemetrySummary = {
-  month: string;
-  events: Record<string, number>;
-  tools: Record<string, TelemetryToolStat>;
-  pages: Record<string, number>;
-  errors: Record<string, number>;
-  days: Record<string, TelemetryDay>;
-  updatedAt: string;
+type TelemetryRecord = {
+  at: string;
+  event: TelemetryEvent['event'];
+  tool?: string;
+  page?: string;
+  kind?: string;
+  durationMs?: number;
+  visitor?: string;
 };
 
-function emptyTelemetryTool(): TelemetryToolStat {
-  return { open: 0, run: 0, success: 0, error: 0, warning: 0, download: 0, durationMs: 0, durationCount: 0 };
-}
+// Long enough to outlast the month it belongs to, and accepted by the production namespace (measured
+// 2026-12-30: the stored key's expiry came back as write time plus exactly this span).
+const TELEMETRY_TTL_SECONDS = 60 * 60 * 24 * 400;
 
-function telemetryMonthKey(month: string): string {
-  return `metrics:v1:month:${month}`;
+// The month sits in the key so a whole month can be listed by prefix, and the full timestamp after it
+// keeps that listing in chronological order.
+function telemetryEventKey(at: Date, id: string): string {
+  const iso = at.toISOString();
+  return `metrics:v1:evt:${iso.slice(0, 7)}:${iso}:${id}`;
 }
 
 async function recordTelemetry(env: Env, data: TelemetryEvent): Promise<void> {
+  if (!env.KV) return;
   const now = new Date();
-  const month = now.toISOString().slice(0, 7);
-  const day = now.toISOString().slice(0, 10);
-  const key = telemetryMonthKey(month);
-  const existing = env.KV ? (await env.KV.get(key, 'json')) as TelemetrySummary | null : null;
-  const summary: TelemetrySummary = existing && existing.month === month
-    ? existing
-    : { month, events: {}, tools: {}, pages: {}, errors: {}, days: {}, updatedAt: now.toISOString() };
-
-  summary.events[data.event] = (summary.events[data.event] || 0) + 1;
-  if (data.page && data.event === 'page_view') summary.pages[data.page] = (summary.pages[data.page] || 0) + 1;
-  if (data.kind && (data.event === 'tool_error' || data.event === 'js_error')) {
-    summary.errors[data.kind] = (summary.errors[data.kind] || 0) + 1;
-  }
-
-  if (data.tool) {
-    // A bounded tool map keeps a malformed or hostile caller from growing one KV value without limit.
-    if (!summary.tools[data.tool] && Object.keys(summary.tools).length < 200) {
-      summary.tools[data.tool] = emptyTelemetryTool();
-    }
-    const tool = summary.tools[data.tool];
-    if (tool) {
-      if (data.event === 'tool_open') tool.open += 1;
-      if (data.event === 'tool_run') tool.run += 1;
-      if (data.event === 'tool_success') tool.success += 1;
-      if (data.event === 'tool_error') tool.error += 1;
-      if (data.event === 'tool_warning') tool.warning += 1;
-      if (data.event === 'download_click') tool.download += 1;
-      if (typeof data.durationMs === 'number') {
-        tool.durationMs += data.durationMs;
-        tool.durationCount += 1;
-      }
-    }
-  }
-
-  let dayStat = summary.days[day] as unknown as TelemetryDay | Record<string, number> | undefined;
-  if (!dayStat || typeof dayStat !== 'object' || Array.isArray(dayStat) || !('events' in dayStat)) {
-    dayStat = { events: (dayStat as Record<string, number>) || {}, visitors: [] };
-    summary.days[day] = dayStat as TelemetryDay;
-  }
-  const today = dayStat as TelemetryDay;
-  today.events[data.event] = (today.events[data.event] || 0) + 1;
-
-  if (data.visitor) {
-    const visitorHash = await sha256Base64Url(data.visitor);
-    if (!today.visitors.includes(visitorHash) && today.visitors.length < 10_000) {
-      today.visitors.push(visitorHash);
-    }
-  }
-  summary.updatedAt = now.toISOString();
+  const record: TelemetryRecord = { at: now.toISOString(), event: data.event };
+  if (data.tool) record.tool = data.tool;
+  if (data.page) record.page = data.page;
+  if (data.kind) record.kind = data.kind;
+  if (typeof data.durationMs === 'number') record.durationMs = data.durationMs;
+  // The visitor id is a random string living in that browser; only its hash is stored, so a KV read
+  // cannot name a person.
+  if (data.visitor) record.visitor = await sha256Base64Url(data.visitor);
 
   // Log only safe dimensions to Workers Logs (now enabled); never the request body.
   console.log('[telemetry]', data.event, data.tool || '', data.page || '', data.kind || '', typeof data.durationMs === 'number' ? data.durationMs : '');
-  if (env.KV) await env.KV.put(key, JSON.stringify(summary), { expirationTtl: 60 * 60 * 24 * 400 });
+
+  // One immutable key per event, because KV offers no atomic increment: a single monthly value that every
+  // event reads, edits and writes back drops the concurrent ones (measured on production 2026-12-30 — ten
+  // accepted events left one trace). Totaling is scripts/lib/telemetry-aggregate.mjs's job.
+  await env.KV.put(telemetryEventKey(now, crypto.randomUUID()), JSON.stringify(record), { expirationTtl: TELEMETRY_TTL_SECONDS });
 }
 
 export default {
