@@ -166,6 +166,42 @@ for (const path of ['/features/merge-pdf.html', '/features/bank-statement-to-xls
   ok(`page ${path} serves the marketing document`, !d.isApp && /PDF|tool|statement|Prism|support|financ/i.test(d.text), d.text.slice(0, 60));
 }
 
+// 2c. The cache policy is part of the artifact, not a wish: the asset store alone would answer documents
+//     with max-age=0 must-revalidate, `.html` with an uncached 307, and the /app redirect with nothing.
+//     Locally there is no edge cache to hit, so this asserts the headers the router emits; the deployed
+//     HIT/MISS behaviour is a separate probe against prismfilehero.com.
+async function head(path) {
+  const r = await fetch(`${PAGES}${path}`, { redirect: 'manual' });
+  await r.body?.cancel?.();
+  return { status: r.status, location: r.headers.get('location') || '', cache: r.headers.get('cache-control') || '' };
+}
+for (const path of ['/features/merge-pdf.html', '/financial.html', '/app/merge-pdf', '/pricing']) {
+  const h = await head(path);
+  ok(`${path} redirects permanently and cacheably`, h.status === 301 && /max-age=\d{5,}/.test(h.cache),
+    `status=${h.status} location=${h.location} cache-control=${h.cache || '(none)'}`);
+}
+{
+  const h = await head('/features/merge-pdf.html');
+  ok('the .html spelling points at the canonical extensionless URL', h.location === '/features/merge-pdf', `location=${h.location}`);
+}
+const CACHE_EXPECT = [
+  ['/', /s-maxage=1800/, 'the document gets an edge TTL while the browser still revalidates'],
+  ['/assets/site.js', /s-maxage=86400/, 'an unversioned asset stays fresh at the edge for a day'],
+  ['/assets/site.js?v=deadbeef', /max-age=31536000, immutable/, 'a fingerprinted asset is immutable for a year'],
+  ['/robots.txt', /s-maxage=21600/, 'crawlers get a cached robots.txt'],
+  ['/sitemap.xml', /s-maxage=21600/, 'crawlers get a cached sitemap'],
+];
+for (const [path, want, why] of CACHE_EXPECT) {
+  const h = await head(path);
+  ok(`${path} is 200 and ${why}`, h.status === 200 && want.test(h.cache), `status=${h.status} cache-control=${h.cache || '(none)'}`);
+}
+// A service worker given an edge TTL keeps serving an old shell after a deploy, so it keeps the asset
+// store's revalidate-always answer and nothing is added to it.
+{
+  const h = await head('/sw.js');
+  ok('the service worker is never given an edge TTL', h.status === 200 && !/s-maxage/.test(h.cache), `cache-control=${h.cache || '(none)'}`);
+}
+
 // 3. the paid pages are gone from the artifact, and every retired path lands on a free one.
 for (const page of PAID_PAGES) {
   ok(`deploy/${page}.html is not published`, !existsSync(join('deploy', `${page}.html`)), '');
